@@ -18,15 +18,6 @@ const { createDesktopAnalytics, loadAnalyticsConfig } = require('./analytics');
 const { startDictationOverlay } = require("./dictation-overlay");
 const { createWidgetVisibility } = require("./widget-visibility");
 let analytics = null;
-
-// V3 uses distinct canonical production and development profiles.
-const profileName = app.getName() === "Noisy Studio Dev" ? "Noisy Studio Dev" : "Noisy Studio";
-app.setPath("userData", path.join(app.getPath("appData"), profileName));
-if (process.env.NOISY_SMOKE) {
-  // A smoke run must not share the Chromium profile with a running install:
-  // the profile lock would make the second instance exit before it prints.
-  app.setPath("userData", require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "noisy-smoke-")));
-}
 const { spawn } = require("node:child_process");
 
 // The daemon serves the built dashboard under /next/ - the bare /companion
@@ -60,6 +51,18 @@ const BUILT_MODE = (() => {
 })();
 const MODE =
   (process.env.NOISY_MODE || BUILT_MODE) === "local" ? "local" : "production";
+
+// Each mode keeps its own profile, so a release and a dev build can run side
+// by side. Chosen by mode, not by app name: a packaged dev build still reports
+// the product name "Noisy Studio", and choosing by name put it in the release's
+// profile.
+const profileName = MODE === "local" ? "Noisy Studio Dev" : "Noisy Studio";
+app.setPath("userData", path.join(app.getPath("appData"), profileName));
+if (process.env.NOISY_SMOKE) {
+  // A smoke run must not share the Chromium profile with a running install:
+  // the profile lock would make the second instance exit before it prints.
+  app.setPath("userData", require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "noisy-smoke-")));
+}
 
 const OWN_PORT = Number(process.env.NOISY_APP_PORT || 9765);
 const LOCAL_DAEMON_PORT = Number(process.env.NOISY_LOCAL_PORT || 7765);
