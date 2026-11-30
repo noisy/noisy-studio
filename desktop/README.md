@@ -5,7 +5,7 @@ Electron supplies the companion window, Dock and menu-bar integration. The daemo
 ## Run modes
 
 - `npm start`: production mode; starts the bundled daemon.
-- `npm run start:dev` or `npm run local`: local development mode; attaches to an existing daemon and Vite server, without starting or stopping either.
+- `npm run local`: local development mode; attaches to an existing daemon and Vite server, without starting or stopping either.
 - `NOISY_LOCAL_UI` sets the local UI URL (default `http://localhost:5173`); `NOISY_LOCAL_PORT` sets the local daemon port (default `7765`).
 - The packaged development app ("Noisy Studio Dev", the one to keep in the Dock) has its own name, icon, application ID and profile, and carries no app code: it runs `main.js` from the checkout it was built in, in local mode. A commit needs no rebuild; it shows on the next launch.
 
@@ -26,6 +26,5 @@ Edit the SVG sources in `build/`, then run `npm run build:icons`. This requires 
 
 - `npm run dist`: build icons, UI and daemon, then package the production app.
 - `npm run dist:dev`: package the development app into `dist-dev/` (config in `electron-builder.dev.js`), then copy it to `/Applications`. Rebuild only when the checkout moves or its Electron version changes; the app says so when either happens.
-- `npm run dmg`: rebuild icons and package using existing UI/daemon resources.
 
-Click-through is available from the menu bar or `Ctrl+Alt+G`. The Dock icon stays visible while the app runs. Signing, notarisation and platform-specific Windows/Linux checks remain separate distribution work.
+Click-through is available from the menu bar or `Ctrl+Alt+G`. The Dock icon stays visible while the app runs. Releases are signed and notarized by the release workflow (see `docs/desktop-app.md`); Windows/Linux checks remain separate distribution work.

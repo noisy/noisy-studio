@@ -7,9 +7,7 @@
   "scripts": {
     "build:analytics": "node ../scripts/analytics-config.cjs",
     "start": "electron .",
-    "start:dev": "NOISY_MODE=local electron .",
     "dist": "npm run check:deps && npm run build:icons && npm run build:ui && npm run build:daemon && electron-builder --mac --dir",
-    "dmg": "npm run check:deps && npm run build:icons && electron-builder --mac",
     "local": "NOISY_MODE=local electron .",
     "build:daemon": "cd .. && uv sync --extra local && uv pip install --quiet --no-config pyinstaller && .venv/bin/pyinstaller desktop/daemon.spec --distpath desktop/build/daemon --noconfirm --clean --log-level WARN",
     "dist:dev": "npm run check:deps && npm run build:icons && electron-builder --mac --dir --config electron-builder.dev.js",

@@ -70,8 +70,8 @@ Developer ID`. GitHub masks the secret values in logs; on a failed import electr
 Four checks, cheapest first, each catching a class of failure we have
 actually shipped or nearly shipped:
 
-1. **`npm run check:deps`** (runs automatically before `dist`, `dist:dev`
-   and `dmg`): refuses to package when desktop's declared dependencies are
+1. **`npm run check:deps`** (runs automatically before `dist` and
+   `dist:dev`): refuses to package when desktop's declared dependencies are
    not installed. A locally built app once crashed at launch with
    `Cannot find module 'posthog-node'` because `npm ci` had never run.
 2. **The engine's `--version`** in the release workflow: the frozen daemon
