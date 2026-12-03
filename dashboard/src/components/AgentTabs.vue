@@ -6,7 +6,15 @@ import { conversationLabel } from "../conversationLabel";
 import { chordLabel, projectHue, waitLabel } from "./tabDetails";
 import { useKeyCapture } from "../composables/useKeyCapture";
 import SnoozeMenu from "./SnoozeMenu.vue";
+import { useRepoListStyle, type RepoListStyle } from "../composables/useRepoListStyle";
 import { wakeLabel } from "./snoozeTimes";
+
+// A repository (one worktree) the thread entered, with its branch now.
+export interface RepoEntry {
+  repo: string;
+  branch: string | null;
+  current: boolean; // the one the thread is in now
+}
 
 export interface AgentMeta {
   label: string;
@@ -16,8 +24,9 @@ export interface AgentMeta {
   manual_pos?: number | null;
   shortcut?: number | null; // the Tab N hotkey that reaches it (daemon-numbered)
   talk_key?: string | null; // its own global talk key, which replaces the Tab N one
-  project?: string | null; // git repository (or folder) the session runs in
-  branch?: string | null;
+  project?: string | null; // where the session started: its repository (or folder), kept
+  branch?: string | null; // the current repository's branch
+  repos?: RepoEntry[] | null; // every repository it entered, first seen first; absent from older daemons
   waiting_since?: number | null; // epoch s; set while it is your move
   kept?: boolean; // ended, restored from Settled: stays in its project
 }
@@ -42,6 +51,8 @@ const props = withDefaults(
     setTalkKey?: (name: string, chord: string) => Promise<string | null>;
     // Settled (hidden) conversations, newest first, capped, with the total.
     settledAgents?: SettledAgents | null;
+    // How rows show their repositories; omit for the reader's setting.
+    repoListStyle?: RepoListStyle;
   }>(),
   { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
 );
@@ -57,6 +68,7 @@ const GRID = {
   gap: 8, // between columns
   meta: 32, // right column: wait time on rows, counts on headings
   row: 48, // two-line row, every state
+  repoLine: 18, // each further repository line in the "lines" style (15px line + 3px gap)
   head: 24, // project and Settled headings
   groupGap: 16, // space above a heading: a heading sits closer to its rows than to the group above
 };
@@ -175,7 +187,56 @@ const whereLine = (tab: Tab) => {
 const nowSeconds = () => props.now ?? Date.now() / 1000;
 const snoozedText = (tab: Tab) =>
   tab.hidden?.snoozed_until ? `snoozed until ${wakeLabel(tab.hidden.snoozed_until, new Date(nowSeconds() * 1000))}` : "";
-const secondLine = (tab: Tab) => [snoozedText(tab), whereLine(tab)].filter(Boolean).join(" · ");
+const secondLine = (tab: Tab) => [snoozedText(tab), repoSummary(tab) ?? whereLine(tab)].filter(Boolean).join(" · ");
+
+// Repositories the thread entered (listed rows only; an older daemon sends
+// none and the row keeps its plain branch line). Two styles, a setting:
+// "hover" names the current one on the row and lists all in a hover card,
+// "lines" puts each on its own line and the row grows with them.
+const { repoListStyle: storedRepoStyle } = useRepoListStyle();
+const repoStyle = computed(() => props.repoListStyle ?? storedRepoStyle.value);
+const reposOf = (tab: Tab): RepoEntry[] | null => (tab.hidden ? null : props.meta?.[tab.name]?.repos ?? null);
+// The project's own repository needs only its branch; any other is named.
+const repoText = (tab: Tab, repo: RepoEntry) =>
+  repo.repo === props.meta?.[tab.name]?.project ? repo.branch ?? repo.repo : [repo.repo, repo.branch].filter(Boolean).join(" · ");
+const currentRepo = (repos: RepoEntry[]) => repos.find((repo) => repo.current) ?? repos[repos.length - 1];
+function repoSummary(tab: Tab): string | null {
+  const repos = reposOf(tab);
+  if (!repos) return null;
+  return repos.length ? repoText(tab, currentRepo(repos)) : "";
+}
+const moreRepos = (tab: Tab) => (repoStyle.value === "hover" ? Math.max(0, (reposOf(tab)?.length ?? 0) - 1) : 0);
+const repoLines = (tab: Tab) => {
+  const repos = reposOf(tab);
+  return repoStyle.value === "lines" && repos && repos.length > 1 && !snoozedText(tab)
+    ? repos.map((repo) => ({ text: repoText(tab, repo), current: repo.current }))
+    : null;
+};
+const rowStyle = (tab: Tab) => {
+  const lines = repoLines(tab)?.length ?? 0;
+  return lines > 1 ? { height: `${GRID.row + (lines - 1) * GRID.repoLine}px` } : undefined;
+};
+// The hover card: the full list, one per line, under the row (above it near
+// the bottom of the window). It replaces the row's native tooltip meanwhile.
+const REPO_CARD_CHROME_PX = 30; // title + padding
+const repoCard = ref<{ name: string; x: number; y: number } | null>(null);
+function showRepoCard(tab: Tab, event: MouseEvent) {
+  if (!moreRepos(tab)) return;
+  const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const nav = (event.currentTarget as HTMLElement).closest("nav")!.getBoundingClientRect();
+  const height = REPO_CARD_CHROME_PX + (reposOf(tab)?.length ?? 0) * GRID.repoLine;
+  const below = row.bottom + height + 4 <= window.innerHeight;
+  repoCard.value = {
+    name: tab.name,
+    x: row.left - nav.left + GRID.padX + GRID.lead + GRID.gap,
+    y: (below ? row.bottom + 2 : row.top - height - 2) - nav.top,
+  };
+}
+const cardRepos = computed(() => {
+  const card = repoCard.value;
+  const repos = card && reposOf(tabOf(card.name, false));
+  return card && repos ? repos.map((repo) => ({ text: repoText(tabOf(card.name, false), repo), current: repo.current })) : [];
+});
 // A settled (hidden) conversation is not in the list the daemon serves, so
 // it cannot be opened: Restore brings it back first.
 function onRowClick(tab: Tab) {
@@ -305,7 +366,8 @@ const capture = useKeyCapture((name, result) => {
         class="tab"
         :draggable="!item.tab.settled"
         :aria-pressed="item.tab.name === viewed"
-        :title="rowTitle(item.tab)"
+        :title="repoCard?.name === item.tab.name ? undefined : rowTitle(item.tab)"
+        :style="rowStyle(item.tab)"
         :class="{
           viewing: item.tab.name === viewed,
           mic: item.tab.name === active,
@@ -313,9 +375,12 @@ const capture = useKeyCapture((name, result) => {
           offline: !item.tab.online,
           dragging: item.tab.name === dragging,
           single: !secondLine(item.tab),
+          multi: !!repoLines(item.tab),
           hidden: !!item.tab.hidden,
         }"
         @click="onRowClick(item.tab)"
+        @mouseenter="showRepoCard(item.tab, $event)"
+        @mouseleave="repoCard = null"
         @dragstart="dragging = item.tab.name"
         @dragend="dragging = null"
         @dragover.prevent
@@ -343,10 +408,18 @@ const capture = useKeyCapture((name, result) => {
         </span>
         <span class="tab-label">{{ item.tab.label }}</span>
         <span class="meta waited">{{ waited(item.tab.name) }}</span>
-        <span v-if="secondLine(item.tab)" class="where">
+        <!-- "lines" style: one line per repository, the current one brighter. -->
+        <span v-if="repoLines(item.tab)" class="where lines">
+          <span v-for="(line, index) in repoLines(item.tab)" :key="index" class="where-line" :class="{ current: line.current }">
+            <svg class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
+            <span class="clip">{{ line.text }}</span>
+          </span>
+        </span>
+        <span v-else-if="secondLine(item.tab)" class="where">
           <svg v-if="snoozedText(item.tab)" class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 1.6" /></svg>
           <svg v-else class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
           <span class="clip">{{ secondLine(item.tab) }}</span>
+          <span v-if="moreRepos(item.tab)" class="more-repos">+{{ moreRepos(item.tab) }}</span>
         </span>
         <!-- Hover/focus actions, one cluster on the title line, ending on
              the wait time's right edge: the Tab hotkey as a key cap with the
@@ -375,6 +448,14 @@ const capture = useKeyCapture((name, result) => {
         </span>
       </button>
     </template>
+    <!-- "hover" style: every repository the thread entered, one per line. -->
+    <div v-if="repoCard && cardRepos.length" class="repo-card" role="tooltip" :style="{ left: repoCard.x + 'px', top: repoCard.y + 'px' }">
+      <p class="keymenu-title">Repositories</p>
+      <p v-for="(line, index) in cardRepos" :key="index" class="repo-card-line" :class="{ current: line.current }">
+        <svg class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
+        <span class="clip">{{ line.text }}</span>
+      </p>
+    </div>
     <div v-if="snoozeMenu" class="keymenu-scrim" @click="snoozeMenu = null" @contextmenu.prevent="snoozeMenu = null" @keydown.esc="snoozeMenu = null" />
     <SnoozeMenu
       v-if="snoozeMenu" class="snooze-pop" :style="{ left: snoozeMenu.x + 'px', top: snoozeMenu.y + 'px', width: SNOOZE_MENU_PX + 'px' }" :now="snoozeMenu.now"
@@ -438,6 +519,14 @@ const capture = useKeyCapture((name, result) => {
 .tab-label { grid-row:1; grid-column:2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .waited { grid-row:1; grid-column:3; font-size:11px; color:var(--amber); }
 .where { grid-row:2; grid-column:2 / 4; display:flex; align-items:center; gap:5px; min-width:0; font:11px/15px var(--mono, monospace); color:var(--muted); }
+.tab.multi { grid-template-rows:18px auto; }
+.where.lines { flex-direction:column; align-items:stretch; gap:3px; }
+.where-line { display:flex; align-items:center; gap:5px; min-width:0; height:15px; }
+.where-line.current, .repo-card-line.current { color:var(--ink); }
+.more-repos { flex:none; color:var(--faint); }
+.repo-card { position:absolute; z-index:10; max-width:280px; padding:6px 8px; background:var(--panel-solid); border:1px solid var(--line-strong); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.35); pointer-events:none; }
+.repo-card .keymenu-title { margin:0 0 4px; }
+.repo-card-line { display:flex; align-items:center; gap:5px; min-width:0; height:15px; margin:0 0 3px; font:11px/15px var(--mono, monospace); color:var(--muted); }
 .branch-icon { flex:none; width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; }
 
 /* Status glyphs, one slot. */

@@ -17,6 +17,7 @@ import DiagnosticChecklist from "./DiagnosticChecklist.vue";
 import HotkeysSettings, { type HotkeyBinding, type HotkeyPane } from "./HotkeysSettings.vue";
 import { useKeyCapture } from "../composables/useKeyCapture";
 import SpeechSettings from "./SpeechSettings.vue";
+import { useRepoListStyle } from "../composables/useRepoListStyle";
 
 const props = withDefaults(
   defineProps<{
@@ -73,6 +74,7 @@ const capture = useKeyCapture((action, result) => {
   if (result.kind === "chord") emit("setHotkey", action, result.chord);
   else if (result.kind === "clear") emit("setHotkey", action, "");
 });
+const { repoListStyle, selectRepoListStyle } = useRepoListStyle();
 const emit = defineEmits<{
   save: [key: string];
   pickDevice: [name: string];
@@ -125,6 +127,20 @@ function submit() {
         <button class="btn" @click="emit('openStage')">Open Stage ↗</button>
       </div>
       <div class="text"><p>Experimental: the conversation as a full-window stage.</p></div>
+    </section>
+    <!-- Two ways to show the repositories a thread entered, kept side by
+         side to be tried on real work (useRepoListStyle). -->
+    <section v-if="tab === 'APPEARANCE'" class="sec">
+      <div class="keyrow">
+        <span class="lbl">Repositories</span>
+        <button class="btn" :class="{ dim: repoListStyle !== 'hover' }" :aria-pressed="repoListStyle === 'hover'" @click="selectRepoListStyle('hover')">On hover</button>
+        <button class="btn" :class="{ dim: repoListStyle !== 'lines' }" :aria-pressed="repoListStyle === 'lines'" @click="selectRepoListStyle('lines')">One per line</button>
+      </div>
+      <div class="text"><p>
+        How a conversation row shows the repositories its thread worked in. <b>On hover</b>: the row keeps
+        its height and names the one it is in now; hover it for the full list. <b>One per line</b>: every
+        repository on its own line, so the row grows when the thread enters another one.
+      </p></div>
     </section>
 
     <HotkeysSettings

@@ -286,6 +286,58 @@ describe("AgentTabs", () => {
     ]);
   });
 
+  describe("repositories the thread entered", () => {
+    const base = { online: true, offline_since: null, activated_at: 1, label: "Product structure", project: "acme" };
+    const repos = [
+      { repo: "api-service", branch: "ABC-123/payments-api", current: true },
+      { repo: "faktury", branch: "main", current: false },
+    ];
+    const mountWith = (repoListStyle: "hover" | "lines", meta: Record<string, unknown> = { ...base, repos }) => mount(AgentTabs, {
+      attachTo: document.body,
+      props: { agents: { ps: "Product structure" }, meta: { ps: meta } as never, active: null, viewed: null, speaking: [], repoListStyle },
+    });
+
+    it("on hover: the row names the current one and counts the rest; the card lists all, one per line, instead of the tooltip", async () => {
+      const wrapper = mountWith("hover");
+      const row = wrapper.get("button.tab");
+      const before = { where: row.get(".where").text(), card: wrapper.find(".repo-card").exists() };
+
+      await row.trigger("mouseenter");
+
+      expect({
+        ...before,
+        lines: wrapper.findAll(".repo-card-line").map((line) => [line.text(), line.classes("current")]),
+        tooltip: row.attributes("title"),
+        height: row.attributes("style"),
+      }).toEqual({
+        where: "api-service · ABC-123/payments-api+1", card: false,
+        lines: [["api-service · ABC-123/payments-api", true], ["faktury · main", false]],
+        tooltip: undefined,
+        height: undefined,
+      });
+      wrapper.unmount();
+    });
+
+    it("one per line: every repository on its own line, and the row grows by a line for each", () => {
+      const wrapper = mountWith("lines");
+      const row = wrapper.get("button.tab");
+
+      expect([row.findAll(".where-line").map((line) => line.text()), row.attributes("style")]).toEqual([
+        ["api-service · ABC-123/payments-api", "faktury · main"], "height: 66px;",
+      ]);
+      wrapper.unmount();
+    });
+
+    it("names only the branch of the project's own repository, and shows nothing for a thread outside git", () => {
+      const own = mountWith("hover", { ...base, project: "noisy-studio", repos: [{ repo: "noisy-studio", branch: "main", current: true }] });
+      const none = mountWith("hover", { ...base, repos: [] });
+
+      expect([own.get(".where").text(), none.find(".where").exists()]).toEqual(["main", false]);
+      own.unmount();
+      none.unmount();
+    });
+  });
+
   it("shows no project headings when the daemon knows no projects", () => {
     const wrapper = mount(AgentTabs, { props: { agents, active: "id-a", viewed: "id-a", speaking: [] } });
     expect(wrapper.find(".project-head").exists()).toBe(false);

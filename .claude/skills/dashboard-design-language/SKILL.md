@@ -108,7 +108,10 @@ was one system, chosen on `Lab/ConversationListDesign` (variant A, Ledger):
   time ends on the same right edge, at any column width (220-560px). Nothing
   reserves invisible space at rest - that is what made the wait time float.
   Geometry is the `GRID` constant in `AgentTabs.vue`.
-- **Rhythm** in 4px steps: row 48px (every state), heading 24px with 16px
+- **Rhythm** in 4px steps: row 48px (every state; one experiment under trial
+  since 2026-12-03: Settings > Appearance > Repositories "One per line" grows a
+  row by 18px per further repository the thread entered - the default "On
+  hover" keeps 48px and lists them in a hover card), heading 24px with 16px
   above it, so a heading sits closer to its rows than to the group above; 2px
   between rows. Settled is set apart by a hairline (`--line`) above it.
 - **Type scale**: title 13px ink (the brightest thing in the list); branch

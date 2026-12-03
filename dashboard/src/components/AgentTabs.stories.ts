@@ -217,3 +217,43 @@ export const Wide: StoryObj<typeof AgentTabs> = {
   args: projectArgs(false),
   decorators: [() => ({ template: '<div style="width:560px"><story /></div>' })],
 };
+
+/** Repositories a thread entered, from the daemon's `repos` (2026-12-03).
+ *  The project stays where the thread started; the row tells where it works.
+ *  The project's own repository shows its branch only, any other is named.
+ *  Two styles, a setting (Settings > Appearance > Repositories), kept side
+ *  by side to be tried on real work. */
+const REPOS: Record<string, { repo: string; branch: string | null; current: boolean }[]> = {
+  dash: [{ repo: 'noisy-studio', branch: 'main', current: true }],
+  bugs: [
+    { repo: 'noisy-studio', branch: 'fix/hold-release', current: false },
+    { repo: 'noisy-mobile', branch: 'main', current: true },
+  ],
+  bucky: [
+    { repo: 'bucky', branch: 'feat/voice-tiles', current: false },
+    { repo: 'api-service', branch: 'ABC-123/payments-api', current: true },
+    { repo: 'faktury', branch: 'main', current: false },
+  ],
+};
+const withRepos = () => {
+  const args = projectArgs(false);
+  return { ...args, meta: Object.fromEntries(Object.entries(args.meta).map(([id, row]) => [id, { ...row, repos: REPOS[id] ?? (row.branch ? [{ repo: row.project, branch: row.branch, current: true }] : []) }])) };
+};
+/** On hover (the default): every row keeps its 48px; the row names the
+ *  repository the thread is in now, "+N" counts the others, and hovering
+ *  opens the full list, one per line (here: Bucky, hovered). */
+export const ReposOnHover: StoryObj<typeof AgentTabs> = {
+  args: { ...withRepos(), repoListStyle: 'hover' },
+  decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
+  play: async ({ canvasElement }) => {
+    const row = [...canvasElement.querySelectorAll<HTMLElement>('button.tab')].find((el) => el.textContent?.includes('Bucky'));
+    row?.dispatchEvent(new MouseEvent('mouseenter'));
+  },
+};
+/** One per line: each repository on its own line, the current one brighter;
+ *  a row grows by 18px for each further repository (an experiment against
+ *  the one-row-height rule). */
+export const ReposOnePerLine: StoryObj<typeof AgentTabs> = {
+  args: { ...withRepos(), repoListStyle: 'lines' },
+  decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
+};

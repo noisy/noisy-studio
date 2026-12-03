@@ -25,7 +25,10 @@ export const NativeAudio: StoryObj<typeof SettingsView> = {
   }),
 };
 
-// Settings > Appearance: also the home of the experimental Stage entry.
+// Settings > Appearance: also the home of the experimental Stage entry and
+// of "Repositories" - how conversation rows show the repositories a thread
+// entered (on hover, the default, or one per line; see AgentTabs ReposOnHover
+// and ReposOnePerLine).
 export const AppearanceTab: StoryObj<typeof SettingsView> = {
   args: { apiKeyHint: "····kRc9" },
   render: (args) => ({
