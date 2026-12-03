@@ -37,6 +37,7 @@ def _apply_harness_event(
     registry = state.conversations
     conversation = registry.apply(name, result, adapter.capabilities)
     key = conversation.key
+    state.places.track(registry, key)
     if result.participant is None:
         state.provider_usage.bind(key, payload.get("noisy_studio_usage_scope", ""))
     provider = registry.providers.get(name)

@@ -127,6 +127,10 @@ class ListenerState:
         # listener lease, status). The daemon swaps in a persisted one at
         # boot; tests get an in-memory registry.
         self.conversations = ConversationRegistry()
+        # Resolves each conversation's project and repositories off the
+        # request path (see workspace.py).
+        from noisy_studio.listener.workspace import PlaceTracker
+        self.places = PlaceTracker()
         from noisy_studio.listener.provider_usage import ProviderUsage
         self.provider_usage = ProviderUsage()
         # Signals every change to the recording/paused/muted flags, so

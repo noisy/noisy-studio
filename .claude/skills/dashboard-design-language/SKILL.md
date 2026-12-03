@@ -55,8 +55,11 @@ follows the turn mode - Mute mic in Auto, Hold to talk in push to talk
 width = the bubbles column only, never under the rail.
 
 The conversations are a vertical list in the left column, grouped by
-PROJECT (v3, 2026-11-27): a project is the session's repository (worktrees
-fold into it), its heading is badge + name + an amber count of messages
+PROJECT (v3, 2026-11-27; kept from the start since 2026-12-03): a project is
+where the session STARTED - that directory's repository (worktrees fold into
+it), or outside git the folder - and it never changes after, so a thread
+started in ~/Developer/acme stays under acme whichever repositories its
+agent enters (those are listed on the row). Its heading is badge + name + an amber count of messages
 waiting for you there; conversations without one gather under "No project"
 at the end. Projects keep a stable order and never re-sort on state - there
 is no "Working" section: projects are always busy, so working is a row

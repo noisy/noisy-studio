@@ -41,6 +41,7 @@ Status = Literal["live", "idle", "deaf", "ended", "unknown"]
 # For harnesses with heuristic liveness only: activity newer than this
 # means the agent is mid-turn even though no turn event told us so.
 HEURISTIC_LIVE_SECONDS = 180.0
+MAX_REPOS = 12  # repositories kept per conversation; the oldest goes first
 
 
 @dataclass
@@ -61,7 +62,10 @@ class Conversation:
     participants: dict[str, float] = field(default_factory=dict)
     listener: Listener | None = None
     deaf_reason: str = ""
-    cwd: str = ""  # where the session runs; project and branch come from it
+    cwd: str = ""  # the directory it is in now (follows the session's cd)
+    start_cwd: str = ""  # where it started: its project is resolved from here
+    project: str = ""  # resolved once from start_cwd, then kept (see workspace.py)
+    repos: list[dict] = field(default_factory=list)  # [{"name", "root"}], first seen first
 
     # What a tab is called before its session has any name of its own. A
     # tab never shows an id or a path (Krzysztof, 2026-09-13): the newest
@@ -173,6 +177,8 @@ class ConversationRegistry:
             conversation.short_id = result.short_id
         if result.cwd:
             conversation.cwd = result.cwd
+            if not conversation.start_cwd:
+                conversation.start_cwd = result.cwd
         for event in result.events:
             for alias in event.aliases:
                 if alias and alias != conversation.key:
@@ -379,6 +385,27 @@ class ConversationRegistry:
     def talk_key(self, key: str) -> str:
         return self._talk_keys.get(key, "")
 
+    # -- where it works (resolved by workspace.PlaceTracker) -------------
+
+    @_locked
+    def set_project(self, key: str, name: str) -> None:
+        """Name its project, once: a project, once known, is kept."""
+        conversation = self._by_key.get(key)
+        if conversation is None or conversation.project or not name:
+            return
+        conversation.project = name
+        self._save()
+
+    @_locked
+    def add_repo(self, key: str, name: str, root: str) -> None:
+        """Remember a repository (one worktree) it entered; already known: no-op."""
+        conversation = self._by_key.get(key)
+        if conversation is None or any(repo["root"] == root for repo in conversation.repos):
+            return
+        conversation.repos.append({"name": name, "root": root})
+        del conversation.repos[:-MAX_REPOS]
+        self._save()
+
     @_locked
     def set_talk_key(self, key: str, chord: str) -> str | None:
         """Give a known conversation its own talk key ("" clears it).
@@ -476,6 +503,9 @@ class ConversationRegistry:
             # A listener from a previous daemon life is gone with it: the
             # tab starts deaf until its session's next hook says otherwise.
             conversation.deaf_reason = "daemon restarted"
+            # Saved before the start was kept: its directory is the best guess.
+            if conversation.cwd and not conversation.start_cwd:
+                conversation.start_cwd = conversation.cwd
             conversation.turn_open = False
             # Fold a path-keyed tab onto its session id (#107). Saved before
             # the adapter was fixed, such a tab has no title of its own, so

@@ -24,7 +24,6 @@ from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
-from noisy_studio.listener.workspace import WorkspaceCache
 
 _PRERELEASE_WORDS = {"a": "alpha", "b": "beta", "rc": "rc"}
 
@@ -449,9 +448,6 @@ def _named_agent_labels(state: ListenerState) -> dict:
     return labels
 
 
-_WORKSPACES = WorkspaceCache()
-
-
 def _stable_agents_meta(state: ListenerState) -> dict:
     """Tab metadata driven by the conversation registry, not by heartbeats.
 
@@ -482,9 +478,10 @@ def _stable_agents_meta(state: ListenerState) -> dict:
         entry["status"] = status
         entry["activated_at"] = conversation.created_at
         entry["offline_since"] = conversation.last_event_at if status == "ended" else None
-        workspace = _WORKSPACES.get(conversation.cwd) if conversation.cwd else None
-        entry["project"] = workspace.project if workspace else None
-        entry["branch"] = workspace.branch if workspace else None
+        # Project (kept from where it started), its repositories with their
+        # branches, the one it is in now. Names only: no path leaves here.
+        state.places.track(state.conversations, name)
+        entry.update(state.places.describe(conversation))
         # Restored from Settled after its session ended: it stays in its
         # project as an ended row instead of folding back into Settled.
         entry["kept"] = state.conversations.kept_in_project(name)
@@ -650,7 +647,7 @@ def status_payload(state: ListenerState) -> dict:
                             "conversations": state.conversations.snapshot(),
                             # What Settled lists beside the ended rows: the
                             # newest settled (hidden) conversations + a total.
-                            "settled_agents": settled_conversations(state.conversations, _WORKSPACES, state.agents),
+                            "settled_agents": settled_conversations(state.conversations, state.places, state.agents),
                             "provider_usage": state.provider_usage.snapshot(state.conversations.snapshot()),
                         }
 

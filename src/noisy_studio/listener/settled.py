@@ -11,14 +11,14 @@ from __future__ import annotations
 from collections.abc import Container
 
 from noisy_studio.listener.conversations import ConversationRegistry
-from noisy_studio.listener.workspace import WorkspaceCache
+from noisy_studio.listener.workspace import PlaceTracker
 
 SETTLED_LIMIT = 30
 
 
 def settled_conversations(
     registry: ConversationRegistry,
-    workspaces: WorkspaceCache,
+    places: PlaceTracker,
     listed: Container[str],
     limit: int = SETTLED_LIMIT,
 ) -> dict:
@@ -27,18 +27,20 @@ def settled_conversations(
     `listed` are the conversations already in the list (the agents table);
     a hidden one that is still there is shown once, as its own row."""
     keys = [key for key in registry.settled_keys() if key not in listed]
-    return {"total": len(keys), "items": [_row(registry, workspaces, key) for key in keys[:limit]]}
+    return {"total": len(keys), "items": [_row(registry, places, key) for key in keys[:limit]]}
 
 
-def _row(registry: ConversationRegistry, workspaces: WorkspaceCache, key: str) -> dict:
+def _row(registry: ConversationRegistry, places: PlaceTracker, key: str) -> dict:
     conversation = registry.get(key)
     assert conversation is not None  # settled_keys only names known conversations
-    workspace = workspaces.get(conversation.cwd) if conversation.cwd else None
+    # The same project the list shows, so Restore puts it back where it says.
+    places.track(registry, key)
+    where = places.describe(conversation)
     return {
         "name": key,
         "label": conversation.label(),
-        "project": workspace.project if workspace else None,
-        "branch": workspace.branch if workspace else None,
+        "project": where["project"],
+        "branch": where["branch"],
         "last_active_at": conversation.last_event_at,
         "ended": conversation.ended,
         "talk_key": registry.talk_key(key) or None,

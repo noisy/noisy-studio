@@ -14,7 +14,7 @@ from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.http_api import start_http_api, status_payload
 from noisy_studio.listener.settled import settled_conversations
 from noisy_studio.listener.state import ListenerState
-from noisy_studio.listener.workspace import Workspace, WorkspaceCache
+from noisy_studio.listener.workspace import Place, PlaceTracker
 
 EVENTS = Capabilities("none", None, "events", False, False)
 
@@ -133,17 +133,17 @@ def test_settled_lists_the_newest_settled_conversations_with_their_workspace(sta
     _settle(state, "a")
     state.conversations.set_talk_key("b", "F13")
     _settle(state, "b")
-    workspaces = WorkspaceCache(reader=lambda cwd: Workspace(project="app", branch="main"))
+    places = PlaceTracker(resolver=lambda cwd: Place(name="app", root=None), run=lambda job: job())
 
     _start_turn(state.conversations, "b")  # b spoke last, so it is listed first
     state.conversations.hide("b")
     seen = {key: state.conversations.get(key).last_event_at for key in ("a", "b")}
 
-    settled = settled_conversations(state.conversations, workspaces, state.agents)
+    settled = settled_conversations(state.conversations, places, state.agents)
 
     assert settled == {"total": 2, "items": [
         {"name": "b", "label": "B", "project": None, "branch": None, "last_active_at": seen["b"], "ended": False, "talk_key": "F13", "snoozed_until": None},
-        {"name": "a", "label": "A", "project": "app", "branch": "main", "last_active_at": seen["a"], "ended": True, "talk_key": None, "snoozed_until": None},
+        {"name": "a", "label": "A", "project": "app", "branch": None, "last_active_at": seen["a"], "ended": True, "talk_key": None, "snoozed_until": None},
     ]}
 
 
@@ -152,7 +152,7 @@ def test_settled_is_bounded_and_counts_every_settled_conversation(state):
         state.conversations.adopt(f"old-{index}", f"Old {index}", "fake")
         _settle(state, f"old-{index}")
 
-    settled = settled_conversations(state.conversations, WorkspaceCache(reader=lambda cwd: None), state.agents, limit=2)
+    settled = settled_conversations(state.conversations, PlaceTracker(resolver=lambda cwd: None, run=lambda job: job()), state.agents, limit=2)
 
     assert (settled["total"], [row["name"] for row in settled["items"]]) == (5, ["old-4", "old-3"])
 

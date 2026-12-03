@@ -14,7 +14,7 @@ from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.http_api import start_http_api, wake_snoozed
 from noisy_studio.listener.settled import settled_conversations
 from noisy_studio.listener.state import ListenerState
-from noisy_studio.listener.workspace import WorkspaceCache
+from noisy_studio.listener.workspace import PlaceTracker
 
 EVENTS = Capabilities("none", None, "events", False, False)
 LATER = 3600.0
@@ -70,7 +70,7 @@ def test_snoozing_settles_the_conversation_until_the_wake_time(state, post, cloc
 def test_the_settled_list_shows_when_a_snoozed_conversation_wakes(state, post, clock):
     post("/snooze-agent", {"name": "b", "until": clock.now + LATER})
 
-    settled = settled_conversations(state.conversations, WorkspaceCache(reader=lambda cwd: None), state.agents)
+    settled = settled_conversations(state.conversations, PlaceTracker(resolver=lambda cwd: None, run=lambda job: job()), state.agents)
 
     assert settled["items"][0]["snoozed_until"] == clock.now + LATER
 
