@@ -297,7 +297,7 @@ describe("AgentTabs", () => {
       props: { agents: { ps: "Product structure" }, meta: { ps: meta } as never, active: null, viewed: null, speaking: [], repoListStyle },
     });
 
-    it("on hover: the row names the current one and counts the rest; the card lists all, one per line, instead of the tooltip", async () => {
+    it("on hover: the row names the current one and counts the rest; the card lists all, one per line, and carries the tooltip", async () => {
       const wrapper = mountWith("hover");
       const row = wrapper.get("button.tab");
       const before = { where: row.get(".where").text(), card: wrapper.find(".repo-card").exists() };
@@ -307,11 +307,13 @@ describe("AgentTabs", () => {
       expect({
         ...before,
         lines: wrapper.findAll(".repo-card-line").map((line) => [line.text(), line.classes("current")]),
+        status: wrapper.get(".repo-card-status").text(),
         tooltip: row.attributes("title"),
         height: row.attributes("style"),
       }).toEqual({
         where: "api-service · ABC-123/payments-api+1", card: false,
         lines: [["api-service · ABC-123/payments-api", true], ["faktury · main", false]],
+        status: "Product structure · Ready",
         tooltip: undefined,
         height: undefined,
       });
@@ -326,6 +328,30 @@ describe("AgentTabs", () => {
         ["api-service · ABC-123/payments-api", "faktury · main"], "height: 66px;",
       ]);
       wrapper.unmount();
+    });
+
+    it("a thread in none of them right now says how many, never a branch it is not on", async () => {
+      const wrapper = mountWith("hover", { ...base, repos: repos.map((repo) => ({ ...repo, current: false })) });
+      const row = wrapper.get("button.tab");
+      const where = row.get(".where").text();
+
+      await row.trigger("mouseenter");
+
+      expect([where, wrapper.findAll(".repo-card-line").length]).toEqual(["2 repositories", 2]);
+      wrapper.unmount();
+    });
+
+    it("a Settled row keeps naming its project, whatever repositories it entered", () => {
+      const wrapper = mount(AgentTabs, {
+        props: {
+          agents: { ps: "Product structure" },
+          meta: { ps: { ...base, online: false, offline_since: 5, branch: "ABC-123/payments-api", repos } },
+          active: null, viewed: null, speaking: [], settledOpen: true, repoListStyle: "lines",
+        },
+      });
+      const row = wrapper.findAll("button.tab").find((tab) => tab.classes("hidden") || tab.text().includes("Product structure"))!;
+
+      expect([row.get(".where").text(), row.find(".where-line").exists()]).toEqual(["acme · ABC-123/payments-api", false]);
     });
 
     it("names only the branch of the project's own repository, and shows nothing for a thread outside git", () => {

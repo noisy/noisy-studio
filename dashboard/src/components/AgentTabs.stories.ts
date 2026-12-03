@@ -234,6 +234,11 @@ const REPOS: Record<string, { repo: string; branch: string | null; current: bool
     { repo: 'api-service', branch: 'ABC-123/payments-api', current: true },
     { repo: 'faktury', branch: 'main', current: false },
   ],
+  // Back in a plain folder: in none of them now, so the row only counts them.
+  qa: [
+    { repo: 'noisy-studio', branch: 'docs/qa', current: false },
+    { repo: 'website', branch: 'main', current: false },
+  ],
 };
 const withRepos = () => {
   const args = projectArgs(false);
@@ -241,7 +246,10 @@ const withRepos = () => {
 };
 /** On hover (the default): every row keeps its 48px; the row names the
  *  repository the thread is in now, "+N" counts the others, and hovering
- *  opens the full list, one per line (here: Bucky, hovered). */
+ *  opens the full list, one per line, under the row's own tooltip text,
+ *  which it replaces (here: Bucky, hovered). A thread in none of them right
+ *  now (QA docs) shows only how many - never a branch it is not on. Settled
+ *  rows keep "project · branch". */
 export const ReposOnHover: StoryObj<typeof AgentTabs> = {
   args: { ...withRepos(), repoListStyle: 'hover' },
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],

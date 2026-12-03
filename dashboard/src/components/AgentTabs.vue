@@ -195,17 +195,30 @@ const secondLine = (tab: Tab) => [snoozedText(tab), repoSummary(tab) ?? whereLin
 // "lines" puts each on its own line and the row grows with them.
 const { repoListStyle: storedRepoStyle } = useRepoListStyle();
 const repoStyle = computed(() => props.repoListStyle ?? storedRepoStyle.value);
-const reposOf = (tab: Tab): RepoEntry[] | null => (tab.hidden ? null : props.meta?.[tab.name]?.repos ?? null);
+// Settled rows keep their "project · branch" line: they sit outside their project.
+const reposOf = (tab: Tab): RepoEntry[] | null => (tab.settled || tab.hidden ? null : props.meta?.[tab.name]?.repos ?? null);
 // The project's own repository needs only its branch; any other is named.
 const repoText = (tab: Tab, repo: RepoEntry) =>
   repo.repo === props.meta?.[tab.name]?.project ? repo.branch ?? repo.repo : [repo.repo, repo.branch].filter(Boolean).join(" · ");
-const currentRepo = (repos: RepoEntry[]) => repos.find((repo) => repo.current) ?? repos[repos.length - 1];
+// Not in any of them right now (back in a plain folder, or not yet known
+// after a restart): the row says how many, never a branch it is not on.
 function repoSummary(tab: Tab): string | null {
   const repos = reposOf(tab);
   if (!repos) return null;
-  return repos.length ? repoText(tab, currentRepo(repos)) : "";
+  const current = repos.find((repo) => repo.current);
+  if (current) return repoText(tab, current);
+  return repos.length ? `${repos.length} ${repos.length === 1 ? "repository" : "repositories"}` : "";
 }
-const moreRepos = (tab: Tab) => (repoStyle.value === "hover" ? Math.max(0, (reposOf(tab)?.length ?? 0) - 1) : 0);
+// "+N": the repositories the row does not name (hover style only).
+const moreRepos = (tab: Tab) => {
+  const repos = reposOf(tab);
+  return repoStyle.value === "hover" && repos?.some((repo) => repo.current) ? repos.length - 1 : 0;
+};
+// The card opens wherever the row leaves some of them unnamed.
+const cardWorthy = (tab: Tab) => {
+  const repos = reposOf(tab) ?? [];
+  return repoStyle.value === "hover" && (repos.length > 1 || (repos.length === 1 && !repos[0].current));
+};
 const repoLines = (tab: Tab) => {
   const repos = reposOf(tab);
   return repoStyle.value === "lines" && repos && repos.length > 1 && !snoozedText(tab)
@@ -217,11 +230,12 @@ const rowStyle = (tab: Tab) => {
   return lines > 1 ? { height: `${GRID.row + (lines - 1) * GRID.repoLine}px` } : undefined;
 };
 // The hover card: the full list, one per line, under the row (above it near
-// the bottom of the window). It replaces the row's native tooltip meanwhile.
-const REPO_CARD_CHROME_PX = 30; // title + padding
+// the bottom of the window). It replaces the row's native tooltip meanwhile,
+// so its first line carries the tooltip's text (status, wait time).
+const REPO_CARD_CHROME_PX = 52; // status line + title + padding
 const repoCard = ref<{ name: string; x: number; y: number } | null>(null);
 function showRepoCard(tab: Tab, event: MouseEvent) {
-  if (!moreRepos(tab)) return;
+  if (!cardWorthy(tab)) return;
   const row = (event.currentTarget as HTMLElement).getBoundingClientRect();
   const nav = (event.currentTarget as HTMLElement).closest("nav")!.getBoundingClientRect();
   const height = REPO_CARD_CHROME_PX + (reposOf(tab)?.length ?? 0) * GRID.repoLine;
@@ -232,6 +246,7 @@ function showRepoCard(tab: Tab, event: MouseEvent) {
     y: (below ? row.bottom + 2 : row.top - height - 2) - nav.top,
   };
 }
+const cardStatus = computed(() => (repoCard.value ? rowTitle(tabOf(repoCard.value.name, false)) : ""));
 const cardRepos = computed(() => {
   const card = repoCard.value;
   const repos = card && reposOf(tabOf(card.name, false));
@@ -450,6 +465,7 @@ const capture = useKeyCapture((name, result) => {
     </template>
     <!-- "hover" style: every repository the thread entered, one per line. -->
     <div v-if="repoCard && cardRepos.length" class="repo-card" role="tooltip" :style="{ left: repoCard.x + 'px', top: repoCard.y + 'px' }">
+      <p class="repo-card-status">{{ cardStatus }}</p>
       <p class="keymenu-title">Repositories</p>
       <p v-for="(line, index) in cardRepos" :key="index" class="repo-card-line" :class="{ current: line.current }">
         <svg class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
@@ -526,6 +542,7 @@ const capture = useKeyCapture((name, result) => {
 .more-repos { flex:none; color:var(--faint); }
 .repo-card { position:absolute; z-index:10; max-width:280px; padding:6px 8px; background:var(--panel-solid); border:1px solid var(--line-strong); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.35); pointer-events:none; }
 .repo-card .keymenu-title { margin:0 0 4px; }
+.repo-card-status { margin:0 0 6px; font:11px/15px var(--sans); color:var(--ink); }
 .repo-card-line { display:flex; align-items:center; gap:5px; min-width:0; height:15px; margin:0 0 3px; font:11px/15px var(--mono, monospace); color:var(--muted); }
 .branch-icon { flex:none; width:11px; height:11px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; }
 
