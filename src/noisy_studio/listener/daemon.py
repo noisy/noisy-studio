@@ -36,7 +36,7 @@ from noisy_studio.listener.http_api import (
     wake_snoozed,
 )
 from noisy_studio.listener.identity import canonical_identity, is_transcript_path
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.state_stream import start_state_stream
 from noisy_studio.listener.vad import UtteranceSegmenter, VadConfig
@@ -460,6 +460,8 @@ def run(config: VadConfig | None = None) -> None:
     port = int(os.environ.get(PORT_ENV_VAR, str(DEFAULT_PORT)))
 
     state = ListenerState()
+    from noisy_studio import playback
+    state.stop_playback = playback.stop_all_players  # Focus cuts the conversation you leave
     from noisy_studio.listener.task_progress import TaskProgressStore
     state.task_progress = TaskProgressStore(CONFIG_DIR / "task-progress.json")
     state.microphone_sample.sample_rate = config.sample_rate
@@ -499,6 +501,8 @@ def run(config: VadConfig | None = None) -> None:
             state.set_smart_turn_mode(saved["smart_turn_mode"])
         if saved.get("detection_mode") in ("auto", "ptt"):
             state.set_detection_mode(saved["detection_mode"])
+        if saved.get("listening_mode") in LISTENING_MODES:
+            state.set_listening_mode(saved["listening_mode"])
         if isinstance(saved.get("hotkeys"), dict):
             state.set_hotkeys({str(a): str(t or "") for a, t in saved["hotkeys"].items()})
         else:

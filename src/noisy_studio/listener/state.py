@@ -25,6 +25,13 @@ from noisy_studio.listener.vad import (
 
 EVENT_LOG_SIZE = 300
 TAB_SHORTCUT_COUNT = 4  # the tab1..tab4 hotkeys
+# Which conversations you hear (the header's AGENTS · OUTPUT group):
+# ADHD - every conversation speaks; Focus - only the one the mic is on, the
+# others park as unheard until you switch to them.
+ADHD, FOCUS = "adhd", "focus"
+LISTENING_MODES = (ADHD, FOCUS)
+CONVERSATION_MUTED = "conversation muted"
+FOCUSED_ELSEWHERE = "focus on another conversation"
 # On the segmented dials values land on 20-point stops, so the defaults sit
 # on a stop too (50 fell between ticks). Sensible starting persona rather than
 # everything mid-scale: a little humour, fairly frank, fairly brief, moderately
@@ -166,6 +173,10 @@ class ListenerState:
         # Per-conversation mute: these agents' speech parks as UNHEARD
         # while everyone else keeps talking (#per-tab-mute).
         self._muted_agents: set[str] = set()
+        self._listening_mode = ADHD
+        # Cuts the clip on the speakers. The daemon wires in the player;
+        # until then (tests, boot) there is nothing to stop.
+        self.stop_playback: Callable[[], None] = lambda: None
         self._claude_speaking = False  # any agent playing audio right now
         self._speaking_agents: set[str] = set()  # which agents are speaking now
         self._recording = False
@@ -1413,9 +1424,47 @@ class ListenerState:
     def agent_muted(self, agent: str | None) -> bool:
         """Whether this agent's speech should park. Utterances without an
         agent belong to the active conversation — judge them by it."""
+        return self.agent_mute_reason(agent) is not None
+
+    def agent_mute_reason(self, agent: str | None) -> str | None:
+        """Why this agent's speech parks now, or None while it may play."""
         with self._lock:
-            key = agent or self._active_agent
-            return key in self._muted_agents if key else False
+            return self._mute_reason_locked(agent or self._active_agent)
+
+    def _mute_reason_locked(self, key: str | None) -> str | None:
+        if not key:
+            return None
+        if key in self._muted_agents:
+            return CONVERSATION_MUTED
+        if self._listening_mode == FOCUS and key != self._active_agent:
+            return FOCUSED_ELSEWHERE
+        return None
+
+    @property
+    def silenced_agents(self) -> list:
+        """Every conversation whose speech parks now: muted by hand, or
+        outside the focus. `muted_agents` stays the hand-set list."""
+        with self._lock:
+            known = set(self._agents) | self._muted_agents
+            return sorted(key for key in known if self._mute_reason_locked(key))
+
+    @property
+    def listening_mode(self) -> str:
+        with self._lock:
+            return self._listening_mode
+
+    def set_listening_mode(self, mode: str) -> None:
+        """Focus silences every conversation but the mic's at once, as Mute
+        all agents does: a clip already playing from another one is cut and
+        parks as unheard."""
+        if mode not in LISTENING_MODES:
+            raise ValueError(f"unknown listening mode: {mode}")
+        with self._lock:
+            owner = self._playing_owner_locked()
+            self._listening_mode = mode
+            cut = self._cut_silenced_clip_locked(owner, self._active_agent)
+        if cut:
+            self.stop_playback()
 
     def note_agent_spoke(self, agent: str | None) -> None:
         """A speak/announce arrived — reset this agent's silence clock."""
@@ -1596,12 +1645,20 @@ class ListenerState:
         active before. Any agent we still know a tab for is fair game.
         """
         with self._lock:
+            # Before the switch: an agent-less clip belongs to the
+            # conversation the mic is leaving.
+            left, owner = self._active_agent, self._playing_owner_locked()
             if name in self._agents:
                 self._active_agent = name
             elif name in self._agent_labels:
                 self._agents.setdefault(name, time.time())
                 self._active_agent = name
-            return self._active_agent
+            active = self._active_agent
+            # In Focus the conversation you leave goes quiet mid-sentence.
+            cut = self._cut_silenced_clip_locked(owner, left) if active != left else 0
+        if cut:
+            self.stop_playback()
+        return active
 
     def clear_active_agent(self) -> None:
         """No conversation receives the mic (the last tab was closed)."""
@@ -1694,14 +1751,30 @@ class ListenerState:
         as the active one). Returns the interrupted id, 0 if none.
         """
         with self._lock:
-            utterance_id = self._playing_utterance_id
-            if not utterance_id:
-                return 0
+            return self._interrupt_playing_locked(reason, agent, label, self._active_agent)
+
+    def _playing_owner_locked(self) -> str | None:
+        """Whose clip is on the speakers (agent-less clips: the active one)."""
+        playing = next((u for u in self._utterances if u["id"] == self._playing_utterance_id), None)
+        return (playing.get("agent") or self._active_agent) if playing else None
+
+    def _cut_silenced_clip_locked(self, owner: str | None, active_then: str | None) -> int:
+        """Park the playing clip as unheard when its conversation may no
+        longer speak. Returns its id; the caller stops the player after
+        releasing the lock."""
+        reason = self._mute_reason_locked(owner)
+        return self._interrupt_playing_locked(reason, owner, "unheard", active_then) if reason else 0
+
+    def _interrupt_playing_locked(
+        self, reason: str, agent: str | None, label: str, active: str | None
+    ) -> int:
+        utterance_id = self._playing_utterance_id
+        if utterance_id:
             final_status = f"{label} — {reason}"
             for utterance in self._utterances:
                 if utterance["id"] != utterance_id:
                     continue
-                owner = utterance.get("agent") or self._active_agent
+                owner = utterance.get("agent") or active
                 if agent is not None and owner != agent:
                     return 0
                 # label: "unheard" = may still be worth hearing (counts for
@@ -1712,7 +1785,7 @@ class ListenerState:
                 break
             self._interrupted[utterance_id] = final_status
             self._playing_utterance_id = 0
-            return utterance_id
+        return utterance_id
 
     def complete_playback(self, utterance_id: int, duration_s: float) -> bool:
         """Settle only the still-owned playback; an earlier interruption wins."""

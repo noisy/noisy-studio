@@ -175,6 +175,21 @@ def test_voice_muted_parks_speech_as_unheard(monkeypatch, batch_pipeline):
     assert state.utterances()[0]["status"] == "unheard — voice muted"
 
 
+def test_in_focus_another_conversations_speech_waits_unheard(monkeypatch, batch_pipeline):
+    state = ListenerState()
+    for agent in ("a1", "a2"):
+        state.register_agent(agent)
+    state.set_active_agent("a1")
+    state.set_listening_mode("focus")
+    played = []
+    _install_fake_synth(monkeypatch, [])
+    _install_fake_play(monkeypatch, played)
+
+    speech.submit(state, "from the other one", agent="a2").result(timeout=5)
+
+    assert (played, state.utterances()[0]["status"]) == ([], "unheard — focus on another conversation")
+
+
 def test_replay_with_source_walks_the_original_card_to_played(monkeypatch, batch_pipeline):
     state = ListenerState()
     _install_fake_synth(monkeypatch, [])

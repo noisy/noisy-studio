@@ -530,14 +530,15 @@ def _play_prepared(
         raise
     if state.utterance_is_settled(utterance_id):
         return prepared.voice
-    if state.voice_muted or state.agent_muted(agent):
-        # Speaker muted globally or this conversation muted: park as
-        # UNHEARD and return at once so agents' blocking speak never
-        # hangs on it. Audio prefetched before the mute landed is
-        # already cached — catching up on this card later is free.
-        _log(f"[speak] unheard (voice muted): „{text[:60]}”")
+    agent_reason = state.agent_mute_reason(agent)
+    if state.voice_muted or agent_reason:
+        # Speaker muted globally, this conversation muted, or Focus is on
+        # another one: park as UNHEARD and return at once so agents'
+        # blocking speak never hangs on it. Audio prefetched before the
+        # mute landed is already cached — catching up later is free.
+        reason = "voice muted" if state.voice_muted else agent_reason
+        _log(f"[speak] unheard ({reason}): „{text[:60]}”")
         state.add_event("speak_unheard", f"„{text}”")
-        reason = "voice muted" if state.voice_muted else "conversation muted"
         state.update_utterance(utterance_id, status=f"unheard — {reason}")
         return prepared.voice
     try:

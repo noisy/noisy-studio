@@ -21,7 +21,7 @@ from noisy_studio.listener import stt_lab
 from noisy_studio.listener import pricing, speech
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
 
@@ -423,6 +423,7 @@ def save_settings(state: ListenerState) -> None:
                     "hotkeys": state.hotkeys,
                     "input_device": state.input_device,
                     "language": state.language,
+                    "listening_mode": state.listening_mode,
                     # The user's conscious pick — a restart must not re-run
                     # the first-to-register race and reroute their speech.
                     "active_agent": state.active_agent,
@@ -639,6 +640,8 @@ def status_payload(state: ListenerState) -> dict:
                             },
                             "queued_by_agent": state.queued_by_agent,
                             "muted_agents": state.muted_agents,
+                            "silenced_agents": state.silenced_agents,
+                            "listening_mode": state.listening_mode,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             "active_agent": state.active_agent,
@@ -1487,6 +1490,17 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         playback.stop_all_players()
                 state.add_event("voice_muted" if muted else "voice_unmuted")
                 self._respond({"voice_muted": muted})
+            elif self.path == "/listening-mode":
+                # Focus or ADHD. Switching to Focus cuts another
+                # conversation's clip at once (the state stops the player).
+                mode = str(self._read_json_body().get("mode", ""))
+                if mode not in LISTENING_MODES:
+                    self._respond({"error": f"mode must be one of {', '.join(LISTENING_MODES)}"}, status=400)
+                    return
+                state.set_listening_mode(mode)
+                state.add_event("listening_mode", mode)
+                save_settings(state)
+                self._respond({"listening_mode": mode})
             elif self.path == "/mute":
                 muted = bool(self._read_json_body().get("muted", True))
                 state.set_user_muted(muted)
