@@ -19,6 +19,8 @@ export interface SettledAgents {
 }
 
 export type HotkeyAction = "hold" | "toggle" | "scratch" | "tab1" | "tab2" | "tab3" | "tab4" | "dictate";
+/** Who you hear (header, AGENTS · OUTPUT): every conversation, or only the one you talk to. */
+export type ListeningMode = "focus" | "adhd";
 export interface HotkeyProblem { kind: "collision" | "system" | "invalid"; detail: string }
 export interface HotkeyState {
   configured: boolean;
@@ -151,8 +153,13 @@ export interface DaemonStatus {
   agent_characters?: Record<string, Character>;
   /** Waiting (undelivered) transcripts per addressee agent. */
   queued_by_agent?: Record<string, number>;
-  /** Conversations whose speech parks as unheard (per-tab mute). */
+  /** Conversations muted by hand (per-tab mute). */
   muted_agents?: string[];
+  /** Every conversation whose speech parks as unheard now: muted by hand,
+   *  or outside the focus. */
+  silenced_agents?: string[];
+  /** Who you hear: everyone (adhd) or only the mic's conversation (focus). */
+  listening_mode?: ListeningMode;
   active_agent: string | null;
   /** Daemon package version, for the footer skew check. */
   version?: string;

@@ -14,6 +14,7 @@ const status = (patch: Partial<DaemonStatus>) => ({ detection_mode: "auto", mute
 const STATES: { caption: string; status: DaemonStatus; offline?: boolean }[] = [
   { caption: "Auto · listening", status: status({}) },
   { caption: "Auto · mic muted + agents muted", status: status({ muted: true, voice_muted: true }) },
+  { caption: "Focus · only the conversation you talk to speaks", status: status({ listening_mode: "focus" }) },
   { caption: "Push to talk · idle", status: status({ detection_mode: "ptt" }) },
   { caption: "Push to talk · held (on air)", status: status({ detection_mode: "ptt", ptt_held: true }) },
   { caption: "Push to talk · mute left over from Auto (click unmutes)", status: status({ detection_mode: "ptt", muted: true }) },
@@ -21,8 +22,9 @@ const STATES: { caption: string; status: DaemonStatus; offline?: boolean }[] = [
   { caption: "No talk hotkey bound (no key cap)", status: status({ hotkeys: { configured: true, permission: "granted", armed: true, bindings: {}, stored: {} } }) },
 ];
 
-/** Every state of the header's input/output groups. Each button keeps its
- *  width across states, so nothing beside it moves. */
+/** Every state of the header's input/output groups, including who you hear
+ *  (Focus or ADHD). Each button keeps its width across states, so nothing
+ *  beside it moves. */
 export const StateMatrix: StoryObj = {
   render: () => ({
     components: { HeaderVoiceControls },

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import "./styles/dashboard.css";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setMode, setMuted, setPtt, setSettings, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
+import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setListeningMode, setMode, setMuted, setPtt, setSettings, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
 import type { InputDevice } from "./types";
 import { replaySpeechText } from "./components/bubbleStatus";
-import type { Character, Utterance } from "./types";
+import type { Character, ListeningMode, Utterance } from "./types";
 import ActivityLine from "./components/ActivityLine.vue";
 import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
@@ -121,6 +121,7 @@ const replay = (utterance: Utterance) => {
 const cancel = (utterance: Utterance) => cancelTranscript(utterance.id).catch(swallow);
 
 const toggleVoiceMute = () => setVoiceMuted(!status.value?.voice_muted).catch(swallow);
+const pickListeningMode = (mode: ListeningMode) => setListeningMode(mode).catch(swallow);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
 
 // Push-to-talk: while the button (or the space bar) is physically held we
@@ -431,7 +432,7 @@ function changeAudio({id,value}: AudioChange) {
                  one mic slot) and AGENTS · OUTPUT (mute all). -->
             <HeaderVoiceControls
               :status="status" :offline="offline" :level="level"
-              @toggle-mute="toggleMute" @toggle-agents-mute="toggleVoiceMute"
+              @toggle-mute="toggleMute" @toggle-agents-mute="toggleVoiceMute" @listening-mode="pickListeningMode"
               @ptt-start="startPtt" @ptt-stop="stopPtt"
             />
             <button ref="settingsToggle" class="ctl header-action settings-toggle" :aria-pressed="showSettings" @click="showSettings = !showSettings">Settings</button>
@@ -454,7 +455,7 @@ function changeAudio({id,value}: AudioChange) {
           :thinking="thinkingAgents"
           :activity="activityText"
           :queued="status?.queued_by_agent ?? {}"
-          :muted="status?.muted_agents ?? []"
+          :muted="status?.silenced_agents ?? status?.muted_agents ?? []"
           :settled-agents="status?.settled_agents ?? null"
           @select="selectAgent"
           @settle="dismissAgent"

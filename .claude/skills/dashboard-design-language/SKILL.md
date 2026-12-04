@@ -48,7 +48,11 @@ Conversation-scoped things (log, telemetry strip, catch-up button,
 persona rail: portrait + character + session ring) live INSIDE the
 conversation frame. Machine-global things live in the header: two
 labelled groups, YOU · INPUT (mic meter + one mic slot) and AGENTS ·
-OUTPUT (mute all), then Settings (option C, 2026-11-27). The mic slot's job
+OUTPUT (who you hear: Focus | ADHD, then mute all), then Settings (option C,
+2026-11-27; Focus/ADHD 2026-12-04). Focus silences every conversation but
+the mic's - the daemon owns that rule (`silenced_agents`), its rows wear the
+ordinary mute glyph, and the picked side of the switch is cyan, not red:
+choosing a mode is not a mute. The mic slot's job
 follows the turn mode - Mute mic in Auto, Hold to talk in push to talk
 (muting means nothing there) - and a mute left over from Auto shows as
 "Mic muted" in the same slot, never as a dead button. The telemetry/catch-up

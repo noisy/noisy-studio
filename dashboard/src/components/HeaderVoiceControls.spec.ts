@@ -65,4 +65,17 @@ describe("HeaderVoiceControls", () => {
     expect(mic(w).text()).toBe("Mic offline");
     expect(w.findAll("button").every((b) => b.attributes("disabled") !== undefined)).toBe(true);
   });
+
+  it("switches who you hear between Focus and ADHD, ADHD when the daemon has not said", async () => {
+    const w = mount(HeaderVoiceControls, { props: { status: status({}), offline: false, level: 0 }, global });
+    const lit = () => w.findAll("button.mode").filter((b) => b.attributes("aria-pressed") === "true").map((b) => b.text());
+    const press = (label: string) => w.findAll("button.mode").find((b) => b.text() === label)!.trigger("click");
+    const before = lit();
+
+    await press("ADHD"); // already on: nothing to switch
+    await press("Focus");
+    await w.setProps({ status: status({ listening_mode: "focus" }) });
+
+    expect([before, w.emitted("listeningMode"), lit()]).toEqual([["ADHD"], [["focus"]], ["Focus"]]);
+  });
 });

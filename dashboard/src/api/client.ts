@@ -4,7 +4,7 @@
  * at /next, proxied by Vite in development (see vite.config.ts).
  */
 
-import type { Character, ConversationHotkeyResult, DaemonStatus, DictationState, InputDevice, SettingsPatch, Utterance, HotkeyState } from "../types";
+import type { Character, ConversationHotkeyResult, DaemonStatus, DictationState, InputDevice, ListeningMode, SettingsPatch, Utterance, HotkeyState } from "../types";
 import { canonicalCharacter } from "../character";
 
 async function getJson<T>(path: string): Promise<T> {
@@ -142,6 +142,11 @@ export function reorderAgents(order: string[]): Promise<void> {
 
 export function setAgentMuted(agent: string, muted: boolean): Promise<void> {
   return post("/mute-agent", { agent, muted });
+}
+
+/** Focus: hear only the conversation you talk to. ADHD: hear everyone. */
+export function setListeningMode(mode: ListeningMode): Promise<void> {
+  return post("/listening-mode", { mode });
 }
 
 export async function setCharacter(patch: Partial<Character> & { agent?: string }): Promise<Character> {

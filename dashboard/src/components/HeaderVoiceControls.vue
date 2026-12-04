@@ -8,19 +8,29 @@
 // -> Hold to talk (muting means nothing there: nothing is captured unless
 // you hold). A mute left over from Auto shows in the same slot as "Mic
 // muted" and a click unmutes, so it is never a dead end.
+//
+// AGENTS · OUTPUT also picks who you hear (2026-12-04): ADHD - every
+// conversation speaks; Focus - only the one you talk to, the others wait as
+// unheard and switching conversations hands the voice over.
 import { chordLabel } from "./tabDetails";
 import { computed } from "vue";
 import Oscilloscope from "./Oscilloscope.vue";
-import type { DaemonStatus } from "../types";
+import type { DaemonStatus, ListeningMode } from "../types";
 
 const props = defineProps<{ status: DaemonStatus | null; offline: boolean; level: number }>();
-const emit = defineEmits<{ toggleMute: []; toggleAgentsMute: []; pttStart: []; pttStop: [] }>();
+const emit = defineEmits<{ toggleMute: []; toggleAgentsMute: []; pttStart: []; pttStop: []; listeningMode: [mode: ListeningMode] }>();
 
 // Geometry knobs. Each button keeps one width in every state, so a mode or
 // mute change never moves its neighbours (the fixed-slot rule).
 const METER_PX = 84;
 const MIC_SLOT_PX = 172;
 const AGENTS_SLOT_PX = 148;
+const MODE_SEGMENT_PX = 62;
+
+const LISTENING_MODES: { mode: ListeningMode; label: string; hint: string }[] = [
+  { mode: "focus", label: "Focus", hint: "Hear only the conversation you talk to - the others wait as unheard" },
+  { mode: "adhd", label: "ADHD", hint: "Hear every conversation" },
+];
 
 type MicSlot = "offline" | "muted" | "mute" | "talk" | "held";
 const ptt = computed(() => props.status?.detection_mode === "ptt");
@@ -46,6 +56,10 @@ const micHint = computed(() => ({
   held: toggleKey.value ? `Live - ${toggleKey.value} or tap here to end` : "Release to send",
 })[slot.value]);
 const agentsMuted = computed(() => !!props.status?.voice_muted);
+const listeningMode = computed<ListeningMode>(() => props.status?.listening_mode ?? "adhd");
+function pickListeningMode(mode: ListeningMode) {
+  if (mode !== listeningMode.value) emit("listeningMode", mode);
+}
 const meterLevel = computed(() => (props.offline || props.status?.muted ? 0 : props.level));
 
 // One button, two behaviours: a click toggles the mute; in push to talk a
@@ -69,7 +83,7 @@ function onPointerUp() {
 </script>
 
 <template>
-  <div class="voice" :style="{ '--meter': METER_PX + 'px', '--mic-slot': MIC_SLOT_PX + 'px', '--agents-slot': AGENTS_SLOT_PX + 'px' }">
+  <div class="voice" :style="{ '--meter': METER_PX + 'px', '--mic-slot': MIC_SLOT_PX + 'px', '--agents-slot': AGENTS_SLOT_PX + 'px', '--mode-segment': MODE_SEGMENT_PX + 'px' }">
     <fieldset class="group">
       <legend>You · input</legend>
       <span class="meter" aria-hidden="true"><Oscilloscope :level="meterLevel" /></span>
@@ -88,6 +102,19 @@ function onPointerUp() {
     </fieldset>
     <fieldset class="group">
       <legend>Agents · output</legend>
+      <span class="modes" role="group" aria-label="Who you hear">
+        <button
+          v-for="option in LISTENING_MODES"
+          :key="option.mode"
+          type="button"
+          class="mode"
+          :class="{ on: option.mode === listeningMode }"
+          :disabled="offline"
+          :aria-pressed="option.mode === listeningMode"
+          :title="option.hint"
+          @click="pickListeningMode(option.mode)"
+        >{{ option.label }}</button>
+      </span>
       <button
         type="button"
         class="slot agents"
@@ -112,6 +139,14 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .mic { width:var(--mic-slot); }
 .mic .keycap { flex:none; margin-left:6px; height:16px; padding:0 4px; box-sizing:border-box; font:9px/14px var(--mono, monospace); color:var(--muted); background:var(--panel-solid); border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px; }
 .agents { width:var(--agents-slot); }
+/* Who you hear: a two-segment switch. The picked side is lit in cyan, the
+   UI's neutral - red stays for muting, even though Focus mutes the others. */
+.modes { display:flex; flex:none; }
+.mode { width:var(--mode-segment); height:40px; padding:0; font:600 13px var(--sans); color:var(--muted); background:var(--panel-solid); border:1px solid var(--line-strong); border-radius:0; }
+.mode:first-child { border-radius:7px 0 0 7px; }
+.mode:last-child { border-radius:0 7px 7px 0; margin-left:-1px; }
+.mode.on { position:relative; color:var(--ink); background:var(--surface-hover); border-color:var(--cyan); }
+.mode:hover:not(:disabled):not(.on) { color:var(--ink); }
 .slot-label { font-weight:600; }
 /* Red = muting, amber = on air: the dashboard's colour meanings. Only the
    label pulses, on the shared mute cadence. */
