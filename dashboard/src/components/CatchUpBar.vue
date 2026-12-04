@@ -3,7 +3,10 @@
  * where things ended up (Summarize), hear every message one by one in
  * arrival order (Catch up), or drop it (Skip all). Summarize is the usual
  * choice, so it comes first, carries the count and gets twice Catch up's
- * width. Presentational: the daemon calls live in useUnheardBacklog. */
+ * width. A single message has nothing to squash - its summary would be the
+ * message - so Summarize waits for two (2026-12-04). Presentational: the
+ * daemon calls live in useUnheardBacklog. */
+const SUMMARIZE_FROM = 2;
 defineProps<{
   count: number;
   /** False while the conversation's session is offline: nobody to retell. */
@@ -15,6 +18,7 @@ defineEmits<{ catchUp: []; summarize: []; skip: [] }>();
 <template>
   <div v-if="count" class="catchup-row">
     <button
+      v-if="count >= SUMMARIZE_FROM"
       class="ctl summarize"
       :disabled="!canSummarize"
       :title="canSummarize
@@ -26,13 +30,13 @@ defineEmits<{ catchUp: []; summarize: []; skip: [] }>();
     </button>
     <button
       class="ctl catchup"
-      :title="`Play all ${count} unheard messages one after another, in the order they arrived`"
+      :title="count === 1 ? 'Play the unheard message' : `Play all ${count} unheard messages one after another, in the order they arrived`"
       @click="$emit('catchUp')"
     >
-      ▶ Catch up one by one
+      {{ count === 1 ? "▶ Play 1 unheard" : "▶ Catch up one by one" }}
     </button>
-    <button class="ctl skipall" title="Dismiss all unheard messages without playing them" @click="$emit('skip')">
-      Skip all
+    <button class="ctl skipall" :title="count === 1 ? 'Dismiss the unheard message without playing it' : 'Dismiss all unheard messages without playing them'" @click="$emit('skip')">
+      {{ count === 1 ? "Skip" : "Skip all" }}
     </button>
   </div>
 </template>

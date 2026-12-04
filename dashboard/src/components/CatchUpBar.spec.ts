@@ -17,6 +17,12 @@ describe("CatchUpBar", () => {
     });
   });
 
+  it("offers no summary of a single message: it plays or skips it", () => {
+    const wrapper = mount(CatchUpBar, { props: { count: 1, canSummarize: true } });
+
+    expect(wrapper.findAll("button").map((button) => button.text())).toEqual(["▶ Play 1 unheard", "Skip"]);
+  });
+
   it("disables summarize while the session is offline", () => {
     const wrapper = mount(CatchUpBar, { props: { count: 5, canSummarize: false } });
 

@@ -19,6 +19,11 @@ export const Backlog: StoryObj<typeof CatchUpBar> = {
   args: { count: 5, canSummarize: true },
 };
 
+/** One message: a summary of it would be the message, so only play or skip. */
+export const OneMessage: StoryObj<typeof CatchUpBar> = {
+  args: { count: 1, canSummarize: true },
+};
+
 /** The session went offline: nobody can retell, so Summarize rests disabled. */
 export const SessionOffline: StoryObj<typeof CatchUpBar> = {
   args: { count: 5, canSummarize: false },
