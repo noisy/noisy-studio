@@ -421,6 +421,21 @@ def _make_working_agent(state, name, talkative=100, verbosity=50):
     state.set_activity(name, "Bash · building")  # actively working
 
 
+@pytest.mark.parametrize("listening", ["focus elsewhere", "muted by hand"])
+def test_a_conversation_you_are_not_hearing_is_not_told_to_narrate(listening):
+    state = ListenerState()
+    _make_working_agent(state, "a", talkative=100, verbosity=70)
+    state.register_agent("b")
+    state.set_active_agent("b")
+    if listening == "focus elsewhere":
+        state.set_listening_mode("focus")
+    else:
+        state.set_agent_muted("a", True)
+    state._agent_activated["a"] -= 100  # past the 75 s budget
+
+    assert state.pop_due_nudge("a") is None
+
+
 def test_nudge_thresholds_interpolate_and_zero_disables():
     t = ListenerState._nudge_threshold_seconds
     assert t(0) is None

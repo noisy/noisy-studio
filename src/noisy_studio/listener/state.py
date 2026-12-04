@@ -1536,6 +1536,11 @@ class ListenerState:
             # event log — only decisions AT/PAST the budget are worth logging.
             if silence < threshold:
                 return None
+            # A conversation you are not hearing (muted, or Focus is on
+            # another one) is not told to narrate: its words would only
+            # park. The budget stays unspent for when you switch to it.
+            if self._mute_reason_locked(agent):
+                return None
             # Past budget from here: log the outcome exactly once per silence
             # stretch (dedup on the same guard the nudge itself uses), so the
             # /logs view shows WHY a due nudge did or didn't fire without the
