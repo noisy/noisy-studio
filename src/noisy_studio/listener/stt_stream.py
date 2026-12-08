@@ -9,6 +9,7 @@ import json
 import os
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from websockets.sync.client import connect
 
@@ -19,6 +20,9 @@ STREAM_URL_BASE = "wss://api.x.ai/v1/stt"
 CONNECT_TIMEOUT_SECONDS = 5.0
 FINISH_TIMEOUT_SECONDS = 10.0
 EMPTY_FINISH_TIMEOUT_SECONDS = 1.5
+# A chunk ends exactly where the next begins (16.55 + 2.224 = 18.774); the
+# slack keeps float error from letting neighbours swallow each other.
+BOUNDARY_SLACK_SECONDS = 0.05
 
 
 class GrokStreamError(STTError):
@@ -30,6 +34,53 @@ def _extract_text(payload: dict) -> str:
         if isinstance(payload.get(key), str):
             return payload[key]
     return ""
+
+
+@dataclass(frozen=True)
+class _Segment:
+    text: str
+    final: bool
+
+
+class Transcript:
+    """One utterance's text, assembled from the server's revisable segments.
+
+    The server sends three tiers, each with a start time: interim guesses
+    for the chunk being spoken, a final for each chunk, and a final for the
+    whole turn that spans its chunks. A final can move the start its
+    interim was guessed at (36.29 -> 36.19), so a final replaces what its
+    time span covers - matching by start or by text left the stale guess
+    behind and the words came out twice.
+    """
+
+    def __init__(self) -> None:
+        self._segments: dict[float, _Segment] = {}
+
+    def text(self) -> str:
+        return " ".join(self._segments[start].text for start in sorted(self._segments))
+
+    def apply(self, start: float, duration: float, text: str, final: bool) -> None:
+        if final:
+            self._drop_covered(start, start + duration)
+        elif start in self._segments and self._segments[start].final:
+            return  # a guess never overwrites a settled chunk
+        if text:
+            self._segments[start] = _Segment(text, final)
+
+    def replace_all(self, text: str) -> None:
+        self._segments = {0.0: _Segment(text, True)}
+
+    def _drop_covered(self, start: float, end: float) -> None:
+        for other_start, other in list(self._segments.items()):
+            # Every guess made before this final's end is superseded by it;
+            # an earlier final goes only when it starts inside this span (a
+            # turn final over its chunks), so an empty final never erases one.
+            if other.final:
+                covered = start - BOUNDARY_SLACK_SECONDS <= other_start < end - BOUNDARY_SLACK_SECONDS
+            else:
+                covered = other_start < end - BOUNDARY_SLACK_SECONDS
+            if covered:
+                del self._segments[other_start]
 
 
 class StreamingSession:
@@ -72,21 +123,9 @@ class StreamingSession:
 
         self._on_partial = on_partial
         self._on_turn_end = on_turn_end
-        # Segment texts keyed by their start time: the server revises segments
-        # in place (same start, new text) and sometimes merges neighbours.
-        self._segments: dict[float, str] = {}
+        self._transcript = Transcript()
         self._done = threading.Event()
         threading.Thread(target=self._read_loop, daemon=True).start()
-
-    def _full_text(self) -> str:
-        return " ".join(self._segments[start] for start in sorted(self._segments))
-
-    def _store_segment(self, start: float, text: str) -> None:
-        # A revision may swallow later segments (merge); drop absorbed ones.
-        for other_start in list(self._segments):
-            if other_start > start and self._segments[other_start].lower() in text.lower():
-                del self._segments[other_start]
-        self._segments[start] = text
 
     def send(self, pcm_bytes: bytes) -> None:
         try:
@@ -105,17 +144,22 @@ class StreamingSession:
                     print(f"[stt-debug] {message}", flush=True)
                 if kind == "transcript.partial":
                     text = _extract_text(payload)
+                    self._transcript.apply(
+                        float(payload.get("start", 0.0)),
+                        float(payload.get("duration", 0.0)),
+                        text,
+                        bool(payload.get("is_final")),
+                    )
                     if text:
-                        self._store_segment(float(payload.get("start", 0.0)), text)
-                        self._on_partial(self._full_text())
+                        self._on_partial(self._transcript.text())
                     # smart_turn verdict: the model judged the thought complete.
                     if payload.get("speech_final") and self._on_turn_end:
                         self._on_turn_end()
                 elif kind == "transcript.done":
                     # done carries no text; the stored segments are the answer.
                     done_text = _extract_text(payload)
-                    if done_text and len(done_text) > len(self._full_text()):
-                        self._segments = {0.0: done_text}
+                    if done_text and len(done_text) > len(self._transcript.text()):
+                        self._transcript.replace_all(done_text)
                     self._done.set()
                     return
                 elif kind == "error":
@@ -136,13 +180,13 @@ class StreamingSession:
             self._ws.send(json.dumps({"type": "audio.done"}))
         except Exception:
             pass
-        timeout = FINISH_TIMEOUT_SECONDS if self._full_text() else EMPTY_FINISH_TIMEOUT_SECONDS
+        timeout = FINISH_TIMEOUT_SECONDS if self._transcript.text() else EMPTY_FINISH_TIMEOUT_SECONDS
         self._done.wait(timeout)
         try:
             self._ws.close()
         except Exception:
             pass
-        return self._full_text().strip()
+        return self._transcript.text().strip()
 
     def abort(self) -> None:
         try:
