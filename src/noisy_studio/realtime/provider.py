@@ -1,0 +1,76 @@
+"""The adapter contract. A provider connects a session; the session takes our
+commands and reports normalized events through the callback it was given.
+
+Commands state intent; each adapter maps them onto its own quirks (Grok
+replies by itself after a tool result and drops a reply request made while
+one runs; OpenAI never auto-replies and errors instead; Gemini reconnects
+every ~10 minutes). Nothing here may block the caller on the network:
+`send_audio` in particular is called from the daemon's capture loop.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from noisy_studio.realtime.events import Event
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    input_rate: int  # PCM16 mono the session accepts; the daemon resamples to it
+    output_rate: int  # PCM16 mono it speaks
+    context_limit_tokens: int
+    reports_usage: bool  # real token counts on ReplyDone; else the meter estimates
+    bills_open_minutes: bool  # listening (server VAD) is billed per open minute
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """A function the real-time model may call; parameters are a JSON schema."""
+
+    name: str
+    description: str
+    parameters: dict
+
+
+@dataclass(frozen=True)
+class SessionConfig:
+    instructions: str
+    voice: str
+    speed: float = 1.0
+    seed: str = ""  # what the model should know at the start; never answered
+    tools: tuple[ToolSpec, ...] = field(default_factory=tuple)
+
+
+class ProviderSession(Protocol):
+    def send_audio(self, pcm: bytes) -> None:
+        """Microphone audio at `Capabilities.input_rate`. Queues; never blocks."""
+
+    def add_context(self, text: str) -> None:
+        """Make text known to the model without asking for a reply."""
+
+    def respond(self, tag: str) -> None:
+        """Ask for a reply now; ReplyStarted(tag) reports that it began.
+        Only called while no reply runs. An adapter whose provider may drop
+        the request retries it; LiveSession stops waiting after a while."""
+
+    def tool_result(self, call_id: str, output: str) -> None:
+        """Answer a ToolCall. Some providers reply by themselves after it."""
+
+    def set_listening(self, on: bool) -> None:
+        """Server-side speech detection on (owns the mic) or off (parked)."""
+
+    def update(self, *, voice: str | None = None, speed: float | None = None) -> None:
+        """Change how it speaks from the next reply on."""
+
+    def close(self) -> None: ...
+
+
+class RealtimeProvider(Protocol):
+    name: str
+    capabilities: Capabilities
+
+    def connect(self, config: SessionConfig, on_event: Callable[[Event], None]) -> ProviderSession:
+        """Open a session. `on_event` is called from the adapter's own thread."""

@@ -1,0 +1,177 @@
+"""One conversation's live session: the real-time model talks, the reasoning
+model behind it answers what needs the code.
+
+LiveSession owns what no provider does for us: one reply at a time (Grok
+drops a reply request made while one runs, OpenAI errors), answers from the
+reasoning model held until the real-time model and the user are both quiet,
+barge-in on the daemon's speaker, and the questions the real-time model
+forwards. Events arrive on the adapter's thread, deliveries on the daemon's;
+a lock keeps the state whole, and nothing it calls may block.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from enum import Enum
+from typing import Protocol
+
+from noisy_studio.realtime import prompts
+from noisy_studio.realtime.events import (
+    AssistantAudio,
+    Closed,
+    Event,
+    ReplyDone,
+    ReplyStarted,
+    SpeechStarted,
+    SpeechStopped,
+    ToolCall,
+)
+from noisy_studio.realtime.provider import ProviderSession, RealtimeProvider, SessionConfig
+
+# Grok silently drops a reply request sent right after a reply ends
+# (measured 2026-12-09); waiting this long costs little with any provider.
+REPLY_SETTLE_SECONDS = 0.8
+# A requested reply that never starts (the provider dropped it despite the
+# adapter's retries) must not hold every later answer forever. The answer
+# stays in the model's context either way.
+REPLY_START_TIMEOUT_SECONDS = 8.0
+# The real-time model may forward at most this many questions a minute, so a
+# loop of "let me ask" cannot flood the reasoning model with turns.
+ASK_LIMIT_PER_MINUTE = 4
+ASK_WINDOW_SECONDS = 60.0
+
+
+class Delivery(Enum):
+    WHEN_IDLE = "when_idle"  # say it at the next quiet moment
+    SILENT = "silent"  # only make it known (a parked session)
+
+
+class Speaker(Protocol):
+    def play(self, pcm: bytes) -> None: ...
+
+    def flush(self) -> None:
+        """Stop at once and drop what is queued (barge-in)."""
+
+    @property
+    def busy(self) -> bool: ...
+
+
+class ReasoningModel(Protocol):
+    def ask(self, question: str) -> bool:
+        """Hand a forwarded question to the conversation; False if it could not."""
+
+
+class LiveSession:
+    def __init__(self, speaker: Speaker, reasoning: ReasoningModel,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._speaker = speaker
+        self._reasoning = reasoning
+        self._clock = clock
+        self._lock = threading.RLock()
+        self._provider: ProviderSession | None = None
+        self._pending: deque[str] = deque()
+        self._reply_active = False
+        self._requested_at: float | None = None  # our reply request, until it starts
+        self._reply_ended_at = float("-inf")
+        self._user_speaking = False
+        self._asks: deque[float] = deque()
+        self._tags = 0
+        self.closed = False
+
+    def start(self, provider: RealtimeProvider, config: SessionConfig) -> None:
+        session = provider.connect(config, self.on_event)
+        with self._lock:
+            self._provider = session
+
+    # -- the daemon's side
+    def feed(self, pcm: bytes) -> None:
+        """Microphone audio while this session owns the mic."""
+        if self._provider is not None and not self.closed:
+            self._provider.send_audio(pcm)
+
+    def deliver(self, text: str, when: Delivery = Delivery.WHEN_IDLE) -> None:
+        """An answer from the reasoning model, for the real-time model to pass on."""
+        with self._lock:
+            if self._provider is None or self.closed:
+                return
+            if when is Delivery.SILENT:
+                self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
+                return
+            self._pending.append(text)
+        self.pump()
+
+    def pump(self) -> None:
+        """Pass on the next held answer if everyone is quiet. Called after
+        every event and on a timer (the speaker draining has no event)."""
+        with self._lock:
+            self._give_up_on_a_lost_request()
+            if not self._pending or self._provider is None or self.closed:
+                return
+            if self._reply_active or self._user_speaking or self._speaker.busy:
+                return
+            if self._clock() - self._reply_ended_at < REPLY_SETTLE_SECONDS:
+                return
+            text = self._pending.popleft()
+            self._tags += 1
+            self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
+            self._provider.respond(f"answer-{self._tags}")
+            # Counted as running at once: until ReplyStarted arrives, a second
+            # request would be dropped (Grok) or refused (OpenAI).
+            self._reply_active = True
+            self._requested_at = self._clock()
+
+    def _give_up_on_a_lost_request(self) -> None:
+        if self._requested_at is not None and self._clock() - self._requested_at >= REPLY_START_TIMEOUT_SECONDS:
+            self._requested_at = None
+            self._reply_active = False  # nothing played, so nothing to settle after
+
+    def close(self) -> None:
+        with self._lock:
+            provider, self._provider = self._provider, None
+            self.closed = True
+        if provider is not None:
+            provider.close()
+
+    # -- the provider's side
+    def on_event(self, event: Event) -> None:
+        with self._lock:
+            match event:
+                case SpeechStarted():
+                    self._user_speaking = True
+                    self._speaker.flush()  # barge-in: the model stops being heard at once
+                case SpeechStopped():
+                    self._user_speaking = False
+                case AssistantAudio(pcm=pcm):
+                    self._speaker.play(pcm)
+                case ReplyStarted():
+                    self._reply_active = True
+                    self._requested_at = None
+                case ReplyDone():
+                    self._reply_active = False
+                    self._requested_at = None
+                    self._reply_ended_at = self._clock()
+                case ToolCall():
+                    self._answer_tool(event)
+                case Closed():
+                    self.closed = True
+        self.pump()
+
+    def _answer_tool(self, call: ToolCall) -> None:
+        question = str(call.arguments.get("question", "")).strip()
+        now = self._clock()
+        while self._asks and now - self._asks[0] >= ASK_WINDOW_SECONDS:
+            self._asks.popleft()
+        if call.name != prompts.ASK_TOOL_NAME or not question:
+            result = {"status": "error", "reason": "unknown tool or empty question"}
+        elif len(self._asks) >= ASK_LIMIT_PER_MINUTE:
+            result = {"status": "refused", "note": prompts.ASK_REFUSED_NOTE}
+        else:
+            self._asks.append(now)
+            sent = self._reasoning.ask(question)
+            result = {"status": "sent", "note": prompts.ASK_SENT_NOTE} if sent else {"status": "failed"}
+        if self._provider is not None:
+            self._provider.tool_result(call.call_id, json.dumps(result, ensure_ascii=False))

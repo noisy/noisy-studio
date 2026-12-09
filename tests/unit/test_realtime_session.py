@@ -1,0 +1,223 @@
+"""LiveSession: one reply at a time, answers held for a quiet moment, barge-in, forwarded questions."""
+
+import json
+
+import pytest
+
+from noisy_studio.realtime import prompts
+from noisy_studio.realtime.events import (
+    AssistantAudio,
+    ReplyDone,
+    ReplyStarted,
+    SpeechStarted,
+    SpeechStopped,
+    ToolCall,
+)
+from noisy_studio.realtime.provider import Capabilities, SessionConfig
+from noisy_studio.realtime.session import (
+    ASK_LIMIT_PER_MINUTE,
+    REPLY_SETTLE_SECONDS,
+    REPLY_START_TIMEOUT_SECONDS,
+    Delivery,
+    LiveSession,
+)
+
+
+class FakeProviderSession:
+    def __init__(self):
+        self.calls = []
+
+    def send_audio(self, pcm):
+        self.calls.append(("audio", len(pcm)))
+
+    def add_context(self, text):
+        self.calls.append(("context", text))
+
+    def respond(self, tag):
+        self.calls.append(("respond", tag))
+
+    def tool_result(self, call_id, output):
+        self.calls.append(("tool_result", call_id, json.loads(output)["status"]))
+
+    def set_listening(self, on):
+        self.calls.append(("listening", on))
+
+    def update(self, *, voice=None, speed=None):
+        self.calls.append(("update", voice, speed))
+
+    def close(self):
+        self.calls.append(("close",))
+
+
+class FakeProvider:
+    name = "fake"
+    capabilities = Capabilities(input_rate=16_000, output_rate=24_000, context_limit_tokens=128_000,
+                                reports_usage=False, bills_open_minutes=True)
+
+    def __init__(self):
+        self.session = FakeProviderSession()
+
+    def connect(self, config, on_event):
+        return self.session
+
+
+class FakeSpeaker:
+    def __init__(self):
+        self.played = []
+        self.flushes = 0
+        self.busy = False
+
+    def play(self, pcm):
+        self.played.append(pcm)
+
+    def flush(self):
+        self.flushes += 1
+
+
+class FakeReasoning:
+    def __init__(self, accepts=True):
+        self.questions = []
+        self.accepts = accepts
+
+    def ask(self, question):
+        self.questions.append(question)
+        return self.accepts
+
+
+class Clock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def live():
+    provider, speaker, reasoning, clock = FakeProvider(), FakeSpeaker(), FakeReasoning(), Clock()
+    session = LiveSession(speaker, reasoning, clock=clock)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    return session, provider.session, speaker, reasoning, clock
+
+
+def _answers(provider_session):
+    return [call for call in provider_session.calls if call[0] in ("context", "respond")]
+
+
+def test_an_answer_waits_for_the_reply_to_end_and_settle_then_is_passed_on(live):
+    session, provider, _speaker, _reasoning, clock = live
+    session.on_event(ReplyStarted())
+
+    session.deliver("Tests are green.")
+    held_while_speaking = _answers(provider)
+    session.on_event(ReplyDone())
+    held_while_settling = _answers(provider)
+    clock.now += REPLY_SETTLE_SECONDS + 0.01
+    session.pump()
+
+    assert (held_while_speaking, held_while_settling, _answers(provider)) == (
+        [], [], [("context", f"{prompts.ANSWER_LABEL} Tests are green."), ("respond", "answer-1")])
+
+
+def test_two_answers_go_out_one_reply_at_a_time(live):
+    session, provider, _speaker, _reasoning, clock = live
+
+    session.deliver("First.")
+    session.deliver("Second.")
+    after_first = len(_answers(provider))
+    session.on_event(ReplyStarted(tag="answer-1"))
+    session.on_event(ReplyDone(tag="answer-1"))
+    clock.now += REPLY_SETTLE_SECONDS + 0.01
+    session.pump()
+
+    assert (after_first, [call for call in _answers(provider) if call[0] == "respond"]) == (
+        2, [("respond", "answer-1"), ("respond", "answer-2")])
+
+
+def test_a_reply_request_the_provider_dropped_stops_holding_the_next_answer(live):
+    session, provider, _speaker, _reasoning, clock = live
+    session.deliver("First.")
+    session.deliver("Second.")
+
+    clock.now += REPLY_START_TIMEOUT_SECONDS
+    session.pump()
+
+    assert [call for call in provider.calls if call[0] == "respond"] == [("respond", "answer-1"), ("respond", "answer-2")]
+
+
+def test_a_silent_answer_is_only_made_known(live):
+    session, provider, _speaker, _reasoning, _clock = live
+
+    session.deliver("Background fact.", Delivery.SILENT)
+
+    assert _answers(provider) == [("context", f"{prompts.ANSWER_LABEL} Background fact.")]
+
+
+def test_the_user_speaking_cuts_the_model_off_and_holds_answers_until_they_stop(live):
+    session, provider, speaker, _reasoning, clock = live
+    session.on_event(AssistantAudio(pcm=b"\x01\x02"))
+
+    session.on_event(SpeechStarted())
+    session.deliver("Answer.")
+    held = _answers(provider)
+    session.on_event(SpeechStopped())
+
+    assert (speaker.played, speaker.flushes, held, len(_answers(provider))) == ([b"\x01\x02"], 1, [], 2)
+
+
+def test_an_answer_waits_while_the_speaker_still_plays_the_last_reply(live):
+    session, provider, speaker, _reasoning, _clock = live
+    speaker.busy = True
+
+    session.deliver("Answer.")
+    held = _answers(provider)
+    speaker.busy = False
+    session.pump()
+
+    assert (held, len(_answers(provider))) == ([], 2)
+
+
+def test_a_forwarded_question_reaches_the_reasoning_model_and_the_model_hears_it_was_sent(live):
+    session, provider, _speaker, reasoning, _clock = live
+
+    session.on_event(ToolCall("c1", prompts.ASK_TOOL_NAME, {"question": "Czy testy przechodzą?"}))
+
+    assert (reasoning.questions, provider.calls) == (["Czy testy przechodzą?"], [("tool_result", "c1", "sent")])
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        pytest.param("delete_everything", {"question": "x"}, id="unknown tool"),
+        pytest.param(prompts.ASK_TOOL_NAME, {"question": "  "}, id="empty question"),
+    ],
+)
+def test_a_bad_tool_call_is_answered_with_an_error_and_asks_nobody(live, name, arguments):
+    session, provider, _speaker, reasoning, _clock = live
+
+    session.on_event(ToolCall("c1", name, arguments))
+
+    assert (reasoning.questions, provider.calls) == ([], [("tool_result", "c1", "error")])
+
+
+def test_questions_past_the_per_minute_limit_are_refused_until_the_minute_passes(live):
+    session, provider, _speaker, reasoning, clock = live
+    ask = lambda n: session.on_event(ToolCall(f"c{n}", prompts.ASK_TOOL_NAME, {"question": f"q{n}"}))  # noqa: E731
+
+    for n in range(ASK_LIMIT_PER_MINUTE + 1):
+        ask(n)
+    clock.now += 60
+    ask(99)
+
+    statuses = [call[2] for call in provider.calls]
+    assert (len(reasoning.questions), statuses[-2:]) == (ASK_LIMIT_PER_MINUTE + 1, ["refused", "sent"])
+
+
+def test_a_closed_session_takes_no_more_audio_or_answers(live):
+    session, provider, _speaker, _reasoning, _clock = live
+
+    session.close()
+    session.feed(b"\x00\x00")
+    session.deliver("Late answer.")
+
+    assert provider.calls == [("close",)]
