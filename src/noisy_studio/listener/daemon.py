@@ -18,7 +18,7 @@ import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio import providers
-from noisy_studio.listener import speech, stt
+from noisy_studio.listener import realtime_front, speech, stt
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
 
@@ -598,6 +598,7 @@ def run(config: VadConfig | None = None) -> None:
                 continue
             _log("[shutdown] graceful exit (requested via /shutdown)")
             _save_history(state)
+            realtime_front.LAUNCHER.stop()  # its session must not outlive us
             os._exit(0)
 
     threading.Thread(target=_shutdown_watcher, daemon=True).start()

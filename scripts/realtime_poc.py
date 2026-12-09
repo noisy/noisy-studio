@@ -37,13 +37,15 @@ from websockets.sync.client import connect
 from noisy_studio import credentials
 
 REALTIME_URL = "wss://api.x.ai/v1/realtime?model=grok-voice-3.0"
-DAEMON = f"http://127.0.0.1:{os.environ.get('NOISY_STUDIO_PORT', '7765')}"
+DAEMON = f"http://127.0.0.1:{os.environ.get('NOISY_STUDIO_LISTENER_PORT', '7765')}"
 MIC_RATE, OUT_RATE = 16_000, 24_000
 MIC_BLOCK = MIC_RATE // 10  # 100 ms per append, as the guide suggests
 USD_PER_MINUTE = 0.08
 HISTORY_ITEMS = 40
 IDLE_CLOSE_SECONDS = 300
 AGENT_POLL_SECONDS = 1.0
+# The daemon restarting or gone: end the paid session instead of talking into nothing.
+DAEMON_GONE_SECONDS = 10.0
 # A reply request sent while one is in progress, or right after it ends,
 # is dropped silently (measured 2026-12-09) - wait this long after one ends.
 REPLY_SETTLE_SECONDS = 0.8
@@ -318,9 +320,12 @@ class RealtimeFront:
 
 
 def watch_agent(front: RealtimeFront, daemon: Daemon, known: set[int]) -> None:
+    reachable_at = time.monotonic()
     while not front.closed.is_set():
         try:
-            for u in daemon.utterances(front.agent):
+            utterances = daemon.utterances(front.agent)
+            reachable_at = time.monotonic()
+            for u in utterances:
                 if u["id"] in known or u.get("role") != "claude":
                     continue
                 known.add(u["id"])
@@ -330,6 +335,9 @@ def watch_agent(front: RealtimeFront, daemon: Daemon, known: set[int]) -> None:
                     front.updates.put(text)
         except httpx.HTTPError as error:
             log("note", f"daemon unreachable: {error}")
+            if time.monotonic() - reachable_at > DAEMON_GONE_SECONDS:
+                log("note", "daemon gone - ending the session")
+                front.closed.set()
         time.sleep(AGENT_POLL_SECONDS)
 
 
@@ -365,12 +373,15 @@ def main() -> None:
                  f"Shorten the brief to under {SEED_MAX_CHARS:,}.")
 
     def restore() -> None:
-        daemon.post("/mute", {"muted": was_mic_muted})
-        daemon.post("/mute-agent", {"agent": agent, "muted": was_agent_muted})
-        if not unheard_before:
-            # Grok already relayed what the agent said meanwhile; do not
-            # leave it as a backlog to catch up on. An older backlog stays.
-            daemon.post("/skip-unheard", {"agent": agent})
+        try:
+            daemon.post("/mute", {"muted": was_mic_muted})
+            daemon.post("/mute-agent", {"agent": agent, "muted": was_agent_muted})
+            if not unheard_before:
+                # Grok already relayed what the agent said meanwhile; do not
+                # leave it as a backlog to catch up on. An older backlog stays.
+                daemon.post("/skip-unheard", {"agent": agent})
+        except httpx.HTTPError:
+            print("Daemon unreachable - a restarted daemon starts unmuted anyway.")
 
     print(f"Grok realtime ↔ „{label}”  ({len(seed):,} chars of context, effort {args.effort}, cap {args.minutes:g} min)")
     print(f"If this crashes, restore by hand:  curl -X POST {DAEMON}/mute -d '{{\"muted\": {str(was_mic_muted).lower()}}}'"

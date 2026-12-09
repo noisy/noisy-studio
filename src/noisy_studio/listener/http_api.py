@@ -18,7 +18,7 @@ from noisy_studio.harness import hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import stt_lab
-from noisy_studio.listener import pricing, speech
+from noisy_studio.listener import pricing, realtime_front, speech
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
@@ -642,6 +642,11 @@ def status_payload(state: ListenerState) -> dict:
                             "muted_agents": state.muted_agents,
                             "silenced_agents": state.silenced_agents,
                             "listening_mode": state.listening_mode,
+                            # Grok realtime front (proof of concept): which
+                            # conversation it is fronting, and whether this
+                            # build can run it at all.
+                            "realtime_agent": realtime_front.LAUNCHER.agent,
+                            "realtime_available": realtime_front.LAUNCHER.available,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             "active_agent": state.active_agent,
@@ -1369,6 +1374,23 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     utterance_id = state.create_utterance("user", "queued", agent=agent)
                     state.add_transcript(text, utterance_id, addressee=agent)
                     self._respond({"utterance_id": utterance_id})
+            elif self.path == "/realtime":
+                # Start or stop the Grok realtime front for one conversation.
+                body = self._read_json_body()
+                agent = str(body.get("agent", "")).strip()
+                launcher = realtime_front.LAUNCHER
+                if not body.get("on", True):
+                    launcher.stop()
+                    state.add_event("realtime", "stopped")
+                    self._respond({"realtime_agent": ""})
+                elif not launcher.available:
+                    self._respond({"error": "realtime front needs a source checkout"}, status=409)
+                elif not agent:
+                    self._respond({"error": "agent required"}, status=400)
+                else:
+                    launcher.start(agent, self.server.server_address[1])
+                    state.add_event("realtime", f"started for {agent}")
+                    self._respond({"realtime_agent": agent})
             elif self.path == "/skip-unheard":
                 body = self._read_json_body()
                 agent = str(body.get("agent") or "") or None
