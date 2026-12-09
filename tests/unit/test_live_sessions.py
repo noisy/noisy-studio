@@ -108,6 +108,7 @@ def wait_until(predicate, timeout=2.0):
 @pytest.fixture
 def daemon():
     state = ListenerState()
+    state.set_active_input_device("Jabra Link 380")
     state.register_agent("mri", "mri-research")
     state.set_active_agent("mri")
     provider = FakeProvider()
@@ -242,6 +243,7 @@ class Clock:
 )
 def test_a_session_closes_by_itself_when_idle_or_at_the_cap(talk_meanwhile, advance, reason):
     state = ListenerState()
+    state.set_active_input_device("Jabra Link 380")
     state.register_agent("mri", "mri-research")
     provider, clock = FakeProvider(), Clock()
     manager = LiveSessions(provider_factory=lambda: provider, speaker_factory=FakeSpeaker, clock=clock)
@@ -283,6 +285,7 @@ def test_the_live_talk_is_recorded_in_the_conversation_and_seeds_the_next_sessio
 @pytest.fixture
 def two_conversations():
     state = ListenerState()
+    state.set_active_input_device("Jabra Link 380")
     for key in ("mri", "gog"):
         state.register_agent(key, f"{key}-work")
     state.set_active_agent("mri")
@@ -448,6 +451,7 @@ def test_muting_all_agents_pauses_the_live_session_until_unmuted(two_conversatio
 
 def test_a_start_that_cannot_open_the_speaker_says_why_and_leaves_no_session():
     state = ListenerState()
+    state.set_active_input_device("Jabra Link 380")
     state.register_agent("mri", "mri-research")
 
     def no_speaker(_rate):
@@ -503,3 +507,18 @@ def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_retu
     assert (waiting, [u["status"] for u in state.utterances("mri")]) == (
         ["queued — waiting for the live session"] * 2,
         ["skipped — voice handed to Grok live", UNVOICED_STATUS])
+
+
+
+def test_no_session_starts_while_no_microphone_is_open():
+    state = ListenerState()
+    state.register_agent("mri", "mri-research")
+    speakers = []
+    manager = LiveSessions(provider_factory=FakeProvider, speaker_factory=lambda rate: speakers.append(rate))
+    manager.bind(state, tick=False)
+
+    with pytest.raises(RuntimeError):
+        manager.start("mri")
+
+    assert (speakers, manager.agents, any("no microphone is open" in e["detail"] for e in state.events_since(0))) == (
+        [], [], True)

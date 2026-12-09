@@ -196,6 +196,12 @@ class LiveSessions:
         state = self._require_state()
         with self._lock:
             existing = self._sessions.get(agent)
+        if existing is None and not state.active_input_device:
+            # No microphone is open (the audio system is failing or recovering):
+            # a session could not hear anything, and opening its speaker now
+            # would call into PortAudio while the capture loop is resetting it.
+            state.add_event("realtime", "live session could not start: no microphone is open right now")
+            raise RuntimeError("no microphone is open right now")
         if existing is None:
             try:
                 existing = self._open(agent)
