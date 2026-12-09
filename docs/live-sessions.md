@@ -53,9 +53,22 @@ Design and provider research:
   plus its latest 20 live lines, so it remembers the last session.
 - **Interrupted replies:** a reply you cut into is recorded only as far as it
   played, based on the share of its audio that played, and marked interrupted.
-- **Unvoiced answers:** a reasoning-model answer the session never voiced goes
-  back to the catch-up backlog as unheard. That happens when the session ends
-  first or the provider drops the reply.
+- **Reasoning-model answers:** while an answer waits for its session, its
+  card reads "queued — waiting for the live session". It settles as handed
+  over once the real-time model has spoken it through. If the session ends
+  first or the provider drops the reply, it goes back to catch-up as unheard.
+- **Leaving mid-reply:** if you switch away or press Mute all agents during a
+  reply, the reply is cancelled and its unheard tail is dropped. The record is
+  cut to what played. An answer it was voicing is voiced again, in full, when
+  you come back.
+- **Sessions ending by themselves:** a session can end on its own: unused, at
+  the cap, or closed by the provider. Before its speaker closes, a low
+  two-tone cue plays on the headset, so you know the mic went back to normal
+  transcription.
+- **Microphone reopened:** reopening the microphone (a stalled stream, a
+  device change, picking another mic) ends every live session first. The
+  audio system is reset then, and a session would be left billed with no
+  sound. Start it again with one click.
 
 ## Cost and limits (Grok)
 
