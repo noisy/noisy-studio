@@ -280,20 +280,26 @@ class LiveSessions:
         provider = self._provider_factory()
         speaker = self._speaker_factory(provider.capabilities.output_rate)
         voice, _language, _speed = speech.resolve_options(state, agent)
-        live_ref: list[_Live] = []
         recorder = ConversationRecorder(state, agent, provider.name.capitalize(), voice or FALLBACK_VOICE,
-                                        on_record=lambda line: live_ref and live_ref[0].undelivered_talk.append(line))
+                                        on_record=lambda line: self._note_talk(agent, line))
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
                               unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
         live = _Live(agent, provider, session, speaker)
-        live_ref.append(live)
         with self._lock:
             self._sessions[agent] = live
         self._publish_live_agents()
         state.add_event("realtime", f"live session starting for {agent}")
         threading.Thread(target=self._connect, args=(live,), name="live-connect", daemon=True).start()
         return live
+
+    def _note_talk(self, agent: str, line: str) -> None:
+        """A recorded line of live talk, kept for "at pauses" (the adapter's
+        thread writes, the ticker takes - hence the lock)."""
+        with self._lock:
+            live = self._sessions.get(agent)
+            if live is not None:
+                live.undelivered_talk.append(line)
 
     def _give_mic_to(self, agent: str) -> None:
         """The one session that listens; every other one is parked."""
@@ -408,7 +414,8 @@ class LiveSessions:
             return
         if now - live.session.last_activity < DELIVERY_PAUSE_SECONDS or not live.session.quiet:
             return
-        lines, live.undelivered_talk = live.undelivered_talk, []
+        with self._lock:
+            lines, live.undelivered_talk = live.undelivered_talk, []
         if not any(line.startswith(USER_LINE_PREFIX) for line in lines):
             # Only the model talking (say, voicing a correction): sending that
             # back would invite a correction of the correction.
