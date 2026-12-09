@@ -7,6 +7,7 @@ import pytest
 from noisy_studio.realtime import prompts
 from noisy_studio.realtime.events import (
     AssistantAudio,
+    AssistantTranscript,
     ReplyDone,
     ReplyStarted,
     SpeechStarted,
@@ -68,6 +69,7 @@ class FakeSpeaker:
         self.played = []
         self.flushes = 0
         self.busy = False
+        self.played_bytes = 0
 
     def play(self, pcm):
         self.played.append(pcm)
@@ -84,6 +86,21 @@ class FakeReasoning:
     def ask(self, question):
         self.questions.append(question)
         return self.accepts
+
+
+class FakeRecorder:
+    def __init__(self):
+        self.records = []
+
+    def heard(self, text):
+        self.records.append(("heard", text))
+
+    def said(self, text):
+        self.records.append(("said", text))
+        return len(self.records)
+
+    def cut(self, record_id, text):
+        self.records.append(("cut", record_id, text))
 
 
 class Clock:
@@ -251,3 +268,61 @@ def test_the_context_meter_estimates_from_text_until_the_provider_reports_usage(
     session.on_event(ReplyDone(usage=Usage(input_tokens=5_000, output_tokens=120)))
 
     assert (estimated, session.context_tokens) == (300, 5_120)
+
+
+TEN_WORDS = "jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć"
+
+
+@pytest.fixture
+def recorded():
+    provider, speaker, recorder = FakeProvider(), FakeSpeaker(), FakeRecorder()
+    session = LiveSession(speaker, FakeReasoning(), clock=Clock(), recorder=recorder)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    return session, speaker, recorder
+
+
+def test_both_sides_of_the_talk_are_recorded(recorded):
+    session, _speaker, recorder = recorded
+
+    session.on_event(UserTranscript("Czy testy przechodzą?"))
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantTranscript("Pytam reasoning model."))
+
+    assert recorder.records == [("heard", "Czy testy przechodzą?"), ("said", "Pytam reasoning model.")]
+
+
+def test_a_reply_cut_short_is_recorded_as_far_as_it_was_heard(recorded):
+    session, speaker, recorder = recorded
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantAudio(b"\x00" * 1000))
+    session.on_event(AssistantTranscript(TEN_WORDS))
+    speaker.busy, speaker.played_bytes = True, 300
+
+    session.on_event(SpeechStarted())
+
+    assert recorder.records == [("said", TEN_WORDS), ("cut", 1, "jeden dwa trzy …")]
+
+
+def test_a_reply_cut_before_its_text_arrived_is_recorded_already_cut(recorded):
+    session, speaker, recorder = recorded
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantAudio(b"\x00" * 1000))
+    speaker.busy, speaker.played_bytes = True, 500
+
+    session.on_event(SpeechStarted())
+    session.on_event(AssistantTranscript(TEN_WORDS))
+
+    assert recorder.records[0] == ("said", "jeden dwa trzy cztery pięć …")
+
+
+def test_speaking_after_a_reply_finished_playing_cuts_nothing(recorded):
+    session, speaker, recorder = recorded
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantAudio(b"\x00" * 1000))
+    session.on_event(AssistantTranscript(TEN_WORDS))
+    session.on_event(ReplyDone())
+    speaker.played_bytes = 1000
+
+    session.on_event(SpeechStarted())
+
+    assert recorder.records == [("said", TEN_WORDS)]

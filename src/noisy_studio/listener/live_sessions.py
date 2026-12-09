@@ -54,10 +54,14 @@ def send_to_conversation(state: ListenerState, agent: str, text: str) -> int:
 
 
 def seed_text(utterances: list[dict]) -> str:
+    """The conversation's latest messages - including earlier live talk, so a
+    new session remembers what was said in the last one."""
     lines = []
     for utterance in utterances[-SEED_ITEMS:]:
         text = (utterance.get("text") or "").strip()
-        speaker = prompts.SEED_SPEAKERS.get(utterance.get("role", ""))
+        role = utterance.get("role", "")
+        speaker = prompts.SEED_LIVE_SPEAKER if utterance.get("live") and role == "claude" \
+            else prompts.SEED_SPEAKERS.get(role)
         if text and speaker:
             lines.append(f"{speaker}: {text}")
     return "\n".join(lines)[-SEED_MAX_CHARS:]
@@ -75,6 +79,29 @@ class ConversationBridge:
         send_to_conversation(self._state, self._agent, relay)
         self._state.add_event("realtime", f"forwarded to the reasoning model: {question[:120]}")
         return True
+
+
+class ConversationRecorder:
+    """Writes the live talk into the conversation as records: shown on the
+    dashboard and remembered by the next session, never delivered to the
+    reasoning model (that would cost it a turn per sentence)."""
+
+    HEARD_STATUS = "delivered — to the live session"
+    SAID_STATUS = "played — live session"
+    CUT_STATUS = "played — live session, interrupted"
+
+    def __init__(self, state: ListenerState, agent: str, speaker_label: str, voice: str) -> None:
+        self._state, self._agent, self._speaker_label, self._voice = state, agent, speaker_label, voice
+
+    def heard(self, text: str) -> None:
+        self._state.create_utterance("user", self.HEARD_STATUS, text=text, agent=self._agent, live=True)
+
+    def said(self, text: str) -> int:
+        return self._state.create_utterance("claude", self.SAID_STATUS, text=text, agent=self._agent,
+                                            speaker=self._speaker_label, voice=self._voice, live=True)
+
+    def cut(self, record_id: int, text: str) -> None:
+        self._state.update_utterance(record_id, text=text, status=self.CUT_STATUS)
 
 
 @dataclass
@@ -120,8 +147,11 @@ class LiveSessions:
         self.stop()
         provider = self._provider_factory()
         speaker = self._speaker_factory(provider.capabilities.output_rate)
+        voice, _language, _speed = speech.resolve_options(state, agent)
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
-                              note=lambda message: state.add_event("realtime", message))
+                              note=lambda message: state.add_event("realtime", message),
+                              recorder=ConversationRecorder(state, agent, provider.name.capitalize(),
+                                                            voice or FALLBACK_VOICE))
         live = _Live(agent, provider, session, speaker)
         with self._lock:
             self._live = live

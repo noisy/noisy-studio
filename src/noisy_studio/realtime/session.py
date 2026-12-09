@@ -67,18 +67,71 @@ class Speaker(Protocol):
     @property
     def busy(self) -> bool: ...
 
+    @property
+    def played_bytes(self) -> int:
+        """Audio actually played so far (a running count)."""
+
 
 class ReasoningModel(Protocol):
     def ask(self, question: str) -> bool:
         """Hand a forwarded question to the conversation; False if it could not."""
 
 
+class Recorder(Protocol):
+    """Where the exchanges with the real-time model are written down."""
+
+    def heard(self, text: str) -> None:
+        """What the user said to the real-time model."""
+
+    def said(self, text: str) -> int:
+        """A reply of the real-time model; returns its record's id."""
+
+    def cut(self, record_id: int, text: str) -> None:
+        """The user interrupted that reply: only `text` was heard."""
+
+
+class _NoRecord:
+    def heard(self, text: str) -> None:
+        pass
+
+    def said(self, text: str) -> int:
+        return 0
+
+    def cut(self, record_id: int, text: str) -> None:
+        pass
+
+
+# An interruption this close to the end of a reply cuts nothing worth noting.
+HEARD_IN_FULL = 0.97
+
+
+def heard_part(text: str, fraction: float) -> str:
+    """The words of a reply that played before the user cut in (by share of its audio)."""
+    words = text.split()
+    kept = max(1, round(len(words) * fraction))
+    return text if kept >= len(words) else " ".join(words[:kept]) + " …"
+
+
+class _Reply:
+    """The reply on the speaker: how much of its audio came, how much played."""
+
+    def __init__(self, played_mark: int) -> None:
+        self.played_mark = played_mark
+        self.received = 0
+        self.text = ""
+        self.record_id = 0
+        self.heard_fraction: float | None = None  # set when the user cut in
+
+
 class LiveSession:
     def __init__(self, speaker: Speaker, reasoning: ReasoningModel,
                  clock: Callable[[], float] = time.monotonic,
-                 note: Callable[[str], None] = lambda _message: None) -> None:
+                 note: Callable[[str], None] = lambda _message: None,
+                 recorder: Recorder | None = None) -> None:
         self._speaker = speaker
         self._reasoning = reasoning
+        self._recorder = recorder or _NoRecord()
+        self._reply: _Reply | None = None
         self._clock = clock
         self._note = note  # something the user should be able to find in the event log
         self._lock = threading.RLock()
@@ -184,28 +237,63 @@ class LiveSession:
                 case SpeechStarted():
                     self._user_speaking = True
                     self.last_activity = self._clock()
+                    self._note_interruption()
                     self._speaker.flush()  # barge-in: the model stops being heard at once
                 case SpeechStopped():
                     self._user_speaking = False
                 case AssistantAudio(pcm=pcm):
+                    if self._reply is not None:
+                        self._reply.received += len(pcm)
                     self._speaker.play(pcm)
                 case ReplyStarted():
                     self._reply_active = True
                     self._requested_at = None
                     self.last_activity = self._clock()
+                    self._reply = _Reply(self._speaker.played_bytes)
                 case ReplyDone(usage=usage):
                     self._reply_active = False
                     self._requested_at = None
                     self._reply_ended_at = self._clock()
                     if usage is not None:
                         self._reported_tokens = usage.input_tokens + usage.output_tokens
-                case UserTranscript(text=text) | AssistantTranscript(text=text):
+                case UserTranscript(text=text):
                     self.context_chars += len(text)
+                    if text.strip():
+                        self._recorder.heard(text.strip())
+                case AssistantTranscript(text=text):
+                    self.context_chars += len(text)
+                    self._record_reply(text.strip())
                 case ToolCall():
                     self._answer_tool(event)
                 case Closed():
                     self.closed = True
         self.pump()
+
+    def _note_interruption(self) -> None:
+        reply = self._reply
+        if reply is None or reply.heard_fraction is not None or reply.received == 0:
+            return
+        if not (self._reply_active or self._speaker.busy):
+            return  # it had finished playing
+        fraction = min(1.0, (self._speaker.played_bytes - reply.played_mark) / reply.received)
+        if fraction >= HEARD_IN_FULL:
+            return
+        reply.heard_fraction = fraction
+        if reply.record_id:
+            self._recorder.cut(reply.record_id, heard_part(reply.text, fraction))
+
+    def _record_reply(self, text: str) -> None:
+        reply = self._reply
+        if not text:
+            return
+        if reply is None:
+            self._recorder.said(text)
+            return
+        reply.text = text
+        heard = text if reply.heard_fraction is None else heard_part(text, reply.heard_fraction)
+        reply.record_id = self._recorder.said(heard)
+        if reply.heard_fraction is not None:
+            self._recorder.cut(reply.record_id, heard)
 
     def _answer_tool(self, call: ToolCall) -> None:
         question = str(call.arguments.get("question", "")).strip()

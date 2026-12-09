@@ -8,7 +8,7 @@ import pytest
 from noisy_studio.listener.live_sessions import CHUNK_SECONDS, IDLE_CLOSE_SECONDS, MAX_SESSION_SECONDS, LiveSessions
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.realtime import prompts
-from noisy_studio.realtime.events import Closed, SpeechStarted, ToolCall
+from noisy_studio.realtime.events import AssistantTranscript, Closed, ReplyStarted, SpeechStarted, ToolCall, UserTranscript
 from noisy_studio.realtime.provider import Capabilities
 
 
@@ -61,6 +61,7 @@ class FakeSpeaker:
     def __init__(self, sample_rate):
         self.closed = False
         self.busy = False
+        self.played_bytes = 0
 
     def play(self, pcm):
         pass
@@ -234,3 +235,21 @@ def test_a_session_closes_by_itself_when_idle_or_at_the_cap(talk_meanwhile, adva
 
     assert (still_open, manager.agent, state.realtime_agent,
             any(reason in event["detail"] for event in state.events_since(0))) == ("mri", "", "", True)
+
+
+def test_the_live_talk_is_recorded_in_the_conversation_and_seeds_the_next_session(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+    session.on_event(UserTranscript("Jak idzie?"))
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantTranscript("Dobrze, testy przechodzą."))
+    manager.stop()
+
+    manager.start("mri")
+    next_seed = provider.sessions[-1].config.seed if wait_until(lambda: len(provider.sessions) == 2) else None
+
+    records = [(u["role"], u["text"], u.get("live"), u["speaker"]) for u in state.utterances("mri")]
+    assert (records, next_seed) == (
+        [("user", "Jak idzie?", True, ""), ("claude", "Dobrze, testy przechodzą.", True, "Grok")],
+        "Krzysztof: Jak idzie?\nReal-time model: Dobrze, testy przechodzą.")

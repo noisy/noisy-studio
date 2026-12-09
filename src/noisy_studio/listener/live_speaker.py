@@ -20,6 +20,7 @@ class LiveSpeaker:
     def __init__(self, sample_rate: int) -> None:
         self._buffer = bytearray()
         self._lock = threading.Lock()
+        self._played = 0
         self._stream = sd.RawOutputStream(samplerate=sample_rate, channels=1, dtype="int16", callback=self._fill)
         self._stream.start()
 
@@ -28,6 +29,7 @@ class LiveSpeaker:
         with self._lock:
             chunk = bytes(self._buffer[:need])
             del self._buffer[:need]
+            self._played += len(chunk)
         outdata[:len(chunk)] = chunk
         outdata[len(chunk):] = b"\x00" * (need - len(chunk))
 
@@ -43,6 +45,11 @@ class LiveSpeaker:
     def busy(self) -> bool:
         with self._lock:
             return bool(self._buffer)
+
+    @property
+    def played_bytes(self) -> int:
+        with self._lock:
+            return self._played
 
     def close(self) -> None:
         try:

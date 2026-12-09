@@ -881,9 +881,12 @@ class ListenerState:
         speaker: str | None = None,
         voice: str | None = None,
         dictation: int = 0,
+        live: bool = False,
     ) -> int:
         """`dictation`: the session number of a dictate-anywhere utterance.
-        It belongs to no conversation and its transcript is never queued."""
+        It belongs to no conversation and its transcript is never queued.
+        `live`: said in a live session - the user to the real-time model, or
+        its reply. A record only: complete on arrival, never delivered."""
         if dictation:
             agent = ""
         with self._lock:
@@ -915,6 +918,9 @@ class ListenerState:
             }
             if dictation:
                 row["dictation"] = dictation
+            if live:
+                row["live"] = True
+                row["committed_at"] = row["started_at"]
             self._utterances.append(row)
             return self._utterance_seq
 

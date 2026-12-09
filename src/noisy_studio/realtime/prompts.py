@@ -56,3 +56,4 @@ REASONING_RELAY = (
     "Krzysztofowi i będzie z nim o tym dalej rozmawiał."
 )
 SEED_SPEAKERS = {"user": "Krzysztof", "claude": "Reasoning model"}
+SEED_LIVE_SPEAKER = "Real-time model"  # its own earlier replies, recorded in the conversation
