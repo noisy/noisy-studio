@@ -1,9 +1,11 @@
 <script setup lang="ts">
-/** Talk to this conversation live through Grok (proof of concept,
- * 2026-12-09). Grok answers in about a second from the conversation's
- * history and asks the agent for anything that needs the code; the agent's
- * answers come back through Grok's voice. One live session at a time - it
- * owns the microphone - so on another conversation the button moves it here.
+/** A live session for this conversation (2026-12-09): a real-time model
+ * (Grok) answers in about a second from the conversation's history and asks
+ * the reasoning model for anything that needs the code; the reasoning
+ * model's answers come back in the real-time model's voice. One live session
+ * at a time - it owns the microphone - so on another conversation the button
+ * moves it here. Labels name the session, not Grok: you keep working with
+ * the conversation, the real-time model only fronts it.
  * While live, a meter shows how full Grok's context is: an ESTIMATE from the
  * text that went in, since the API reports no usage. Presentational:
  * useRealtimeFront calls the daemon. */
@@ -49,14 +51,14 @@ const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
       v-else
       class="ctl live"
       :disabled="disabled"
-      :title="'Grok answers in about a second from this conversation and asks the agent for the rest. '
-        + 'It takes the microphone while live. Costs $4.80/h while open.'"
+      :title="'A real-time model (Grok) answers in about a second from this conversation and asks the reasoning model '
+        + 'for the rest. It takes the microphone while live. Costs about $4.80/h while open.'"
       @click="$emit('start')"
     >
-      {{ elsewhere ? "⚡ Move Grok live here" : "⚡ Talk live with Grok" }}
+      {{ elsewhere ? "⚡ Move live session here" : "⚡ Start live session" }}
     </button>
     <div class="info">
-      <p v-if="here" class="role">Grok answers · the agent works in the background</p>
+      <p v-if="here" class="role">Grok answers live · the reasoning model works in the background</p>
       <div
         v-if="here && meter"
         class="meter"
@@ -71,8 +73,8 @@ const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
         </div>
       </div>
       <p v-else-if="!here" class="note">
-        <template v-if="elsewhere">Grok is live in „{{ elsewhere }}”.</template>
-        <template v-else>Fast replies; the agent is asked when needed.</template>
+        <template v-if="elsewhere">The live session is in „{{ elsewhere }}”.</template>
+        <template v-else>Fast replies from a real-time model; the reasoning model is asked when needed.</template>
       </p>
     </div>
   </div>
