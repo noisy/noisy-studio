@@ -550,7 +550,7 @@ function changeAudio({id,value}: AudioChange) {
               </section>
               <section v-if="realtime.available.value" class="railbox">
                 <div class="railtitle">Live voice</div>
-                <RealtimeToggle :here="realtime.here.value" :elsewhere="realtime.elsewhere.value" :disabled="offline"
+                <RealtimeToggle :here="realtime.here.value" :elsewhere="realtime.elsewhere.value" :meter="realtime.meter.value" :disabled="offline"
                   @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />

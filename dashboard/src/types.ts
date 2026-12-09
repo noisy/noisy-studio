@@ -164,6 +164,15 @@ export interface DaemonStatus {
   realtime_agent?: string;
   /** False in a packaged app: the realtime front runs from a source checkout only. */
   realtime_available?: boolean;
+  /** The live session's report, or null. Context is the front's ESTIMATE from the
+   *  text that went in: the API itself reports no usage. */
+  realtime_stats?: {
+    agent: string;
+    context_tokens?: number;
+    context_limit_tokens?: number;
+    minutes?: number;
+    cost_usd?: number;
+  } | null;
   active_agent: string | null;
   /** Daemon package version, for the footer skew check. */
   version?: string;
