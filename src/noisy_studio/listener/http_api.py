@@ -1356,6 +1356,19 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 state.cancel_shutdown()
                 state.add_event("agent", "shutdown cancelled")
                 self._respond({"cancelled": True})
+            elif self.path == "/conversation-message":
+                # A text message delivered to a named conversation as if the
+                # user had said it there - the realtime voice front's way to
+                # ask an agent something (scripts/realtime_poc.py).
+                body = self._read_json_body()
+                agent = str(body.get("agent", "")).strip()
+                text = str(body.get("text", "")).strip()
+                if not agent or not text:
+                    self._respond({"error": "agent and text required"}, status=400)
+                else:
+                    utterance_id = state.create_utterance("user", "queued", agent=agent)
+                    state.add_transcript(text, utterance_id, addressee=agent)
+                    self._respond({"utterance_id": utterance_id})
             elif self.path == "/skip-unheard":
                 body = self._read_json_body()
                 agent = str(body.get("agent") or "") or None
