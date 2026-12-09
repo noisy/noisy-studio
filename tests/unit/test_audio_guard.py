@@ -2,7 +2,12 @@ import threading
 
 import pytest
 
-from noisy_studio.listener.audio_guard import STALL_RETRY_MAX_SECONDS, AudioCallGuard, stall_retry_seconds
+from noisy_studio.listener.audio_guard import (
+    STALL_RETRY_MAX_SECONDS,
+    AudioCallGuard,
+    StampedFrames,
+    stall_retry_seconds,
+)
 
 
 def test_a_call_that_finishes_in_time_returns_its_value():
@@ -49,3 +54,44 @@ def test_silent_reopens_back_off_instead_of_spinning():
     assert waits == sorted(waits)
     assert waits[-1] == STALL_RETRY_MAX_SECONDS
 
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def gaps_after(frames, count):
+    return [round(frames.get(timeout=0)[1], 2) for _ in range(count)]
+
+
+def test_a_capture_loop_that_falls_behind_is_not_a_quiet_microphone():
+    clock = FakeClock()
+    frames = StampedFrames(clock)
+    for _ in range(3):
+        clock.now += 0.03
+        frames.put("frame")
+    clock.now += 6.0  # the loop was stuck elsewhere, the mic was not
+    assert gaps_after(frames, 3) == [0.03, 0.03, 0.03]
+
+
+def test_a_microphone_that_stops_delivering_shows_the_gap():
+    clock = FakeClock()
+    frames = StampedFrames(clock)
+    frames.put("before")
+    clock.now += 6.0
+    frames.put("after")
+    assert gaps_after(frames, 2) == [0.0, 6.0]
+
+
+def test_frames_queued_before_a_slow_reopen_do_not_read_as_a_gap():
+    clock = FakeClock()
+    frames = StampedFrames(clock)
+    frames.put("old stream")
+    clock.now += 7.0  # closing, re-initializing and reopening took a while
+    frames.restart()
+    clock.now += 0.03
+    frames.put("new stream")
+    assert max(gaps_after(frames, 2)) < 5.0

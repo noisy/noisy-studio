@@ -15,8 +15,10 @@ capture loop keeps running and retrying.
 
 from __future__ import annotations
 
+import queue
 import threading
-from typing import Callable, TypeVar
+import time
+from typing import Callable, Generic, TypeVar
 
 T = TypeVar("T")
 
@@ -27,6 +29,40 @@ AUDIO_CALL_TIMEOUT_SECONDS = 5.0
 # for as long as it lasted - hundreds of PortAudio reinits that flood the
 # log and churn CoreAudio. Back off instead.
 STALL_RETRY_MAX_SECONDS = 60.0
+
+
+class StampedFrames(Generic[T]):
+    """Microphone frames, stamped when the audio callback delivered them.
+
+    How long the microphone was quiet is measured between capture stamps,
+    never between dequeues. A capture loop held up elsewhere (a network
+    send stuck in a stall) dequeues late although the microphone kept
+    delivering; measured by dequeue time that read as a 5 s "audio gap"
+    and the utterance being spoken was thrown away as a mic change.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._queue: queue.Queue[tuple[float, T]] = queue.Queue()
+        self._clock = clock
+        self._latest = clock()
+
+    def put(self, frame: T) -> None:
+        self._queue.put((self._clock(), frame))
+
+    def get(self, timeout: float) -> tuple[T, float]:
+        """The next frame and how long the microphone was quiet before it.
+
+        Raises queue.Empty when nothing arrives within `timeout`.
+        """
+        captured_at, frame = self._queue.get(timeout=timeout)
+        quiet = captured_at - self._latest
+        self._latest = max(self._latest, captured_at)
+        return frame, quiet
+
+    def restart(self) -> None:
+        """Count a reopened stream from now; frames still queued from the
+        old stream never read as a gap."""
+        self._latest = self._clock()
 
 
 def stall_retry_seconds(streak: int, base: float) -> float:

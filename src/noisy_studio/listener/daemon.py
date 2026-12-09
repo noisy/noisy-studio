@@ -19,7 +19,7 @@ import sounddevice as sd
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio import providers
 from noisy_studio.listener import speech, stt
-from noisy_studio.listener.audio_guard import AudioCallGuard, stall_retry_seconds
+from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
 
 from noisy_studio.listener.http_api import (
@@ -74,6 +74,8 @@ RECOGNITION_READY_CHECK_SECONDS = 2.0
 # long-lived PortAudio stream can come back degraded (wrong device /
 # resampling), which garbles STT. Reopen instead of trusting it.
 AUDIO_GAP_REOPEN_SECONDS = 5.0
+# A live STT send that blocks this long is logged: the network is stalling.
+SLOW_SEND_LOG_SECONDS = 1.0
 # While the user's preferred microphone cannot be opened and we run on the
 # fallback, retry the pick this often (#41).
 PICK_RETRY_SECONDS = 10.0
@@ -603,7 +605,7 @@ def run(config: VadConfig | None = None) -> None:
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
     segmenter = UtteranceSegmenter(config)
-    frames: queue.Queue[np.ndarray] = queue.Queue()
+    frames: StampedFrames[np.ndarray] = StampedFrames()
     stt_executor = ThreadPoolExecutor(max_workers=1)
     # Push dashboard snapshots independently of native audio capture.
     from noisy_studio.listener.http_api import state_snapshot
@@ -632,22 +634,22 @@ def run(config: VadConfig | None = None) -> None:
             stream: providers.STTStreamSession | None = None
             recognition_ready = False
             recognition_check_at = 0.0
-            last_frame_at = time.monotonic()
 
             def reopen_input(reason: str, kind: str = "mic") -> None:
-                nonlocal active_input, active_device, wanted_device, last_pick_retry, segmenter, stream, last_frame_at
+                nonlocal active_input, active_device, wanted_device, last_pick_retry, segmenter, stream
                 _log(f"[mic] {reason} — reopening input stream")
                 state.add_event(kind, f"input reopened: {reason}")
                 # New stream = new acoustics: the adaptive noise floor
                 # calibrated on the old device is void — a dead device's
                 # digital silence anchors it near zero, after which every
                 # ambient sound reads as speech and the utterance never
-                # closes. Fresh segmenter; a half-recorded utterance is
-                # closed out honestly.
+                # closes. Fresh segmenter - but the words already said are
+                # kept: the open utterance closes with the audio it holds
+                # (dropping it lost whole messages, 24 since October).
                 if segmenter.is_recording:
-                    state.update_utterance(
-                        current_utterance_id, status="dropped — mic changed"
-                    )
+                    _log("[recording] closed — input reopened")
+                    state.add_event("recording_done", "closed — input reopened")
+                    finalize_open_segment()
                 if stream is not None:
                     stream.abort()
                     stream = None
@@ -690,7 +692,7 @@ def run(config: VadConfig | None = None) -> None:
                     )
                 wanted_device = state.input_device
                 last_pick_retry = time.monotonic()
-                last_frame_at = time.monotonic()
+                frames.restart()
 
             def finalize_open_segment() -> None:
                 """Close the in-progress utterance NOW with the audio it
@@ -698,6 +700,10 @@ def run(config: VadConfig | None = None) -> None:
                 nonlocal stream
                 utterance = segmenter.flush()
                 state.set_recording(False)
+                if utterance is not None:
+                    _archive_utterance_audio(
+                        current_utterance_id, stt.encode_wav(utterance, config.sample_rate)
+                    )
                 if stream is not None:
                     seconds = (
                         len(utterance) / config.sample_rate
@@ -724,7 +730,7 @@ def run(config: VadConfig | None = None) -> None:
 
             while True:
                 try:
-                    frame = frames.get(timeout=FRAME_WAIT_SECONDS)
+                    frame, frame_gap = frames.get(timeout=FRAME_WAIT_SECONDS)
                 except queue.Empty:
                     if state.input_device != wanted_device:
                         stall_streak = 0
@@ -742,18 +748,23 @@ def run(config: VadConfig | None = None) -> None:
                     continue
                 stall_streak = 0
                 now = time.monotonic()
-                frame_gap = now - last_frame_at
-                last_frame_at = now
                 if state.input_device != wanted_device:
                     reopen_input("microphone switched")
                     continue  # this frame may still be the old stream's
-                if active_device != state.input_device and now - last_pick_retry >= PICK_RETRY_SECONDS:
+                if (
+                    active_device != state.input_device
+                    and now - last_pick_retry >= PICK_RETRY_SECONDS
+                    and not segmenter.is_recording
+                ):
                     # Running on the fallback while the user's pick is
                     # missing: try the pick again - it comes back by itself
-                    # when the headset or dock reappears (#41).
+                    # when the headset or dock reappears (#41). Never in the
+                    # middle of a sentence: the retry waits for it to end.
                     reopen_input("retrying the preferred microphone")
                     continue
-                # A long gap means stale PortAudio buffers after sleep/wake.
+                # The microphone delivered nothing for a while (measured at
+                # capture, so a slow loop does not count): stale PortAudio
+                # buffers after sleep/wake.
                 if frame_gap > AUDIO_GAP_REOPEN_SECONDS:
                     reopen_input(f"{frame_gap:.0f}s audio gap (sleep/device change?)")
                     continue
@@ -867,7 +878,11 @@ def run(config: VadConfig | None = None) -> None:
                             segmenter, config, state, current_utterance_id, recognition_request
                         )
                 elif segmenter.is_recording and stream is not None:
+                    send_started = time.monotonic()
                     stream.send(frame.tobytes())
+                    blocked = time.monotonic() - send_started
+                    if blocked > SLOW_SEND_LOG_SECONDS:
+                        _log(f"[stt] live audio send blocked {blocked:.1f}s (network stall?)")
                 elif was_recording and not segmenter.is_recording:
                     silence_note = (
                         f"{state.end_silence_ms / 1000:.1f}s of silence — closing utterance"
