@@ -2,8 +2,8 @@
 commands and reports normalized events through the callback it was given.
 
 Commands state intent; each adapter maps them onto its own quirks (Grok
-replies by itself after a tool result and drops a reply request made while
-one runs; OpenAI never auto-replies and errors instead; Gemini reconnects
+drops a reply request made while one runs, OpenAI errors instead; neither
+replies by itself after a tool result - probed for Grok; Gemini reconnects
 every ~10 minutes). Nothing here may block the caller on the network:
 `send_audio` in particular is called from the daemon's capture loop.
 """
@@ -58,7 +58,7 @@ class ProviderSession(Protocol):
         the request retries it; LiveSession stops waiting after a while."""
 
     def tool_result(self, call_id: str, output: str) -> None:
-        """Answer a ToolCall. Some providers reply by themselves after it."""
+        """Answer a ToolCall. No reply follows by itself: ask with `respond` if one is needed."""
 
     def set_listening(self, on: bool) -> None:
         """Server-side speech detection on (owns the mic) or off (parked)."""

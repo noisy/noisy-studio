@@ -87,7 +87,7 @@ def test_speech_relayed_by_grok_settles_instead_of_waiting_unheard(state, monkey
     monkeypatch.setattr(speech.tts, "synthesize", fake_synthesize)
     monkeypatch.setattr(speech, "_play_audio", fake_play)
     relayed = []
-    state.relay_to_live_session = lambda agent, text: relayed.append((agent, text)) or True
+    state.relay_to_live_session = lambda agent, text, _ref: relayed.append((agent, text)) or True
     state.route_to_realtime("mri")
 
     speech.submit(state, "Tests are green.", agent="mri").result(timeout=5)
@@ -113,7 +113,7 @@ def test_only_the_agents_own_speech_goes_to_its_live_session(state, monkeypatch,
     monkeypatch.setattr(speech.tts, "synthesize", fake_synthesize)
     monkeypatch.setattr(speech, "_play_audio", fake_play)
     relayed = []
-    state.relay_to_live_session = lambda agent, text: relayed.append(text) or True
+    state.relay_to_live_session = lambda agent, text, _ref: relayed.append(text) or True
     state.route_to_realtime("mri")
 
     speech.submit(state, "Not an answer.", agent="mri", role=role, speaker=speaker).result(timeout=5)

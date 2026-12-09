@@ -38,8 +38,11 @@ TICK_SECONDS = 0.1
 # Audio goes out in 100 ms pieces, as xAI's guide suggests: fewer, larger
 # messages than the capture loop's 30 ms frames.
 CHUNK_SECONDS = 0.1
-# The conversation the real-time model starts from: its latest messages.
-SEED_ITEMS = 40
+# The conversation the real-time model starts from: its latest messages, with
+# separate quotas so a long live talk cannot crowd out the reasoning model's
+# turns (and the other way round).
+SEED_CONVERSATION_ITEMS = 30
+SEED_LIVE_ITEMS = 20
 # Overflowing the context (~400k characters, measured) loses its start
 # silently, so the seed is capped well below that, keeping the newest part.
 SEED_MAX_CHARS = 250_000
@@ -52,7 +55,10 @@ MAX_SESSION_SECONDS = 60 * 60
 # "At pauses": the live talk goes to the reasoning model once the session has
 # been quiet this long.
 DELIVERY_PAUSE_SECONDS = 20.0
+USER_LINE_PREFIX = "Krzysztof: "
 FALLBACK_VOICE = "eve"
+# A reasoning-model answer its live session never voiced: back to catch-up.
+UNVOICED_STATUS = "unheard — the live session ended before voicing it"
 
 
 def send_to_conversation(state: ListenerState, agent: str, text: str) -> int:
@@ -65,15 +71,20 @@ def send_to_conversation(state: ListenerState, agent: str, text: str) -> int:
 def seed_text(utterances: list[dict]) -> str:
     """The conversation's latest messages - including earlier live talk, so a
     new session remembers what was said in the last one."""
+    quota = {True: SEED_LIVE_ITEMS, False: SEED_CONVERSATION_ITEMS}
     lines = []
-    for utterance in utterances[-SEED_ITEMS:]:
+    for utterance in reversed(utterances):
         text = (utterance.get("text") or "").strip()
         role = utterance.get("role", "")
-        speaker = prompts.SEED_LIVE_SPEAKER if utterance.get("live") and role == "claude" \
-            else prompts.SEED_SPEAKERS.get(role)
-        if text and speaker:
-            lines.append(f"{speaker}: {text}")
-    return "\n".join(lines)[-SEED_MAX_CHARS:]
+        live = bool(utterance.get("live"))
+        speaker = prompts.SEED_LIVE_SPEAKER if live and role == "claude" else prompts.SEED_SPEAKERS.get(role)
+        if not (text and speaker) or quota[live] == 0:
+            continue
+        quota[live] -= 1
+        lines.append(f"{speaker}: {text}")
+        if not any(quota.values()):
+            break
+    return "\n".join(reversed(lines))[-SEED_MAX_CHARS:]
 
 
 class ConversationBridge:
@@ -106,7 +117,7 @@ class ConversationRecorder:
 
     def heard(self, text: str) -> None:
         self._state.create_utterance("user", self.HEARD_STATUS, text=text, agent=self._agent, live=True)
-        self._on_record(f"Krzysztof: {text}")
+        self._on_record(f"{USER_LINE_PREFIX}{text}")
 
     def said(self, text: str) -> int:
         self._on_record(f"{prompts.SEED_LIVE_SPEAKER}: {text}")
@@ -213,14 +224,16 @@ class LiveSessions:
             chunk, live.unsent_audio = bytes(live.unsent_audio), bytearray()
         live.session.feed(chunk)
 
-    def relay(self, agent: str, text: str) -> bool:
+    def relay(self, agent: str, text: str, ref: int = 0) -> bool:
         """The conversation spoke; its live session passes it on (a parked
-        one on return). False when that conversation has no live session."""
+        one on return). `ref` is the utterance: should the session end before
+        voicing it, it goes back to unheard. False when that conversation has
+        no live session."""
         with self._lock:
             live = self._sessions.get(agent)
         if live is None or live.session.closed:
             return False
-        live.session.deliver(text)
+        live.session.deliver(text, ref=ref)
         return True
 
     def stats(self) -> dict | None:
@@ -271,7 +284,8 @@ class LiveSessions:
         recorder = ConversationRecorder(state, agent, provider.name.capitalize(), voice or FALLBACK_VOICE,
                                         on_record=lambda line: live_ref and live_ref[0].undelivered_talk.append(line))
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
-                              note=lambda message: state.add_event("realtime", message), recorder=recorder)
+                              note=lambda message: state.add_event("realtime", message), recorder=recorder,
+                              unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
         live = _Live(agent, provider, session, speaker)
         live_ref.append(live)
         with self._lock:
@@ -391,7 +405,12 @@ class LiveSessions:
             return
         if now - live.session.last_activity < DELIVERY_PAUSE_SECONDS or not live.session.quiet:
             return
-        talk, live.undelivered_talk = "\n".join(live.undelivered_talk), []
+        lines, live.undelivered_talk = live.undelivered_talk, []
+        if not any(line.startswith(USER_LINE_PREFIX) for line in lines):
+            # Only the model talking (say, voicing a correction): sending that
+            # back would invite a correction of the correction.
+            return
+        talk = "\n".join(lines)
         digest = prompts.LIVE_TALK_DIGEST.format(provider=live.provider.name.capitalize(), talk=talk)
         send_to_conversation(state, live.agent, digest)
         state.add_event("realtime", f"live talk sent to the reasoning model ({live.agent})")

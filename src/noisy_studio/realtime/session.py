@@ -16,6 +16,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
@@ -51,6 +52,15 @@ ASK_WINDOW_SECONDS = 60.0
 # from the text that went in. Polish costs more tokens per character than
 # English: err high. Audio may cost more than its transcript - a floor.
 CHARS_PER_TOKEN = 3.0
+
+
+@dataclass(frozen=True)
+class _Answer:
+    """Something to voice: an answer (text) or, with no text, a plain turn
+    for the model to speak after a question it could not forward."""
+
+    text: str | None
+    ref: int = 0  # the daemon's utterance id, handed back if never voiced
 
 
 class Delivery(Enum):
@@ -127,16 +137,21 @@ class LiveSession:
     def __init__(self, speaker: Speaker, reasoning: ReasoningModel,
                  clock: Callable[[], float] = time.monotonic,
                  note: Callable[[str], None] = lambda _message: None,
-                 recorder: Recorder | None = None) -> None:
+                 recorder: Recorder | None = None,
+                 unvoiced: Callable[[int], None] = lambda _ref: None) -> None:
         self._speaker = speaker
         self._reasoning = reasoning
         self._recorder = recorder or _NoRecord()
+        # Answers handed over but never voiced (session closed, reply lost)
+        # go back to the daemon, so they wait for catch-up instead of vanishing.
+        self._unvoiced = unvoiced
+        self._voicing: _Answer | None = None  # requested, not started yet
         self._reply: _Reply | None = None
         self._clock = clock
         self._note = note  # something the user should be able to find in the event log
         self._lock = threading.RLock()
         self._provider: ProviderSession | None = None
-        self._pending: deque[str] = deque()
+        self._pending: deque[_Answer] = deque()
         self._reply_active = False
         self._requested_at: float | None = None  # our reply request, until it starts
         self._requests_for_answer = 0
@@ -212,17 +227,19 @@ class LiveSession:
         if self._provider is not None and not self.closed and not self.parked:
             self._provider.send_audio(pcm)
 
-    def deliver(self, text: str, when: Delivery = Delivery.WHEN_IDLE) -> None:
-        """An answer from the reasoning model, for the real-time model to pass on."""
+    def deliver(self, text: str, when: Delivery = Delivery.WHEN_IDLE, ref: int = 0) -> None:
+        """An answer from the reasoning model, for the real-time model to pass
+        on. Not activity: a parked session collecting answers still closes
+        when unused - and hands back the ones it never voiced."""
         with self._lock:
             if self.closed:
+                self._hand_back(_Answer(text, ref))
                 return
             self.context_chars += len(text)
-            self.last_activity = self._clock()
             if when is Delivery.SILENT and self._provider is not None:
                 self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
                 return
-            self._pending.append(text)  # also while still connecting
+            self._pending.append(_Answer(text, ref))  # also while still connecting
         self.pump()
 
     def pump(self) -> None:
@@ -236,8 +253,10 @@ class LiveSession:
                 return
             if self._clock() - self._reply_ended_at < REPLY_SETTLE_SECONDS:
                 return
-            text = self._pending.popleft()
-            self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
+            answer = self._pending.popleft()
+            if answer.text is not None:
+                self._provider.add_context(f"{prompts.ANSWER_LABEL} {answer.text}")
+            self._voicing = answer
             self._requests_for_answer = 0
             self._request_reply()
 
@@ -258,12 +277,23 @@ class LiveSession:
             return
         self._requested_at = None
         self._reply_active = False  # nothing played, so nothing to settle after
-        self._note("the real-time model did not voice an answer; it stays in its context")
+        self._note("the real-time model did not voice an answer; it waits for catch-up")
+        self._hand_back(self._voicing)
+        self._voicing = None
+
+    def _hand_back(self, answer: _Answer | None) -> None:
+        if answer is not None and answer.ref:
+            self._unvoiced(answer.ref)
 
     def close(self) -> None:
         with self._lock:
             provider, self._provider = self._provider, None
             self.closed = True
+            unvoiced = [answer for answer in (self._voicing, *self._pending) if answer is not None]
+            self._pending.clear()
+            self._voicing = None
+        for answer in unvoiced:
+            self._hand_back(answer)
         if provider is not None:
             provider.close()
 
@@ -285,6 +315,7 @@ class LiveSession:
                 case ReplyStarted():
                     self._reply_active = True
                     self._requested_at = None
+                    self._voicing = None  # voiced (at least begun): it is the user's now
                     self.last_activity = self._clock()
                     self._reply = _Reply(self._speaker.played_bytes)
                 case ReplyDone(usage=usage):
@@ -349,3 +380,7 @@ class LiveSession:
         self.context_chars += len(question) + len(output)
         if self._provider is not None:
             self._provider.tool_result(call.call_id, output)
+        if result["status"] != "sent":
+            # No reply follows a tool result by itself (probed): without one,
+            # the model has said "I'm asking" and nothing would ever come.
+            self._pending.append(_Answer(None))

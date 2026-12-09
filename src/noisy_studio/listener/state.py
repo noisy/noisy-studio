@@ -202,9 +202,10 @@ class ListenerState:
         # Cuts the clip on the speakers. The daemon wires in the player;
         # until then (tests, boot) there is nothing to stop.
         self.stop_playback: Callable[[], None] = lambda: None
-        # Hands a conversation's speech to its live session (agent, text) ->
-        # taken. The daemon wires in its live sessions; until then nothing is.
-        self.relay_to_live_session: Callable[[str, str], bool] = lambda _agent, _text: False
+        # Hands a conversation's speech to its live session (agent, text,
+        # utterance id) -> taken. The daemon wires in its live sessions; until
+        # then nothing is.
+        self.relay_to_live_session: Callable[[str, str, int], bool] = lambda _agent, _text, _ref: False
         self._claude_speaking = False  # any agent playing audio right now
         self._speaking_agents: set[str] = set()  # which agents are speaking now
         self._recording = False

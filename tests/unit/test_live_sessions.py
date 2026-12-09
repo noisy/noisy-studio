@@ -10,7 +10,10 @@ from noisy_studio.listener.live_sessions import (
     CLOSE_WARNING_SECONDS,
     DELIVERY_PAUSE_SECONDS,
     MAX_SESSION_SECONDS,
+    SEED_LIVE_ITEMS,
+    UNVOICED_STATUS,
     LiveSessions,
+    seed_text,
 )
 from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, REALTIME_IDLE_MINUTES_DEFAULT, ListenerState
 from noisy_studio.realtime import prompts
@@ -382,3 +385,42 @@ def test_at_pauses_the_live_talk_goes_to_the_reasoning_model_in_one_batch(two_co
     digests = [u["text"] for u in state.utterances("mri") if u["role"] == "user" and not u.get("live")]
     assert (before_the_pause, len(digests), "Krzysztof: Jak idzie?\nReal-time model: Dobrze." in digests[0]) == (
         2, 1, True)
+
+
+def test_an_answer_a_session_never_voiced_goes_back_to_catch_up_when_it_ends(two_conversations):
+    manager, state, providers, _clock = two_conversations
+    manager.start("mri")
+    _session_of(providers, 0)
+    manager.start("gog")  # mri's session waits parked
+    answer = state.create_utterance("claude", "queued", text="Gotowe.", agent="mri")
+
+    manager.relay("mri", "Gotowe.", answer)
+    manager.stop("mri")
+
+    assert state.utterances("mri")[-1]["status"] == UNVOICED_STATUS
+
+
+def test_at_pauses_a_batch_with_only_the_models_words_is_not_sent_back(two_conversations):
+    manager, state, providers, clock = two_conversations
+    state.set_realtime_delivery(REALTIME_DELIVERY_PAUSES)
+    manager.start("mri")
+    session = _session_of(providers, 0)
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantTranscript("Poprawka: testów jest 816."))
+    session.on_event(ReplyDone())
+
+    clock.now += DELIVERY_PAUSE_SECONDS
+    manager.tick()
+
+    assert [u for u in state.utterances("mri") if u["role"] == "user"] == []
+
+
+def test_a_long_live_talk_does_not_crowd_the_conversation_out_of_the_seed():
+    conversation = [{"role": "user", "text": "Zadanie: napraw logowanie."},
+                    {"role": "claude", "text": "Naprawione w auth.py."}]
+    live_talk = [{"role": "user", "text": f"zdanie {n}", "live": True} for n in range(100)]
+
+    seed = seed_text(conversation + live_talk)
+
+    assert (seed.splitlines()[:2], len(seed.splitlines())) == (
+        ["Krzysztof: Zadanie: napraw logowanie.", "Reasoning model: Naprawione w auth.py."], 2 + SEED_LIVE_ITEMS)

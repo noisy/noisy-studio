@@ -217,12 +217,14 @@ def test_a_forwarded_question_reaches_the_reasoning_model_and_the_model_hears_it
         pytest.param(prompts.ASK_TOOL_NAME, {"question": "  "}, id="empty question"),
     ],
 )
-def test_a_bad_tool_call_is_answered_with_an_error_and_asks_nobody(live, name, arguments):
+def test_a_bad_tool_call_is_answered_with_an_error_asks_nobody_and_lets_the_model_say_so(live, name, arguments):
     session, provider, _speaker, reasoning, _clock = live
 
     session.on_event(ToolCall("c1", name, arguments))
 
-    assert (reasoning.questions, provider.calls) == ([], [("tool_result", "c1", "error")])
+    # No reply follows a tool result by itself: without asking for one the
+    # model would have said "I'm asking" and then stayed silent.
+    assert (reasoning.questions, provider.calls) == ([], [("tool_result", "c1", "error"), ("respond", "answer-1")])
 
 
 def test_questions_past_the_per_minute_limit_are_refused_until_the_minute_passes(live):
@@ -234,7 +236,7 @@ def test_questions_past_the_per_minute_limit_are_refused_until_the_minute_passes
     clock.now += 60
     ask(99)
 
-    statuses = [call[2] for call in provider.calls]
+    statuses = [call[2] for call in provider.calls if call[0] == "tool_result"]
     assert (len(reasoning.questions), statuses[-2:]) == (ASK_LIMIT_PER_MINUTE + 1, ["refused", "sent"])
 
 
@@ -326,3 +328,47 @@ def test_speaking_after_a_reply_finished_playing_cuts_nothing(recorded):
     session.on_event(SpeechStarted())
 
     assert recorder.records == [("said", TEN_WORDS)]
+
+
+
+class Unvoiced(list):
+    def __call__(self, ref):
+        self.append(ref)
+
+
+def test_answers_never_voiced_go_back_when_the_session_closes():
+    provider, unvoiced = FakeProvider(), Unvoiced()
+    session = LiveSession(FakeSpeaker(), FakeReasoning(), clock=Clock(), unvoiced=unvoiced)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    session.deliver("Requested, never started.", ref=11)
+    session.deliver("Still waiting.", ref=12)
+
+    session.close()
+    session.deliver("After the end.", ref=13)
+
+    assert unvoiced == [11, 12, 13]
+
+
+def test_an_answer_whose_reply_began_is_not_handed_back():
+    provider, unvoiced = FakeProvider(), Unvoiced()
+    session = LiveSession(FakeSpeaker(), FakeReasoning(), clock=Clock(), unvoiced=unvoiced)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    session.deliver("Voiced.", ref=11)
+    session.on_event(ReplyStarted("answer-1"))
+
+    session.close()
+
+    assert unvoiced == []
+
+
+def test_a_lost_answer_is_handed_back_after_the_second_request():
+    provider, unvoiced, clock = FakeProvider(), Unvoiced(), Clock()
+    session = LiveSession(FakeSpeaker(), FakeReasoning(), clock=clock, unvoiced=unvoiced)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    session.deliver("Lost.", ref=11)
+
+    for _ in range(2):
+        clock.now += REPLY_START_TIMEOUT_SECONDS
+        session.pump()
+
+    assert unvoiced == [11]
