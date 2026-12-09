@@ -36,6 +36,8 @@ export function detectCues(
   if (swapped) return [];
   const cues: CueName[] = [];
   for (const u of utterances) {
+    // Live talk is heard as it happens; a blip per sentence would only interrupt it.
+    if (u.live) continue;
     const before = previous.get(u.id);
     const status = u.status.toLowerCase();
     if (u.role === "user") {

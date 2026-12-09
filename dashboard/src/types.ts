@@ -200,6 +200,10 @@ export interface Utterance {
   committed_at: number;
   /** Real audio duration in seconds (absent for older/mid-flight cards). */
   duration_s?: number;
+  /** Said in a live session: the user to the real-time model, or its
+   * reply (speaker names the model). A record - never delivered to the
+   * reasoning model, never waiting to be heard. */
+  live?: boolean;
   /** Dictate anywhere: the session this utterance was dictated in. It
    * belongs to no conversation; its text is pasted into the focused app. */
   dictation?: number;

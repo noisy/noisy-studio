@@ -29,12 +29,17 @@ function sysTime(epochSeconds: number): string {
   <div v-if="utterance.role === 'system'" class="sysrow">
     <span>{{ utterance.text }}<template v-if="utterance.detail"> · {{ utterance.detail }}</template> · {{ sysTime(utterance.committed_at) }}</span>
   </div>
+  <!-- Live talk (a real-time model fronting the conversation): the same
+       bubbles, narrower and lighter, so the reasoning model's own turns
+       stand out beside the quick exchanges. -->
   <UserBubble
     v-else-if="utterance.role === 'user'"
+    :class="{ live: utterance.live }"
     :utterance="utterance"
     @cancel="$emit('cancel', $event)"
   />
   <AgentBubble
+    :class="{ live: utterance.live }"
     :tint="tint"
     :label="label"
     v-else
@@ -48,6 +53,8 @@ function sysTime(epochSeconds: number): string {
 </template>
 
 <style scoped>
+/* Alignment stays with the bubble (align-self by side); only width and weight change. */
+.live { max-width: 80%; opacity: 0.86; }
 .sysrow {
   display: flex;
   align-items: center;

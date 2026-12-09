@@ -53,6 +53,27 @@ export const WithSubagent: StoryObj<typeof ConversationLog> = {
   }),
 };
 
+// A live session: quick exchanges with the real-time model (narrower,
+// lighter, the reply under its own name "GROK"), a question it forwarded,
+// the reasoning model's answer in full weight, and a reply cut short.
+const liveFeed: Utterance[] = [
+  { id: 1, role: "user", status: "delivered — to the live session", live: true, text: "Jak idą testy modułu realtime?", detail: "", cost_usd: 0, agent: null, started_at: now - 90, updated_at: now - 90, committed_at: now - 90 },
+  { id: 2, role: "claude", status: "played — live session", live: true, speaker: "Grok", voice: "altair", text: "Pytam reasoning model, chwilka.", detail: "", cost_usd: 0, agent: null, started_at: now - 89, updated_at: now - 89, committed_at: now - 89 },
+  { id: 3, role: "user", status: "delivered to Claude", text: "[REAL-TIME · Grok] Krzysztof rozmawia teraz głosowo z real-time modelem… «Jak idą testy modułu realtime?»", detail: "", cost_usd: 0, agent: null, started_at: now - 88, updated_at: now - 80, committed_at: now - 88 },
+  { id: 4, role: "claude", status: "skipped — voice handed to Grok live", voice: "altair", text: "805 testów przechodzi, jeden pominięty. Moduł działa w demonie.", detail: "", cost_usd: 0, agent: null, started_at: now - 60, updated_at: now - 60, committed_at: now - 60 },
+  { id: 5, role: "claude", status: "played — live session, interrupted", live: true, speaker: "Grok", voice: "altair", text: "Reasoning model mówi, że wszystkie testy przechodzą i moduł …", detail: "", cost_usd: 0, agent: null, started_at: now - 58, updated_at: now - 55, committed_at: now - 58 },
+  { id: 6, role: "user", status: "delivered — to the live session", live: true, text: "Super, to wystarczy.", detail: "", cost_usd: 0, agent: null, started_at: now - 54, updated_at: now - 54, committed_at: now - 54 },
+];
+
+export const LiveSession: StoryObj<typeof ConversationLog> = {
+  args: { utterances: liveFeed },
+  render: (args) => ({
+    components: { ConversationLog },
+    setup: () => ({ args }),
+    template: `<div style="max-width:760px"><ConversationLog v-bind="args" /></div>`,
+  }),
+};
+
 export const InboxDeliveryStates: StoryObj<typeof ConversationLog> = {
   ...Feed,
   args: {utterances: [

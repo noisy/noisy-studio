@@ -30,6 +30,17 @@ describe("detectCues", () => {
     expect(detectCues(before, withReply, true)).toEqual(["unheard"]);
   });
 
+  it("stays silent for live talk - it is heard as it happens", () => {
+    const before = snapshotUtterances([utterance(1, "user", "delivered to Claude")]);
+    const withLiveTalk = [
+      utterance(1, "user", "delivered to Claude"),
+      { ...utterance(2, "user", "delivered — to the live session"), live: true },
+      { ...utterance(3, "claude", "played — live session"), live: true, speaker: "Grok" },
+    ];
+
+    expect(detectCues(before, withLiveTalk, false)).toEqual([]);
+  });
+
   it("stays silent for history backfill and unchanged snapshots", () => {
     const history = [utterance(1, "claude", "played"), utterance(2, "user", "delivered to Claude")];
 
