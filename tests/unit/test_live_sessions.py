@@ -439,3 +439,21 @@ def test_muting_all_agents_pauses_the_live_session_until_unmuted(two_conversatio
     manager.tick()
 
     assert (while_muted, state.realtime_agent, manager.sessions()["mri"]["state"]) == (("", "parked"), "mri", "live")
+
+
+
+def test_a_start_that_cannot_open_the_speaker_says_why_and_leaves_no_session():
+    state = ListenerState()
+    state.register_agent("mri", "mri-research")
+
+    def no_speaker(_rate):
+        raise RuntimeError("Error opening RawOutputStream")
+
+    manager = LiveSessions(provider_factory=FakeProvider, speaker_factory=no_speaker)
+    manager.bind(state, tick=False)
+
+    with pytest.raises(RuntimeError):
+        manager.start("mri")
+
+    assert (manager.agents, state.realtime_agent,
+            any("Error opening RawOutputStream" in event["detail"] for event in state.events_since(0))) == ([], "", True)

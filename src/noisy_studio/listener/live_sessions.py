@@ -184,7 +184,11 @@ class LiveSessions:
         with self._lock:
             existing = self._sessions.get(agent)
         if existing is None:
-            existing = self._open(agent)
+            try:
+                existing = self._open(agent)
+            except Exception as error:  # e.g. no output device while the audio system recovers
+                state.add_event("realtime", f"live session could not start: {error}")
+                raise
         state.set_active_agent(agent)  # the mic follows the conversation
         self._give_mic_to(agent)
 
