@@ -364,9 +364,16 @@ class RealtimeFront:
 
 
 def watch_agent(front: RealtimeFront, daemon: Daemon, known: set[int]) -> None:
+    """Every second: the daemon's mute, the agent's new answers, and the report
+    that doubles as the route's heartbeat. Its own thread, so relaying an
+    answer (up to ~5 s of waiting for Grok) can never let the route expire."""
     reachable_at = time.monotonic()
+    last_report = 0.0  # report at once
     while not front.closed.is_set():
         try:
+            if time.monotonic() - last_report > STATS_REPORT_SECONDS:
+                daemon.post("/realtime/stats", front.stats())
+                last_report = time.monotonic()
             front.mic_muted = bool(daemon.status().get("muted"))
             utterances = daemon.utterances(front.agent)
             reachable_at = time.monotonic()
@@ -444,16 +451,9 @@ def main() -> None:
         mic.start()
         log("note", f"listening on {device or 'system default'} - talk to Grok")
         last_cost = time.monotonic()
-        last_report = 0.0  # report at once: the report is also the route's heartbeat
         while not front.closed.is_set():
             front.deliver_updates()
             now = time.monotonic()
-            if now - last_report > STATS_REPORT_SECONDS:
-                last_report = now
-                try:
-                    daemon.post("/realtime/stats", front.stats())
-                except httpx.HTTPError:
-                    pass  # the daemon-gone rule in watch_agent ends the session
             if now - front.started > args.minutes * 60:
                 log("note", "session cap reached")
                 break
