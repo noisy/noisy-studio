@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 from noisy_studio import playback, providers, tts
 from noisy_studio.listener import audio_cache
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
 
 DEFAULT_VOICE_ENV_VAR = "NOISY_STUDIO_DEFAULT_VOICE"
 DEFAULT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_DEFAULT_LANGUAGE"
@@ -531,6 +531,12 @@ def _play_prepared(
     if state.utterance_is_settled(utterance_id):
         return prepared.voice
     agent_reason = state.agent_mute_reason(agent)
+    if agent_reason == HANDED_TO_REALTIME:
+        # Grok live speaks this conversation's answers itself. Settled, not
+        # parked: nothing waits for you to catch up on.
+        _log(f"[speak] relayed by Grok live: „{text[:60]}”")
+        state.update_utterance(utterance_id, status=f"skipped — {HANDED_TO_REALTIME}")
+        return prepared.voice
     if state.voice_muted or agent_reason:
         # Speaker muted globally, this conversation muted, or Focus is on
         # another one: park as UNHEARD and return at once so agents'

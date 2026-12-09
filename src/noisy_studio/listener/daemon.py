@@ -812,6 +812,17 @@ def run(config: VadConfig | None = None) -> None:
                 # 0..1, scaled so normal speech lands around 0.2-0.8.
                 rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
                 state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
+                if state.realtime_agent:
+                    # Grok live hears the mic through its own stream. Keep
+                    # the level (you see you are heard) but transcribe
+                    # nothing, or every word would reach the agent twice.
+                    # A turn open when the session began is delivered now.
+                    if segmenter.is_recording:
+                        _log("[recording] closed — Grok live took the mic")
+                        state.add_event("recording_done", "closed — Grok live took the mic")
+                        finalize_open_segment()
+                    state.set_recording(False)
+                    continue
                 # Unprepared recognition stays idle, but local speech needs no
                 # cloud key. An in-progress turn retains its captured engine.
                 if not recognition_ready and not segmenter.is_recording:

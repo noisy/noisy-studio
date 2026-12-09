@@ -5,9 +5,13 @@ knows the conversation's recent history and answers what it can; for
 anything that needs the code or the disk it asks the Claude agent with the
 `ask_agent` tool. The agent's answers flow back into Grok, which tells you.
 
-While it runs, the dev daemon's microphone and the target conversation's
-voice are muted (Grok owns the mic and the speaker); both are restored on
-exit, Ctrl+C included. Use a headset: there is no echo cancellation.
+While it runs, the daemon hands Grok the mic and the conversation's voice
+(POST /realtime/route): it transcribes nothing and settles the
+conversation's speech as relayed - nothing is muted, so the dashboard shows
+a live session, not a mute. The daemon's own mic mute still silences Grok. The
+route is kept alive by the stats heartbeat and handed back on exit; if this
+script dies, the daemon takes the mic back within seconds. Use a headset:
+there is no echo cancellation.
 
     uv run python scripts/realtime_poc.py                 # the active conversation
     uv run python scripts/realtime_poc.py --agent mri     # by label or id
@@ -181,6 +185,7 @@ class RealtimeFront:
                  voice: str, half_duplex: bool) -> None:
         self.daemon, self.agent, self.label = daemon, agent, label
         self.half_duplex = half_duplex
+        self.mic_muted = False  # the daemon's mute button: Grok hears silence
         self.voice = voice
         self.ws = connect(REALTIME_URL, additional_headers={"Authorization": f"Bearer {credentials.api_key()}"},
                           open_timeout=10, max_size=None)
@@ -230,8 +235,10 @@ class RealtimeFront:
 
     def send_mic(self, pcm: bytes) -> None:
         """Called from the audio callback: never block it on the network."""
-        if self.half_duplex and self.speaker.busy:
-            pcm = b"\x00" * len(pcm)  # speakers instead of a headset: do not let Grok hear itself
+        if self.mic_muted or (self.half_duplex and self.speaker.busy):
+            # Muted on the dashboard, or speakers instead of a headset (Grok
+            # must not hear itself): send silence, keep the stream going.
+            pcm = b"\x00" * len(pcm)
         self._mic.put(pcm)
 
     def _pump_mic(self) -> None:
@@ -360,6 +367,7 @@ def watch_agent(front: RealtimeFront, daemon: Daemon, known: set[int]) -> None:
     reachable_at = time.monotonic()
     while not front.closed.is_set():
         try:
+            front.mic_muted = bool(daemon.status().get("muted"))
             utterances = daemon.utterances(front.agent)
             reachable_at = time.monotonic()
             for u in utterances:
@@ -399,10 +407,7 @@ def main() -> None:
     voice = args.voice or (status.get("agent_voices") or {}).get(agent) or FALLBACK_VOICE
     if not agent:
         sys.exit("No active conversation - pass --agent.")
-    was_mic_muted = bool(status.get("muted"))
-    was_agent_muted = agent in (status.get("muted_agents") or [])
     utterances = daemon.utterances(agent)
-    unheard_before = sum(str(u.get("status", "")).startswith("unheard") for u in utterances)
     seed = history_text(utterances)
     if args.brief:
         seed = args.brief.read_text() + "\n\n## Ostatnia rozmowa\n" + seed
@@ -410,20 +415,14 @@ def main() -> None:
         sys.exit(f"Context is {len(seed):,} characters; Grok silently loses the start above ~400k. "
                  f"Shorten the brief to under {SEED_MAX_CHARS:,}.")
 
-    def restore() -> None:
+    def hand_back() -> None:
         try:
-            daemon.post("/mute", {"muted": was_mic_muted})
-            daemon.post("/mute-agent", {"agent": agent, "muted": was_agent_muted})
-            if not unheard_before:
-                # Grok already relayed what the agent said meanwhile; do not
-                # leave it as a backlog to catch up on. An older backlog stays.
-                daemon.post("/skip-unheard", {"agent": agent})
+            daemon.post("/realtime/route", {"agent": agent, "on": False})
+            print("Mic and conversation voice handed back to the daemon.")
         except httpx.HTTPError:
-            print("Daemon unreachable - a restarted daemon starts unmuted anyway.")
+            print("Daemon unreachable - it takes the mic back on its own.")
 
     print(f"Grok realtime ↔ „{label}”  ({len(seed):,} chars of context, effort {args.effort}, voice {voice}, cap {args.minutes:g} min)")
-    print(f"If this crashes, restore by hand:  curl -X POST {DAEMON}/mute -d '{{\"muted\": {str(was_mic_muted).lower()}}}'"
-          f"  and  curl -X POST {DAEMON}/mute-agent -d '{{\"agent\": \"{agent}\", \"muted\": {str(was_agent_muted).lower()}}}'")
     print("Use a headset. Ctrl+C ends the session.\n")
 
     def stop_on_sigterm(*_args) -> None:
@@ -434,8 +433,9 @@ def main() -> None:
     front = None
     mic = None
     try:
-        daemon.post("/mute", {"muted": True})
-        daemon.post("/mute-agent", {"agent": agent, "muted": True})
+        if daemon.post("/realtime/route", {"agent": agent, "on": True}).status_code == 404:
+            sys.exit("The running daemon cannot hand the mic to Grok live (no /realtime/route) - "
+                     "restart it from this checkout.")
         front = RealtimeFront(daemon, agent, label, seed, args.effort, voice, args.half_duplex)
         threading.Thread(target=watch_agent, args=(front, daemon, {u["id"] for u in utterances}), daemon=True).start()
         device = status.get("active_input_device") or None
@@ -443,7 +443,8 @@ def main() -> None:
                                 callback=lambda data, *_: front.send_mic(bytes(data)) if not front.closed.is_set() else None)
         mic.start()
         log("note", f"listening on {device or 'system default'} - talk to Grok")
-        last_cost = last_report = time.monotonic()
+        last_cost = time.monotonic()
+        last_report = 0.0  # report at once: the report is also the route's heartbeat
         while not front.closed.is_set():
             front.deliver_updates()
             now = time.monotonic()
@@ -472,8 +473,7 @@ def main() -> None:
         if front is not None:
             log("cost", f"session {front.cost()}")
             front.close()
-        restore()
-        print("Daemon microphone and conversation voice restored.")
+        hand_back()
 
 
 if __name__ == "__main__":

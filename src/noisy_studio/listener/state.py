@@ -32,6 +32,13 @@ ADHD, FOCUS = "adhd", "focus"
 LISTENING_MODES = (ADHD, FOCUS)
 CONVERSATION_MUTED = "conversation muted"
 FOCUSED_ELSEWHERE = "focus on another conversation"
+# Grok live (the realtime voice front) owns the mic and relays this
+# conversation's answers itself, so the daemon neither transcribes nor plays
+# them. Not a mute: you still hear the conversation, through Grok.
+HANDED_TO_REALTIME = "voice handed to Grok live"
+# The front refreshes its route every few seconds; one silent for this long is
+# gone (crashed, killed) and the mic and voice come back to the daemon.
+REALTIME_ROUTE_FRESH_SECONDS = 8.0
 # On the segmented dials values land on 20-point stops, so the defaults sit
 # on a stop too (50 fell between ticks). Sensible starting persona rather than
 # everything mid-scale: a little humour, fairly frank, fairly brief, moderately
@@ -173,6 +180,9 @@ class ListenerState:
         # Per-conversation mute: these agents' speech parks as UNHEARD
         # while everyone else keeps talking (#per-tab-mute).
         self._muted_agents: set[str] = set()
+        # The conversation Grok live fronts, refreshed by its heartbeat.
+        self._realtime_route = ""
+        self._realtime_route_at = 0.0
         self._listening_mode = ADHD
         # Cuts the clip on the speakers. The daemon wires in the player;
         # until then (tests, boot) there is nothing to stop.
@@ -1421,6 +1431,41 @@ class ListenerState:
                 self._muted_agents.discard(agent)
             return sorted(self._muted_agents)
 
+    @property
+    def realtime_agent(self) -> str:
+        """The conversation Grok live fronts now: the mic goes to Grok and the
+        conversation's answers are spoken through it. "" when none."""
+        with self._lock:
+            return self._realtime_agent_locked()
+
+    def _realtime_agent_locked(self) -> str:
+        fresh = time.monotonic() - self._realtime_route_at < REALTIME_ROUTE_FRESH_SECONDS
+        return self._realtime_route if fresh else ""
+
+    def route_to_realtime(self, agent: str) -> None:
+        """Grok live takes the mic and this conversation's voice. A clip of
+        that conversation playing right now is cut and parks as unheard."""
+        with self._lock:
+            owner = self._playing_owner_locked()
+            self._realtime_route, self._realtime_route_at = agent, time.monotonic()
+            cut = self._cut_silenced_clip_locked(owner, self._active_agent)
+        if cut:
+            self.stop_playback()
+
+    def refresh_realtime_route(self, agent: str) -> None:
+        """The front's heartbeat. Only keeps an existing route alive: a report
+        racing the end of a session must not claim the mic back."""
+        with self._lock:
+            if agent and agent == self._realtime_route:
+                self._realtime_route_at = time.monotonic()
+
+    def end_realtime_route(self, agent: str | None = None) -> None:
+        """Hand the mic and voice back. With `agent`, only that session's route
+        ends, so a front stopping late cannot end the next one's."""
+        with self._lock:
+            if agent is None or agent == self._realtime_route:
+                self._realtime_route, self._realtime_route_at = "", 0.0
+
     def agent_muted(self, agent: str | None) -> bool:
         """Whether this agent's speech should park. Utterances without an
         agent belong to the active conversation — judge them by it."""
@@ -1436,17 +1481,21 @@ class ListenerState:
             return None
         if key in self._muted_agents:
             return CONVERSATION_MUTED
+        if key == self._realtime_agent_locked():
+            return HANDED_TO_REALTIME
         if self._listening_mode == FOCUS and key != self._active_agent:
             return FOCUSED_ELSEWHERE
         return None
 
     @property
     def silenced_agents(self) -> list:
-        """Every conversation whose speech parks now: muted by hand, or
-        outside the focus. `muted_agents` stays the hand-set list."""
+        """Every conversation you do not hear now: muted by hand, or outside
+        the focus. `muted_agents` stays the hand-set list. One fronted by
+        Grok live is heard - through Grok - so it is not silenced."""
         with self._lock:
             known = set(self._agents) | self._muted_agents
-            return sorted(key for key in known if self._mute_reason_locked(key))
+            return sorted(key for key in known
+                          if self._mute_reason_locked(key) not in (None, HANDED_TO_REALTIME))
 
     @property
     def listening_mode(self) -> str:

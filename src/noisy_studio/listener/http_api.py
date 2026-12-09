@@ -644,9 +644,9 @@ def status_payload(state: ListenerState) -> dict:
                             "silenced_agents": state.silenced_agents,
                             "listening_mode": state.listening_mode,
                             # Grok realtime front (proof of concept): which
-                            # conversation it is fronting, and whether this
-                            # build can run it at all.
-                            "realtime_agent": realtime_front.LAUNCHER.agent,
+                            # conversation it is fronting (its live route),
+                            # and whether this build can run it at all.
+                            "realtime_agent": state.realtime_agent,
                             "realtime_available": realtime_front.LAUNCHER.available,
                             "realtime_stats": realtime_front.LAUNCHER.stats,
                             "version": DAEMON_VERSION,
@@ -1383,7 +1383,23 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                          if isinstance(body.get(key), (int, float))}
                 stats["agent"] = str(body.get("agent", ""))
                 realtime_front.LAUNCHER.report(stats)
+                state.refresh_realtime_route(stats["agent"])  # the report doubles as the heartbeat
                 self._respond({"ok": True})
+            elif self.path == "/realtime/route":
+                # A running front takes the mic and the conversation's voice
+                # (on) or hands them back (off). Not a mute: the daemon keeps
+                # the mic level but transcribes nothing, and settles the
+                # conversation's speech as relayed instead of playing it.
+                body = self._read_json_body()
+                agent = str(body.get("agent", "")).strip()
+                if not agent:
+                    self._respond({"error": "agent required"}, status=400)
+                else:
+                    if body.get("on", True):
+                        state.route_to_realtime(agent)
+                    else:
+                        state.end_realtime_route(agent)
+                    self._respond({"realtime_agent": state.realtime_agent})
             elif self.path == "/realtime":
                 # Start or stop the Grok realtime front for one conversation.
                 body = self._read_json_body()
@@ -1391,6 +1407,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 launcher = realtime_front.LAUNCHER
                 if not body.get("on", True):
                     launcher.stop()
+                    state.end_realtime_route()
                     state.add_event("realtime", "stopped")
                     self._respond({"realtime_agent": ""})
                 elif not launcher.available:
@@ -1399,6 +1416,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     self._respond({"error": "agent required"}, status=400)
                 else:
                     launcher.start(agent, self.server.server_address[1])
+                    state.route_to_realtime(agent)  # before Grok connects: no word goes to both
                     state.add_event("realtime", f"started for {agent}")
                     self._respond({"realtime_agent": agent})
             elif self.path == "/skip-unheard":
