@@ -160,6 +160,9 @@ class GrokSession:
                 return
         self._outbox.put(message)
 
+    def cancel(self) -> None:
+        self._send({"type": "response.cancel"})
+
     def set_listening(self, on: bool) -> None:
         self._send({"type": "session.update", "session": {"turn_detection": _turn_detection(on)}})
 

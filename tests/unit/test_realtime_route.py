@@ -73,7 +73,7 @@ def test_the_routed_conversations_playing_clip_is_cut_and_kept_for_later(state):
     assert (state.stopped, state.utterances()[0]["status"]) == (1, f"unheard — {HANDED_TO_REALTIME}")
 
 
-def test_speech_relayed_by_grok_settles_instead_of_waiting_unheard(state, monkeypatch):
+def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state, monkeypatch):
     monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
     played = []
@@ -93,7 +93,7 @@ def test_speech_relayed_by_grok_settles_instead_of_waiting_unheard(state, monkey
     speech.submit(state, "Tests are green.", agent="mri").result(timeout=5)
 
     assert (played, relayed, state.utterances()[0]["status"]) == (
-        [], [("mri", "Tests are green.")], f"skipped — {HANDED_TO_REALTIME}")
+        [], [("mri", "Tests are green.")], "queued — waiting for the live session")
 
 
 @pytest.mark.parametrize(

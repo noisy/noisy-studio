@@ -60,6 +60,9 @@ class ProviderSession(Protocol):
     def tool_result(self, call_id: str, output: str) -> None:
         """Answer a ToolCall. No reply follows by itself: ask with `respond` if one is needed."""
 
+    def cancel(self) -> None:
+        """Stop the reply being generated (the user left, or cut in)."""
+
     def set_listening(self, on: bool) -> None:
         """Server-side speech detection on (owns the mic) or off (parked)."""
 

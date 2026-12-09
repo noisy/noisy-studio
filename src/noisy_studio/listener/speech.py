@@ -26,6 +26,11 @@ from noisy_studio import playback, providers, tts
 from noisy_studio.listener import audio_cache
 from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
 
+# A reasoning-model answer handed to its live session, until the real-time
+# model begins voicing it ("queued — waiting" = the dashboard's holding).
+LIVE_SESSION_WAITING_STATUS = "queued — waiting for the live session"
+LIVE_SESSION_VOICED_STATUS = f"skipped — {HANDED_TO_REALTIME}"
+
 DEFAULT_VOICE_ENV_VAR = "NOISY_STUDIO_DEFAULT_VOICE"
 DEFAULT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_DEFAULT_LANGUAGE"
 TTS_MODE_ENV_VAR = "NOISY_STUDIO_TTS_MODE"
@@ -540,10 +545,11 @@ def _play_prepared(
     agent_reason = state.agent_mute_reason(agent)
     if (agent_reason == HANDED_TO_REALTIME and _is_reasoning_answer(state, utterance_id)
             and state.relay_to_live_session(agent or state.active_agent or "", text, utterance_id)):
-        # The live session's real-time model passes this on itself. Settled,
-        # not parked: nothing waits for you to catch up on.
-        _log(f"[speak] relayed by Grok live: „{text[:60]}”")
-        state.update_utterance(utterance_id, status=f"skipped — {HANDED_TO_REALTIME}")
+        # The live session's real-time model passes this on itself. The card
+        # waits (holding) until its reply begins - then it settles as handed
+        # over - or comes back as unheard if the session ends first.
+        _log(f"[speak] relayed to the live session: „{text[:60]}”")
+        state.update_utterance(utterance_id, status=LIVE_SESSION_WAITING_STATUS)
         return prepared.voice
     if state.voice_muted or agent_reason:
         # Speaker muted globally, this conversation muted, or Focus is on

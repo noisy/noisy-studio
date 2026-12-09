@@ -17,7 +17,7 @@ from noisy_studio.listener.live_sessions import (
 )
 from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, REALTIME_IDLE_MINUTES_DEFAULT, ListenerState
 from noisy_studio.realtime import prompts
-from noisy_studio.realtime.audio import chime_pcm
+from noisy_studio.realtime.audio import CLOSED_TONES_HZ, chime_pcm
 from noisy_studio.realtime.events import (
     AssistantTranscript,
     Closed,
@@ -52,6 +52,9 @@ class FakeProviderSession:
 
     def set_listening(self, on):
         self.calls.append(("listening", on))
+
+    def cancel(self):
+        self.calls.append(("cancel",))
 
     def update(self, *, voice=None, speed=None):
         self.calls.append(("update", voice, speed))
@@ -189,14 +192,15 @@ def test_stopping_hands_the_mic_back_and_closes_the_provider_and_speaker(daemon)
     assert (state.realtime_agent, session.calls[-1], speakers[0].closed, manager.stats()) == ("", ("close",), True, None)
 
 
-def test_a_session_the_provider_closed_is_cleaned_up_on_the_next_tick(daemon):
+def test_a_session_the_provider_closed_is_cleaned_up_with_the_ended_cue(daemon):
     manager, state, provider, speakers = daemon
     manager.start("mri")
     _connected(provider).on_event(Closed("max_duration"))
 
     manager.tick()
 
-    assert (state.realtime_agent, speakers[0].closed, manager.agents) == ("", True, [])
+    assert (state.realtime_agent, manager.agents, speakers[0].played[-1] == chime_pcm(24_000, CLOSED_TONES_HZ),
+            wait_until(lambda: speakers[0].closed)) == ("", [], True, True)
 
 
 def test_a_failed_connection_gives_the_mic_back_and_says_why(daemon):
@@ -457,3 +461,45 @@ def test_a_start_that_cannot_open_the_speaker_says_why_and_leaves_no_session():
 
     assert (manager.agents, state.realtime_agent,
             any("Error opening RawOutputStream" in event["detail"] for event in state.events_since(0))) == ([], "", True)
+
+
+
+def test_a_forwarded_question_seeds_as_the_question_and_talk_batches_are_left_out():
+    relay = prompts.REASONING_RELAY.format(provider="Grok", question="Czy testy przechodzą?")
+    digest = prompts.LIVE_TALK_DIGEST.format(provider="Grok", talk="Krzysztof: hej")
+
+    seed = seed_text([{"role": "user", "text": relay}, {"role": "user", "text": digest},
+                      {"role": "claude", "text": "Tak."}])
+
+    assert seed == "Krzysztof: Czy testy przechodzą?\nReasoning model: Tak."
+
+
+def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_returns_when_not(monkeypatch, two_conversations):
+    """The real path: speech.submit -> relay -> the session -> back to the card."""
+    from noisy_studio import tts
+    from noisy_studio.listener import audio_cache, speech
+
+    manager, state, providers, _clock = two_conversations
+    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+    monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
+
+    async def fake_synthesize(text, voice, language, speed):
+        return tts.SynthesizedAudio(b"mp3", "audio/mpeg", 0.0)
+
+    monkeypatch.setattr(speech.tts, "synthesize", fake_synthesize)
+    manager.start("mri")
+    session = _session_of(providers, 0)
+    manager.start("gog")  # mri's session waits parked
+
+    speech.submit(state, "Pierwsza.", agent="mri").result(timeout=5)
+    speech.submit(state, "Druga.", agent="mri").result(timeout=5)
+    waiting = [u["status"] for u in state.utterances("mri")]
+    state.set_active_agent("mri")
+    manager.tick()  # mri takes the mic back: the first answer is voiced
+    session.on_event(ReplyStarted("answer-1"))
+    session.on_event(ReplyDone("answer-1"))
+    manager.stop("mri")  # the second never was
+
+    assert (waiting, [u["status"] for u in state.utterances("mri")]) == (
+        ["queued — waiting for the live session"] * 2,
+        ["skipped — voice handed to Grok live", UNVOICED_STATUS])

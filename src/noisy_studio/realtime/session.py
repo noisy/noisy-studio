@@ -138,6 +138,7 @@ class LiveSession:
                  clock: Callable[[], float] = time.monotonic,
                  note: Callable[[str], None] = lambda _message: None,
                  recorder: Recorder | None = None,
+                 voiced: Callable[[int], None] = lambda _ref: None,
                  unvoiced: Callable[[int], None] = lambda _ref: None) -> None:
         self._speaker = speaker
         self._reasoning = reasoning
@@ -145,7 +146,9 @@ class LiveSession:
         # Answers handed over but never voiced (session closed, reply lost)
         # go back to the daemon, so they wait for catch-up instead of vanishing.
         self._unvoiced = unvoiced
+        self._voiced = voiced  # the answer's reply was spoken through: it is the user's now
         self._voicing: _Answer | None = None  # requested, not started yet
+        self._speaking_answer: _Answer | None = None  # the answer the running reply voices
         self._reply: _Reply | None = None
         self._clock = clock
         self._note = note  # something the user should be able to find in the event log
@@ -188,6 +191,18 @@ class LiveSession:
             self.parked = True
             self.last_activity = self._clock()  # the idle limit counts from here
             self._user_speaking = False
+            if self._reply_active or self._speaker.busy:
+                # Left mid-reply: what played is recorded as cut, the rest is
+                # not spoken into an empty room, and an answer still being
+                # voiced is voiced again in full on return (as a muted clip
+                # would be).
+                self._note_interruption()
+                if self._reply_active:
+                    if self._speaking_answer is not None:
+                        self._pending.appendleft(self._speaking_answer)
+                        self._speaking_answer = None
+                    if self._provider is not None:
+                        self._provider.cancel()
             self._speaker.flush()
             if self._provider is not None:
                 self._provider.set_listening(False)
@@ -289,7 +304,8 @@ class LiveSession:
         with self._lock:
             provider, self._provider = self._provider, None
             self.closed = True
-            unvoiced = [answer for answer in (self._voicing, *self._pending) if answer is not None]
+            unvoiced = [answer for answer in (self._voicing, self._speaking_answer, *self._pending) if answer is not None]
+            self._speaking_answer = None
             self._pending.clear()
             self._voicing = None
         for answer in unvoiced:
@@ -311,16 +327,20 @@ class LiveSession:
                 case AssistantAudio(pcm=pcm):
                     if self._reply is not None:
                         self._reply.received += len(pcm)
-                    self._speaker.play(pcm)
+                    if not self.parked:  # a reply's tail after parking is not heard by anyone
+                        self._speaker.play(pcm)
                 case ReplyStarted():
                     self._reply_active = True
                     self._requested_at = None
-                    self._voicing = None  # voiced (at least begun): it is the user's now
+                    self._speaking_answer, self._voicing = self._voicing, None
                     self.last_activity = self._clock()
                     self._reply = _Reply(self._speaker.played_bytes)
                 case ReplyDone(usage=usage):
                     self._reply_active = False
                     self._requested_at = None
+                    if self._speaking_answer is not None and self._speaking_answer.ref:
+                        self._voiced(self._speaking_answer.ref)
+                    self._speaking_answer = None
                     self._reply_ended_at = self._clock()
                     if usage is not None:
                         self._reported_tokens = usage.input_tokens + usage.output_tokens

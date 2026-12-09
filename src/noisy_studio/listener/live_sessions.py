@@ -29,7 +29,7 @@ from noisy_studio.listener import speech
 from noisy_studio.listener.live_speaker import LiveSpeaker
 from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, ListenerState
 from noisy_studio.realtime import prompts
-from noisy_studio.realtime.audio import chime_pcm, resample_pcm16
+from noisy_studio.realtime.audio import CLOSED_TONES_HZ, chime_pcm, resample_pcm16
 from noisy_studio.realtime.grok import GrokProvider
 from noisy_studio.realtime.provider import RealtimeProvider, SessionConfig
 from noisy_studio.realtime.session import LiveSession
@@ -55,6 +55,9 @@ MAX_SESSION_SECONDS = 60 * 60
 # "At pauses": the live talk goes to the reasoning model once the session has
 # been quiet this long.
 DELIVERY_PAUSE_SECONDS = 20.0
+# A session that ends by itself (idle, cap, provider) plays a low cue on the
+# headset first, so a user still talking knows the mic went back.
+CLOSED_CUE_SECONDS = 1.0
 USER_LINE_PREFIX = "Krzysztof: "
 FALLBACK_VOICE = "eve"
 # A reasoning-model answer its live session never voiced: back to catch-up.
@@ -78,6 +81,7 @@ def seed_text(utterances: list[dict]) -> str:
         role = utterance.get("role", "")
         live = bool(utterance.get("live"))
         speaker = prompts.SEED_LIVE_SPEAKER if live and role == "claude" else prompts.SEED_SPEAKERS.get(role)
+        text = _without_relay_wrapping(text)
         if not (text and speaker) or quota[live] == 0:
             continue
         quota[live] -= 1
@@ -85,6 +89,15 @@ def seed_text(utterances: list[dict]) -> str:
         if not any(quota.values()):
             break
     return "\n".join(reversed(lines))[-SEED_MAX_CHARS:]
+
+
+def _without_relay_wrapping(text: str) -> str:
+    """A forwarded question seeds as the question itself; a batch of live talk
+    sent to the reasoning model is already in the seed line by line."""
+    if not text.startswith("[REAL-TIME"):
+        return text
+    start, end = text.find("«"), text.find("»")
+    return text[start + 1:end].strip() if 0 <= start < end else ""
 
 
 class ConversationBridge:
@@ -192,14 +205,22 @@ class LiveSessions:
         state.set_active_agent(agent)  # the mic follows the conversation
         self._give_mic_to(agent)
 
-    def stop(self, agent: str | None = None, reason: str = "ended") -> None:
-        """End one conversation's session, or every session."""
+    def stop(self, agent: str | None = None, reason: str = "ended", cue: bool = False) -> None:
+        """End one conversation's session, or every session. `cue`: it ended
+        by itself - play the low "ended" cue on its speaker before closing it."""
         with self._lock:
             names = [agent] if agent is not None else list(self._sessions)
             closing = [self._sessions.pop(name) for name in names if name in self._sessions]
         for live in closing:
             live.session.close()
-            live.speaker.close()
+            if cue:
+                live.speaker.flush()
+                live.speaker.play(chime_pcm(live.provider.capabilities.output_rate, CLOSED_TONES_HZ))
+                timer = threading.Timer(CLOSED_CUE_SECONDS, live.speaker.close)
+                timer.daemon = True
+                timer.start()
+            else:
+                live.speaker.close()
         if self._state is not None and closing:
             for live in closing:
                 self._state.end_realtime_route(live.agent)
@@ -288,6 +309,7 @@ class LiveSessions:
                                         on_record=lambda line: self._note_talk(agent, line))
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
+                              voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS),
                               unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
         live = _Live(agent, provider, session, speaker)
         with self._lock:
@@ -373,11 +395,11 @@ class LiveSessions:
         for live in sessions:
             idle = now - live.session.last_activity
             if live.session.closed:
-                self.stop(live.agent, reason="closed by the provider")
+                self.stop(live.agent, reason="closed by the provider", cue=True)
             elif idle >= idle_limit:
-                self.stop(live.agent, reason=f"closed after {round(idle_limit / 60)} min without use")
+                self.stop(live.agent, reason=f"closed after {round(idle_limit / 60)} min without use", cue=True)
             elif now - live.session.started_at >= MAX_SESSION_SECONDS:
-                self.stop(live.agent, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap")
+                self.stop(live.agent, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap", cue=True)
             else:
                 if idle >= idle_limit - CLOSE_WARNING_SECONDS:
                     self._warn_before_closing(live)

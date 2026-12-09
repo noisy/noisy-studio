@@ -676,6 +676,15 @@ def run(config: VadConfig | None = None) -> None:
                 # the newcomer. A concurrent TTS playback stream would make
                 # the reinit throw - then we keep the old instance and log.
                 # Never terminate PortAudio under a call still stuck in it.
+                if released and live_sessions.MANAGER.agents:
+                    # Reinitializing PortAudio under a live session's open
+                    # output stream kills it (or hangs): a session would stay
+                    # billed with no sound. End them first; their unvoiced
+                    # answers go back to catch-up.
+                    released, _ = audio_calls.run(
+                        "ending live sessions",
+                        lambda: live_sessions.MANAGER.stop(reason="ended: the microphone was reopened"),
+                    )
                 if released:
                     try:
                         if audio_calls.run("PortAudio reinit", _reinitialize_portaudio)[0]:

@@ -10,12 +10,16 @@ CHIME_TONE_SECONDS = 0.16
 CHIME_LEVEL = 0.22  # of full scale: clearly heard, never startling
 
 
-def chime_pcm(sample_rate: int) -> bytes:
-    """Two soft falling tones (PCM16 mono): the live-session closing warning."""
+CLOSED_TONES_HZ = (523.0, 392.0)  # lower: "the live session has ended"
+
+
+def chime_pcm(sample_rate: int, tones_hz: tuple[float, float] = CHIME_TONES_HZ) -> bytes:
+    """Two soft falling tones (PCM16 mono): the live-session closing warning,
+    or with CLOSED_TONES_HZ the cue that a session ended by itself."""
     count = int(sample_rate * CHIME_TONE_SECONDS)
     t = np.arange(count) / sample_rate
     fade = np.minimum(1.0, np.minimum(t, t[::-1]) / 0.02)  # 20 ms ramps, no clicks
-    tones = [np.sin(2 * np.pi * hz * t) * fade for hz in CHIME_TONES_HZ]
+    tones = [np.sin(2 * np.pi * hz * t) * fade for hz in tones_hz]
     gap = np.zeros(int(sample_rate * 0.06))
     wave = np.concatenate([tones[0], gap, tones[1]]) * CHIME_LEVEL * 32767
     return wave.astype(np.int16).tobytes()

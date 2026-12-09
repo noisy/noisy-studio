@@ -45,6 +45,9 @@ class FakeProviderSession:
     def set_listening(self, on):
         self.calls.append(("listening", on))
 
+    def cancel(self):
+        self.calls.append(("cancel",))
+
     def update(self, *, voice=None, speed=None):
         self.calls.append(("update", voice, speed))
 
@@ -349,16 +352,29 @@ def test_answers_never_voiced_go_back_when_the_session_closes():
     assert unvoiced == [11, 12, 13]
 
 
-def test_an_answer_whose_reply_began_is_not_handed_back():
+def test_an_answer_spoken_through_is_marked_voiced_and_not_handed_back():
+    provider, unvoiced, voiced = FakeProvider(), Unvoiced(), Unvoiced()
+    session = LiveSession(FakeSpeaker(), FakeReasoning(), clock=Clock(), unvoiced=unvoiced, voiced=voiced)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    session.deliver("Voiced.", ref=11)
+    session.on_event(ReplyStarted("answer-1"))
+    session.on_event(ReplyDone("answer-1"))
+
+    session.close()
+
+    assert (voiced, unvoiced) == ([11], [])
+
+
+def test_an_answer_whose_reply_was_still_running_at_the_close_is_handed_back():
     provider, unvoiced = FakeProvider(), Unvoiced()
     session = LiveSession(FakeSpeaker(), FakeReasoning(), clock=Clock(), unvoiced=unvoiced)
     session.start(provider, SessionConfig(instructions="", voice="eve"))
-    session.deliver("Voiced.", ref=11)
+    session.deliver("Half said.", ref=11)
     session.on_event(ReplyStarted("answer-1"))
 
     session.close()
 
-    assert unvoiced == []
+    assert unvoiced == [11]
 
 
 def test_a_lost_answer_is_handed_back_after_the_second_request():
@@ -372,3 +388,28 @@ def test_a_lost_answer_is_handed_back_after_the_second_request():
         session.pump()
 
     assert unvoiced == [11]
+
+
+
+def test_leaving_mid_reply_cancels_it_records_what_played_and_voices_the_answer_again_on_return():
+    provider, speaker, recorder, voiced, clock = FakeProvider(), FakeSpeaker(), FakeRecorder(), Unvoiced(), Clock()
+    session = LiveSession(speaker, FakeReasoning(), clock=clock, recorder=recorder, voiced=voiced)
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+    session.deliver("Odpowiedź reasoning modelu.", ref=7)
+    session.on_event(ReplyStarted("answer-1"))
+    session.on_event(AssistantAudio(b"\x00" * 1000))
+    session.on_event(AssistantTranscript(TEN_WORDS))
+    speaker.busy, speaker.played_bytes = True, 200
+
+    session.park()
+    speaker.busy = False  # the flush emptied it
+    session.on_event(AssistantAudio(b"\x00" * 500))  # the tail, after leaving
+    session.on_event(ReplyDone("answer-1"))
+    clock.now += REPLY_SETTLE_SECONDS + 0.01
+    session.unpark()
+
+    contexts = [call for call in provider.session.calls if call[0] in ("context", "respond")]
+    assert ("cancel" in [call[0] for call in provider.session.calls], len(speaker.played), recorder.records[-1],
+            contexts[-2:], voiced) == (
+        True, 1, ("cut", 1, "jeden dwa …"),
+        [("context", f"{prompts.ANSWER_LABEL} Odpowiedź reasoning modelu."), ("respond", "answer-2")], [])
