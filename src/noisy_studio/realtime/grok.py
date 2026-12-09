@@ -4,8 +4,10 @@ OpenAI-Realtime-style events over one WebSocket. What the docs do not say
 and we measured (2026-12-09, ~/noisy-labs/research/2026-12-09-grok-realtime-
 coding-agent/): 16 kHz input is accepted; a `response.create` sent while a
 reply runs, or right after one ends, is dropped silently (so `respond`
-retries once); a tool result starts a reply by itself; a system item added
-mid-session is taken as background, so context goes in as a user item;
+retries once); a tool result sent while the reply that called the tool is
+still running delays the next reply by ~2 s, so it waits for that reply's
+end; a system item added mid-session is taken as background, so context
+goes in as a user item;
 `usage` is always zero; `turn_detection`, `voice` and `audio.output.speed`
 all change mid-session through `session.update`; an unknown voice id is
 silently replaced by another voice.
@@ -109,6 +111,8 @@ class GrokSession:
         self._audio_chunks = 0
         self._lock = threading.Lock()
         self._awaiting_tag: str | None = None
+        self._reply_running = False
+        self._held_tool_results: list[str] = []
         self._closed = threading.Event()
         self._send({"type": "session.update", "session": {
             "instructions": config.instructions,
@@ -146,9 +150,15 @@ class GrokSession:
         timer.start()
 
     def tool_result(self, call_id: str, output: str) -> None:
-        # Grok replies by itself after this (measured): no response.create.
-        self._send({"type": "conversation.item.create", "item": {
+        # No response.create: the reply that called the tool already said
+        # "I'm asking"; the answer comes later as context.
+        message = json.dumps({"type": "conversation.item.create", "item": {
             "type": "function_call_output", "call_id": call_id, "output": output}})
+        with self._lock:
+            if self._reply_running:
+                self._held_tool_results.append(message)
+                return
+        self._outbox.put(message)
 
     def set_listening(self, on: bool) -> None:
         self._send({"type": "session.update", "session": {"turn_detection": _turn_detection(on)}})
@@ -228,6 +238,7 @@ class GrokSession:
         elif kind == "response.created":
             tag = ((ev.get("response") or {}).get("metadata") or {}).get("tag")
             with self._lock:
+                self._reply_running = True
                 if tag and tag == self._awaiting_tag:
                     self._awaiting_tag = None
             yield ReplyStarted(tag)
@@ -243,6 +254,11 @@ class GrokSession:
             yield ToolCall(ev.get("call_id", ""), ev.get("name", ""), arguments if isinstance(arguments, dict) else {})
         elif kind == "response.done":
             tag = ((ev.get("response") or {}).get("metadata") or {}).get("tag")
+            with self._lock:
+                self._reply_running = False
+                held, self._held_tool_results = self._held_tool_results, []
+            for message in held:
+                self._outbox.put(message)
             yield ReplyDone(tag)
         elif kind == "session.updated":
             granted = (ev.get("session") or {}).get("voice")

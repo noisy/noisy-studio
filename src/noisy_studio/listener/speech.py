@@ -508,6 +508,13 @@ def _synthesize_now(
     return audio
 
 
+def _is_reasoning_answer(state: ListenerState, utterance_id: int) -> bool:
+    """Only the conversation's own agent speaking for itself goes to its live
+    session - not Noisy Studio's own announcements, not a subagent's voice."""
+    card = next((u for u in state.utterances() if u.get("id") == utterance_id), None)
+    return bool(card) and card.get("role") == "claude" and not card.get("speaker")
+
+
 def _play_prepared(
     state: ListenerState,
     text: str,
@@ -531,7 +538,8 @@ def _play_prepared(
     if state.utterance_is_settled(utterance_id):
         return prepared.voice
     agent_reason = state.agent_mute_reason(agent)
-    if agent_reason == HANDED_TO_REALTIME and state.relay_to_live_session(state.realtime_agent, text):
+    if (agent_reason == HANDED_TO_REALTIME and _is_reasoning_answer(state, utterance_id)
+            and state.relay_to_live_session(state.realtime_agent, text)):
         # The live session's real-time model passes this on itself. Settled,
         # not parked: nothing waits for you to catch up on.
         _log(f"[speak] relayed by Grok live: „{text[:60]}”")

@@ -5,10 +5,10 @@ import time
 import numpy as np
 import pytest
 
-from noisy_studio.listener.live_sessions import CHUNK_SECONDS, LiveSessions
+from noisy_studio.listener.live_sessions import CHUNK_SECONDS, IDLE_CLOSE_SECONDS, MAX_SESSION_SECONDS, LiveSessions
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.realtime import prompts
-from noisy_studio.realtime.events import Closed, ToolCall
+from noisy_studio.realtime.events import Closed, SpeechStarted, ToolCall
 from noisy_studio.realtime.provider import Capabilities
 
 
@@ -198,3 +198,39 @@ def test_the_meter_reports_the_session_context_minutes_and_cost(daemon):
 
     assert ({key: stats[key] for key in ("agent", "context_limit_tokens")}, stats["context_tokens"] > 0) == (
         {"agent": "mri", "context_limit_tokens": 128_000}, True)
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1_000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.mark.parametrize(
+    ("talk_meanwhile", "advance", "reason"),
+    [
+        pytest.param(False, IDLE_CLOSE_SECONDS, "without speech", id="idle"),
+        pytest.param(True, MAX_SESSION_SECONDS, "cap", id="cap even while talking"),
+    ],
+)
+def test_a_session_closes_by_itself_when_idle_or_at_the_cap(talk_meanwhile, advance, reason):
+    state = ListenerState()
+    state.register_agent("mri", "mri-research")
+    provider, clock = FakeProvider(), Clock()
+    manager = LiveSessions(provider_factory=lambda: provider, speaker_factory=FakeSpeaker, clock=clock)
+    manager.bind(state, tick=False)
+    manager.start("mri")
+    session = _connected(provider)
+
+    clock.now += advance - 1
+    if talk_meanwhile:
+        session.on_event(SpeechStarted())
+    manager.tick()
+    still_open = manager.agent
+    clock.now += 1
+    manager.tick()
+
+    assert (still_open, manager.agent, state.realtime_agent,
+            any(reason in event["detail"] for event in state.events_since(0))) == ("mri", "", "", True)

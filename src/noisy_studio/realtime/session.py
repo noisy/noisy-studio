@@ -38,9 +38,11 @@ from noisy_studio.realtime.provider import ProviderSession, RealtimeProvider, Se
 # (measured 2026-12-09); waiting this long costs little with any provider.
 REPLY_SETTLE_SECONDS = 0.8
 # A requested reply that never starts (the provider dropped it despite the
-# adapter's retries) must not hold every later answer forever. The answer
-# stays in the model's context either way.
+# adapter's retries) must not hold every later answer forever: past this the
+# reply is asked for once more, then given up - the answer stays in the
+# model's context either way, and the give-up is logged.
 REPLY_START_TIMEOUT_SECONDS = 8.0
+REPLY_REQUESTS_PER_ANSWER = 2
 # The real-time model may forward at most this many questions a minute, so a
 # loop of "let me ask" cannot flood the reasoning model with turns.
 ASK_LIMIT_PER_MINUTE = 4
@@ -73,21 +75,25 @@ class ReasoningModel(Protocol):
 
 class LiveSession:
     def __init__(self, speaker: Speaker, reasoning: ReasoningModel,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic,
+                 note: Callable[[str], None] = lambda _message: None) -> None:
         self._speaker = speaker
         self._reasoning = reasoning
         self._clock = clock
+        self._note = note  # something the user should be able to find in the event log
         self._lock = threading.RLock()
         self._provider: ProviderSession | None = None
         self._pending: deque[str] = deque()
         self._reply_active = False
         self._requested_at: float | None = None  # our reply request, until it starts
+        self._requests_for_answer = 0
         self._reply_ended_at = float("-inf")
         self._user_speaking = False
         self._asks: deque[float] = deque()
         self._tags = 0
         self.closed = False
         self.started_at = clock()
+        self.last_activity = self.started_at  # speech either way, or an answer to pass on
         self.context_chars = 0
         self._reported_tokens: int | None = None
 
@@ -122,6 +128,7 @@ class LiveSession:
             if self.closed:
                 return
             self.context_chars += len(text)
+            self.last_activity = self._clock()
             if when is Delivery.SILENT and self._provider is not None:
                 self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
                 return
@@ -140,18 +147,28 @@ class LiveSession:
             if self._clock() - self._reply_ended_at < REPLY_SETTLE_SECONDS:
                 return
             text = self._pending.popleft()
-            self._tags += 1
             self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
-            self._provider.respond(f"answer-{self._tags}")
-            # Counted as running at once: until ReplyStarted arrives, a second
-            # request would be dropped (Grok) or refused (OpenAI).
-            self._reply_active = True
-            self._requested_at = self._clock()
+            self._requests_for_answer = 0
+            self._request_reply()
+
+    def _request_reply(self) -> None:
+        self._tags += 1
+        self._requests_for_answer += 1
+        self._provider.respond(f"answer-{self._tags}")
+        # Counted as running at once: until ReplyStarted arrives, a second
+        # request would be dropped (Grok) or refused (OpenAI).
+        self._reply_active = True
+        self._requested_at = self._clock()
 
     def _give_up_on_a_lost_request(self) -> None:
-        if self._requested_at is not None and self._clock() - self._requested_at >= REPLY_START_TIMEOUT_SECONDS:
-            self._requested_at = None
-            self._reply_active = False  # nothing played, so nothing to settle after
+        if self._requested_at is None or self._clock() - self._requested_at < REPLY_START_TIMEOUT_SECONDS:
+            return
+        if self._requests_for_answer < REPLY_REQUESTS_PER_ANSWER and self._provider is not None:
+            self._request_reply()
+            return
+        self._requested_at = None
+        self._reply_active = False  # nothing played, so nothing to settle after
+        self._note("the real-time model did not voice an answer; it stays in its context")
 
     def close(self) -> None:
         with self._lock:
@@ -166,6 +183,7 @@ class LiveSession:
             match event:
                 case SpeechStarted():
                     self._user_speaking = True
+                    self.last_activity = self._clock()
                     self._speaker.flush()  # barge-in: the model stops being heard at once
                 case SpeechStopped():
                     self._user_speaking = False
@@ -174,6 +192,7 @@ class LiveSession:
                 case ReplyStarted():
                     self._reply_active = True
                     self._requested_at = None
+                    self.last_activity = self._clock()
                 case ReplyDone(usage=usage):
                     self._reply_active = False
                     self._requested_at = None

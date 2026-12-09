@@ -153,6 +153,20 @@ def test_context_goes_in_as_a_user_item_and_a_tool_result_asks_for_no_reply(grok
         ("user", "[Od reasoning modelu] Zielone."), ("function_call_output", "c1"), [])
 
 
+def test_a_tool_result_waits_for_the_reply_that_called_the_tool_to_end(grok):
+    session, socket, events = grok
+    socket.push(type="response.created", response={})
+    assert wait_until(lambda: events)
+
+    session.tool_result("c1", '{"status": "sent"}')
+    time.sleep(0.05)
+    sent_during_reply = [event["type"] for event in socket.sent[2:]]
+    socket.push(type="response.done", response={})
+
+    assert wait_until(lambda: len(socket.sent) == 3)
+    assert (sent_during_reply, socket.sent[2]["item"]["type"]) == ([], "function_call_output")
+
+
 def test_parking_turns_server_listening_off_and_back_and_speed_changes_in_place(grok):
     session, socket, _events = grok
 

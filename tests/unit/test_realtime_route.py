@@ -96,6 +96,31 @@ def test_speech_relayed_by_grok_settles_instead_of_waiting_unheard(state, monkey
         [], [("mri", "Tests are green.")], f"skipped — {HANDED_TO_REALTIME}")
 
 
+@pytest.mark.parametrize(
+    ("role", "speaker"),
+    [pytest.param("daemon", None, id="noisy studio itself"), pytest.param("claude", "researcher", id="a subagent")],
+)
+def test_only_the_agents_own_speech_goes_to_its_live_session(state, monkeypatch, role, speaker):
+    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+    monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
+
+    async def fake_synthesize(text, voice, language, speed):
+        return tts.SynthesizedAudio(b"mp3-bytes", "audio/mpeg", 0.0)
+
+    async def fake_play(_state, _audio, _cached, _utterance_id):
+        pass
+
+    monkeypatch.setattr(speech.tts, "synthesize", fake_synthesize)
+    monkeypatch.setattr(speech, "_play_audio", fake_play)
+    relayed = []
+    state.relay_to_live_session = lambda agent, text: relayed.append(text) or True
+    state.route_to_realtime("mri")
+
+    speech.submit(state, "Not an answer.", agent="mri", role=role, speaker=speaker).result(timeout=5)
+
+    assert (relayed, state.utterances()[0]["status"]) == ([], f"unheard — {HANDED_TO_REALTIME}")
+
+
 def _post(port, path, body):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     connection.request("POST", path, body=json.dumps(body))

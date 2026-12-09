@@ -39,6 +39,10 @@ SEED_ITEMS = 40
 # silently, so the seed is capped well below that, keeping the newest part.
 SEED_MAX_CHARS = 250_000
 SPEED_RANGE = (0.7, 1.5)  # what the realtime API accepts
+# A session bills while open (Grok: every open minute), so one nobody talks
+# in closes by itself, and none outlives the cap.
+IDLE_CLOSE_SECONDS = 10 * 60
+MAX_SESSION_SECONDS = 60 * 60
 FALLBACK_VOICE = "eve"
 
 
@@ -116,8 +120,9 @@ class LiveSessions:
         self.stop()
         provider = self._provider_factory()
         speaker = self._speaker_factory(provider.capabilities.output_rate)
-        live = _Live(agent, provider, LiveSession(speaker, ConversationBridge(state, agent, provider.name),
-                                                  clock=self._clock), speaker)
+        session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
+                              note=lambda message: state.add_event("realtime", message))
+        live = _Live(agent, provider, session, speaker)
         with self._lock:
             self._live = live
         state.route_to_realtime(agent)  # before the model connects: no word reaches both
@@ -200,18 +205,27 @@ class LiveSessions:
     def _run_ticker(self) -> None:
         while True:
             time.sleep(TICK_SECONDS)
-            self.tick()
+            try:
+                self.tick()
+            except Exception as error:  # noqa: BLE001 - a dead ticker would leave a paid session open
+                self._require_state().add_event("realtime", f"live session ticker failed: {error}")
+                self.stop(reason="stopped after an internal error")
 
     def tick(self) -> None:
         with self._lock:
             live = self._live
         if live is None:
             return
+        now = self._clock()
         if live.session.closed:
             self.stop(live.agent, reason="closed by the provider")
-            return
-        live.session.pump()
-        self._require_state().refresh_realtime_route(live.agent)
+        elif now - live.session.last_activity >= IDLE_CLOSE_SECONDS:
+            self.stop(live.agent, reason=f"closed after {IDLE_CLOSE_SECONDS // 60} min without speech")
+        elif now - live.session.started_at >= MAX_SESSION_SECONDS:
+            self.stop(live.agent, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap")
+        else:
+            live.session.pump()
+            self._require_state().refresh_realtime_route(live.agent)
 
 
 MANAGER = LiveSessions()

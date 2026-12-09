@@ -136,15 +136,21 @@ def test_two_answers_go_out_one_reply_at_a_time(live):
         2, [("respond", "answer-1"), ("respond", "answer-2")])
 
 
-def test_a_reply_request_the_provider_dropped_stops_holding_the_next_answer(live):
+def test_a_lost_reply_request_is_asked_once_more_then_given_up_so_the_next_answer_goes_out(live):
     session, provider, _speaker, _reasoning, clock = live
     session.deliver("First.")
     session.deliver("Second.")
 
     clock.now += REPLY_START_TIMEOUT_SECONDS
     session.pump()
+    asked_again = [call for call in provider.calls if call[0] == "respond"]
+    clock.now += REPLY_START_TIMEOUT_SECONDS
+    session.pump()
 
-    assert [call for call in provider.calls if call[0] == "respond"] == [("respond", "answer-1"), ("respond", "answer-2")]
+    contexts = [call[1] for call in provider.calls if call[0] == "context"]
+    assert (asked_again, contexts) == (
+        [("respond", "answer-1"), ("respond", "answer-2")],
+        [f"{prompts.ANSWER_LABEL} First.", f"{prompts.ANSWER_LABEL} Second."])
 
 
 def test_a_silent_answer_is_only_made_known(live):
