@@ -29,7 +29,9 @@ from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
 # A reasoning-model answer handed to its live session, until the real-time
 # model begins voicing it ("queued — waiting" = the dashboard's holding).
 LIVE_SESSION_WAITING_STATUS = "queued — waiting for the live session"
-LIVE_SESSION_VOICED_STATUS = f"skipped — {HANDED_TO_REALTIME}"
+# Heard - in the real-time model's words - so "played", not "skipped" (the
+# dashboard would read that as dismissed).
+LIVE_SESSION_VOICED_STATUS = "played — voiced by the live session"
 
 DEFAULT_VOICE_ENV_VAR = "NOISY_STUDIO_DEFAULT_VOICE"
 DEFAULT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_DEFAULT_LANGUAGE"

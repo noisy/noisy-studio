@@ -54,8 +54,8 @@ Design and provider research:
 - **Interrupted replies:** a reply you cut into is recorded only as far as it
   played, based on the share of its audio that played, and marked interrupted.
 - **Reasoning-model answers:** while an answer waits for its session, its
-  card reads "queued — waiting for the live session". It settles as handed
-  over once the real-time model has spoken it through. If the session ends
+  card reads "queued — waiting for the live session". It settles as "played —
+  voiced by the live session" once the real-time model has spoken it through. If the session ends
   first or the provider drops the reply, it goes back to catch-up as unheard.
 - **Leaving mid-reply:** if you switch away or press Mute all agents during a
   reply, the reply is cancelled and its unheard tail is dropped. The record is

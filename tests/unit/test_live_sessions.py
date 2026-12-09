@@ -507,7 +507,7 @@ def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_retu
 
     assert (waiting, [u["status"] for u in state.utterances("mri")]) == (
         ["queued — waiting for the live session"] * 2,
-        ["skipped — voice handed to Grok live", UNVOICED_STATUS])
+        ["played — voiced by the live session", UNVOICED_STATUS])
 
 
 
