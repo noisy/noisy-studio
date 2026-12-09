@@ -539,7 +539,7 @@ def _play_prepared(
         return prepared.voice
     agent_reason = state.agent_mute_reason(agent)
     if (agent_reason == HANDED_TO_REALTIME and _is_reasoning_answer(state, utterance_id)
-            and state.relay_to_live_session(state.realtime_agent, text)):
+            and state.relay_to_live_session(agent or state.active_agent or "", text)):
         # The live session's real-time model passes this on itself. Settled,
         # not parked: nothing waits for you to catch up on.
         _log(f"[speak] relayed by Grok live: „{text[:60]}”")

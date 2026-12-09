@@ -424,6 +424,8 @@ def save_settings(state: ListenerState) -> None:
                     "input_device": state.input_device,
                     "language": state.language,
                     "listening_mode": state.listening_mode,
+                    "realtime_idle_minutes": state.realtime_idle_minutes,
+                    "realtime_delivery": state.realtime_delivery,
                     # The user's conscious pick — a restart must not re-run
                     # the first-to-register race and reroute their speech.
                     "active_agent": state.active_agent,
@@ -648,6 +650,11 @@ def status_payload(state: ListenerState) -> dict:
                             "realtime_agent": state.realtime_agent,
                             "realtime_available": live_sessions.MANAGER.available,
                             "realtime_stats": live_sessions.MANAGER.stats(),
+                            # Every live session (the mic's and the parked
+                            # ones) and the Settings that shape them.
+                            "realtime_sessions": live_sessions.MANAGER.sessions(),
+                            "realtime_idle_minutes": state.realtime_idle_minutes,
+                            "realtime_delivery": state.realtime_delivery,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             "active_agent": state.active_agent,
@@ -1164,6 +1171,14 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     result["language"] = state.set_language(str(body["language"]))
                 if "input_device" in body:
                     result["input_device"] = state.set_input_device(str(body["input_device"]))
+                if "realtime_idle_minutes" in body:
+                    try:
+                        result["realtime_idle_minutes"] = state.set_realtime_idle_minutes(body["realtime_idle_minutes"])
+                    except (ValueError, TypeError, OverflowError):
+                        self._respond({"error": "realtime_idle_minutes must be a number"}, status=400)
+                        return
+                if "realtime_delivery" in body:
+                    result["realtime_delivery"] = state.set_realtime_delivery(str(body["realtime_delivery"]))
                 if result:
                     save_settings(state)
                     self._respond(result)
@@ -1373,13 +1388,14 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 else:
                     self._respond({"utterance_id": live_sessions.send_to_conversation(state, agent, text)})
             elif self.path == "/realtime":
-                # Start or stop the live session of one conversation.
+                # Start (or wake) the live session of one conversation, or
+                # end it - every session when no conversation is named.
                 body = self._read_json_body()
                 agent = str(body.get("agent", "")).strip()
                 manager = live_sessions.MANAGER
                 if not body.get("on", True):
-                    manager.stop()
-                    self._respond({"realtime_agent": ""})
+                    manager.stop(agent or None)
+                    self._respond({"realtime_agent": state.realtime_agent})
                 elif not manager.available:
                     self._respond({"error": "live sessions are not available"}, status=409)
                 elif not agent:
@@ -1391,6 +1407,14 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         self._respond({"error": f"live session could not start: {error}"}, status=500)
                     else:
                         self._respond({"realtime_agent": agent})
+            elif self.path == "/realtime/keep":
+                # "Keep open" on a session about to close for being unused.
+                agent = str(self._read_json_body().get("agent", "")).strip()
+                if agent:
+                    live_sessions.MANAGER.keep_open(agent)
+                    self._respond({"ok": True})
+                else:
+                    self._respond({"error": "agent required"}, status=400)
             elif self.path == "/skip-unheard":
                 body = self._read_json_body()
                 agent = str(body.get("agent") or "") or None

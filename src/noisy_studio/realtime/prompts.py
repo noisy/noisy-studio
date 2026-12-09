@@ -57,3 +57,13 @@ REASONING_RELAY = (
 )
 SEED_SPEAKERS = {"user": "Krzysztof", "claude": "Reasoning model"}
 SEED_LIVE_SPEAKER = "Real-time model"  # its own earlier replies, recorded in the conversation
+
+# The live talk itself, for the reasoning model (Settings: "at pauses"): a
+# batch per pause, and a request to stay silent unless a correction is due -
+# System 1 talks, System 2 checks.
+LIVE_TALK_DIGEST = (
+    "[REAL-TIME · {provider}] Zapis rozmowy na żywo od ostatniej aktualizacji - nie odpowiadaj na każde zdanie:\n"
+    "{talk}\n\n"
+    "Odezwij się przez speak tylko wtedy, gdy real-time model powiedział coś nieprawdziwego albo pominął coś "
+    "ważnego - wtedy krótko to popraw. W przeciwnym razie zakończ turę bez słowa."
+)

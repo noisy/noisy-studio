@@ -138,7 +138,7 @@ class FakeManager:
         self.calls.append(("start", agent))
 
     def stop(self, agent=None, reason="ended"):
-        self.calls.append(("stop",))
+        self.calls.append(("stop", agent))
 
     def stats(self):
         return None
@@ -148,7 +148,8 @@ class FakeManager:
     ("body", "expected"),
     [
         pytest.param({"agent": "mri", "on": True}, (200, [("start", "mri")]), id="start"),
-        pytest.param({"on": False}, (200, [("stop",)]), id="stop"),
+        pytest.param({"agent": "mri", "on": False}, (200, [("stop", "mri")]), id="stop one"),
+        pytest.param({"on": False}, (200, [("stop", None)]), id="stop all"),
         pytest.param({"on": True}, (400, []), id="no conversation"),
     ],
 )

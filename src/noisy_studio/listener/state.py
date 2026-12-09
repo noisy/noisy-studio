@@ -42,6 +42,13 @@ LIVE_SESSION_ELSEWHERE = "a live session has the speaker"
 # The front refreshes its route every few seconds; one silent for this long is
 # gone (crashed, killed) and the mic and voice come back to the daemon.
 REALTIME_ROUTE_FRESH_SECONDS = 8.0
+# Live sessions (Settings): how long one nobody talks in stays open - each
+# bills while open - and whether the reasoning model hears the live talk.
+REALTIME_IDLE_MINUTES_DEFAULT = 10
+REALTIME_IDLE_MINUTES_RANGE = (1, 60)
+REALTIME_DELIVERY_OFF = "off"  # only questions the real-time model forwards
+REALTIME_DELIVERY_PAUSES = "pauses"  # also the talk itself, in batches at pauses
+REALTIME_DELIVERY_MODES = (REALTIME_DELIVERY_OFF, REALTIME_DELIVERY_PAUSES)
 # On the segmented dials values land on 20-point stops, so the defaults sit
 # on a stop too (50 fell between ticks). Sensible starting persona rather than
 # everything mid-scale: a little humour, fairly frank, fairly brief, moderately
@@ -186,6 +193,11 @@ class ListenerState:
         # The conversation Grok live fronts, refreshed by its heartbeat.
         self._realtime_route = ""
         self._realtime_route_at = 0.0
+        # Every conversation with a live session, the mic's and parked ones:
+        # their speech goes to their session, never to the speakers.
+        self._live_agents: frozenset[str] = frozenset()
+        self._realtime_idle_minutes = REALTIME_IDLE_MINUTES_DEFAULT
+        self._realtime_delivery = REALTIME_DELIVERY_OFF
         self._listening_mode = ADHD
         # Cuts the clip on the speakers. The daemon wires in the player;
         # until then (tests, boot) there is nothing to stop.
@@ -1478,6 +1490,32 @@ class ListenerState:
             if agent is None or agent == self._realtime_route:
                 self._realtime_route, self._realtime_route_at = "", 0.0
 
+    def set_live_agents(self, agents: frozenset[str]) -> None:
+        with self._lock:
+            self._live_agents = frozenset(agents)
+
+    @property
+    def realtime_idle_minutes(self) -> int:
+        with self._lock:
+            return self._realtime_idle_minutes
+
+    def set_realtime_idle_minutes(self, minutes: int) -> int:
+        low, high = REALTIME_IDLE_MINUTES_RANGE
+        with self._lock:
+            self._realtime_idle_minutes = max(low, min(high, int(minutes)))
+            return self._realtime_idle_minutes
+
+    @property
+    def realtime_delivery(self) -> str:
+        with self._lock:
+            return self._realtime_delivery
+
+    def set_realtime_delivery(self, mode: str) -> str:
+        with self._lock:
+            if mode in REALTIME_DELIVERY_MODES:
+                self._realtime_delivery = mode
+            return self._realtime_delivery
+
     def agent_muted(self, agent: str | None) -> bool:
         """Whether this agent's speech should park. Utterances without an
         agent belong to the active conversation — judge them by it."""
@@ -1494,7 +1532,7 @@ class ListenerState:
         if key in self._muted_agents:
             return CONVERSATION_MUTED
         live = self._realtime_agent_locked()
-        if key == live:
+        if key == live or key in self._live_agents:
             return HANDED_TO_REALTIME
         if live:
             return LIVE_SESSION_ELSEWHERE

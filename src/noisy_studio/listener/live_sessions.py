@@ -8,7 +8,12 @@ Glue between the daemon and `noisy_studio.realtime`:
   being played, and the real-time model passes it on;
 - questions the real-time model forwards become messages in the
   conversation, as if the user had said them there;
-- a ticker keeps the reply queue moving and the route alive.
+- several sessions may be open, one per conversation; the mic follows the
+  selected conversation: its session listens, the others are parked;
+- a ticker keeps the reply queues moving, the route alive, warns before
+  an idle session closes (an audio cue on the headset) and closes it;
+- with Settings "at pauses", the live talk is batched to the reasoning
+  model at pauses so it can correct the real-time model.
 
 Design: ~/noisy-labs/research/2026-12-09-realtime-provider-interface.md.
 """
@@ -22,9 +27,9 @@ from dataclasses import dataclass, field
 
 from noisy_studio.listener import speech
 from noisy_studio.listener.live_speaker import LiveSpeaker
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, ListenerState
 from noisy_studio.realtime import prompts
-from noisy_studio.realtime.audio import resample_pcm16
+from noisy_studio.realtime.audio import chime_pcm, resample_pcm16
 from noisy_studio.realtime.grok import GrokProvider
 from noisy_studio.realtime.provider import RealtimeProvider, SessionConfig
 from noisy_studio.realtime.session import LiveSession
@@ -40,9 +45,13 @@ SEED_ITEMS = 40
 SEED_MAX_CHARS = 250_000
 SPEED_RANGE = (0.7, 1.5)  # what the realtime API accepts
 # A session bills while open (Grok: every open minute), so one nobody talks
-# in closes by itself, and none outlives the cap.
-IDLE_CLOSE_SECONDS = 10 * 60
+# in closes by itself after the Settings limit (warned this long before, with
+# an audio cue), and none outlives the cap.
+CLOSE_WARNING_SECONDS = 60
 MAX_SESSION_SECONDS = 60 * 60
+# "At pauses": the live talk goes to the reasoning model once the session has
+# been quiet this long.
+DELIVERY_PAUSE_SECONDS = 20.0
 FALLBACK_VOICE = "eve"
 
 
@@ -84,24 +93,29 @@ class ConversationBridge:
 class ConversationRecorder:
     """Writes the live talk into the conversation as records: shown on the
     dashboard and remembered by the next session, never delivered to the
-    reasoning model (that would cost it a turn per sentence)."""
+    reasoning model by itself (that costs it a turn; see "at pauses")."""
 
     HEARD_STATUS = "delivered — to the live session"
     SAID_STATUS = "played — live session"
     CUT_STATUS = "played — live session, interrupted"
 
-    def __init__(self, state: ListenerState, agent: str, speaker_label: str, voice: str) -> None:
+    def __init__(self, state: ListenerState, agent: str, speaker_label: str, voice: str,
+                 on_record: Callable[[str], None] = lambda _line: None) -> None:
         self._state, self._agent, self._speaker_label, self._voice = state, agent, speaker_label, voice
+        self._on_record = on_record
 
     def heard(self, text: str) -> None:
         self._state.create_utterance("user", self.HEARD_STATUS, text=text, agent=self._agent, live=True)
+        self._on_record(f"Krzysztof: {text}")
 
     def said(self, text: str) -> int:
+        self._on_record(f"{prompts.SEED_LIVE_SPEAKER}: {text}")
         return self._state.create_utterance("claude", self.SAID_STATUS, text=text, agent=self._agent,
                                             speaker=self._speaker_label, voice=self._voice, live=True)
 
     def cut(self, record_id: int, text: str) -> None:
         self._state.update_utterance(record_id, text=text, status=self.CUT_STATUS)
+        self._on_record(f"(przerwane - Krzysztof usłyszał tylko: {text})")
 
 
 @dataclass
@@ -111,6 +125,8 @@ class _Live:
     session: LiveSession
     speaker: LiveSpeaker
     unsent_audio: bytearray = field(default_factory=bytearray)
+    undelivered_talk: list[str] = field(default_factory=list)  # for "at pauses"
+    warned_for: float | None = None  # the last_activity a closing warning was given for
 
 
 class LiveSessions:
@@ -121,7 +137,7 @@ class LiveSessions:
         self._speaker_factory = speaker_factory
         self._clock = clock
         self._lock = threading.Lock()
-        self._live: _Live | None = None
+        self._sessions: dict[str, _Live] = {}
         self._state: ListenerState | None = None
 
     def bind(self, state: ListenerState, tick: bool = True) -> None:
@@ -136,46 +152,58 @@ class LiveSessions:
         return True  # built in; a missing key shows up as a failed start
 
     @property
-    def agent(self) -> str:
+    def agents(self) -> list[str]:
         with self._lock:
-            return self._live.agent if self._live else ""
+            return list(self._sessions)
 
-    # -- the dashboard's switch
-    def start(self, agent: str) -> None:
-        """Take the mic and the conversation's voice now; connect in the background."""
-        state = self._require_state()
-        self.stop()
-        provider = self._provider_factory()
-        speaker = self._speaker_factory(provider.capabilities.output_rate)
-        voice, _language, _speed = speech.resolve_options(state, agent)
-        session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
-                              note=lambda message: state.add_event("realtime", message),
-                              recorder=ConversationRecorder(state, agent, provider.name.capitalize(),
-                                                            voice or FALLBACK_VOICE))
-        live = _Live(agent, provider, session, speaker)
+    @property
+    def mic_owner(self) -> str:
+        """The conversation whose session hears the mic now ("" when none)."""
+        if self._state is None:
+            return ""
+        owner = self._state.realtime_agent
         with self._lock:
-            self._live = live
-        state.route_to_realtime(agent)  # before the model connects: no word reaches both
-        state.add_event("realtime", f"live session starting for {agent}")
-        threading.Thread(target=self._connect, args=(live,), name="live-connect", daemon=True).start()
+            return owner if owner in self._sessions else ""
+
+    # -- the dashboard's switches
+    def start(self, agent: str) -> None:
+        """Give this conversation a live session (or wake its parked one) and
+        the mic. Connecting happens in the background."""
+        state = self._require_state()
+        with self._lock:
+            existing = self._sessions.get(agent)
+        if existing is None:
+            existing = self._open(agent)
+        state.set_active_agent(agent)  # the mic follows the conversation
+        self._give_mic_to(agent)
 
     def stop(self, agent: str | None = None, reason: str = "ended") -> None:
+        """End one conversation's session, or every session."""
         with self._lock:
-            live = self._live
-            if live is None or (agent is not None and live.agent != agent):
-                return
-            self._live = None
-        live.session.close()
-        live.speaker.close()
-        if self._state is not None:
-            self._state.end_realtime_route(live.agent)
-            self._state.add_event("realtime", f"live session {reason} ({live.agent})")
+            names = [agent] if agent is not None else list(self._sessions)
+            closing = [self._sessions.pop(name) for name in names if name in self._sessions]
+        for live in closing:
+            live.session.close()
+            live.speaker.close()
+        if self._state is not None and closing:
+            for live in closing:
+                self._state.end_realtime_route(live.agent)
+                self._state.add_event("realtime", f"live session {reason} ({live.agent})")
+            self._publish_live_agents()
+
+    def keep_open(self, agent: str) -> None:
+        with self._lock:
+            live = self._sessions.get(agent)
+        if live is not None:
+            live.session.keep_open()
 
     # -- the daemon's side
     def feed(self, pcm: bytes, sample_rate: int) -> None:
-        """A capture-loop frame (PCM16 mono). Cheap: resample, batch, queue."""
+        """A capture-loop frame (PCM16 mono) for the mic's session. Cheap:
+        resample, batch, queue - never waits on the network."""
+        owner = self._require_state().realtime_agent
         with self._lock:
-            live = self._live
+            live = self._sessions.get(owner)
             if live is None:
                 return
             live.unsent_audio += resample_pcm16(pcm, sample_rate, live.provider.capabilities.input_rate)
@@ -186,32 +214,100 @@ class LiveSessions:
         live.session.feed(chunk)
 
     def relay(self, agent: str, text: str) -> bool:
-        """The conversation spoke; its live session passes it on. False when
-        no live session fronts that conversation."""
+        """The conversation spoke; its live session passes it on (a parked
+        one on return). False when that conversation has no live session."""
         with self._lock:
-            live = self._live
-        if live is None or live.agent != agent or live.session.closed:
+            live = self._sessions.get(agent)
+        if live is None or live.session.closed:
             return False
         live.session.deliver(text)
         return True
 
     def stats(self) -> dict | None:
-        """The meter for the dashboard: context (reported or estimated), minutes, cost."""
+        """The mic's session meter (the dashboard's original shape)."""
+        owner = self.mic_owner
+        return self.sessions().get(owner) if owner else None
+
+    def sessions(self) -> dict[str, dict]:
+        """Every session for the dashboard: state, meter, and when an idle one closes."""
+        if self._state is None:
+            return {}  # not wired into a daemon (tests, tools): no sessions
+        owner = self._state.realtime_agent
+        idle_limit = self._idle_limit_seconds()
+        now = self._clock()
         with self._lock:
-            live = self._live
-        if live is None:
-            return None
-        capabilities = live.provider.capabilities
-        minutes = (self._clock() - live.session.started_at) / 60
-        return {"agent": live.agent, "context_tokens": live.session.context_tokens,
-                "context_limit_tokens": capabilities.context_limit_tokens, "minutes": round(minutes, 2),
-                "cost_usd": round(minutes * capabilities.usd_per_open_minute, 3)}
+            sessions = list(self._sessions.values())
+        report = {}
+        for live in sessions:
+            capabilities = live.provider.capabilities
+            minutes = (now - live.session.started_at) / 60
+            closes_in = idle_limit - (now - live.session.last_activity)
+            report[live.agent] = {
+                "agent": live.agent,
+                "state": "live" if live.agent == owner else "parked",
+                "context_tokens": live.session.context_tokens,
+                "context_limit_tokens": capabilities.context_limit_tokens,
+                "minutes": round(minutes, 2),
+                "cost_usd": round(minutes * capabilities.usd_per_open_minute, 3),
+                "closing_in": round(max(0.0, closes_in)) if closes_in <= CLOSE_WARNING_SECONDS else None,
+            }
+        return report
 
     # -- internals
     def _require_state(self) -> ListenerState:
         if self._state is None:
             raise RuntimeError("LiveSessions.bind(state) was not called")
         return self._state
+
+    def _idle_limit_seconds(self) -> float:
+        return self._require_state().realtime_idle_minutes * 60
+
+    def _open(self, agent: str) -> _Live:
+        state = self._require_state()
+        provider = self._provider_factory()
+        speaker = self._speaker_factory(provider.capabilities.output_rate)
+        voice, _language, _speed = speech.resolve_options(state, agent)
+        live_ref: list[_Live] = []
+        recorder = ConversationRecorder(state, agent, provider.name.capitalize(), voice or FALLBACK_VOICE,
+                                        on_record=lambda line: live_ref and live_ref[0].undelivered_talk.append(line))
+        session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
+                              note=lambda message: state.add_event("realtime", message), recorder=recorder)
+        live = _Live(agent, provider, session, speaker)
+        live_ref.append(live)
+        with self._lock:
+            self._sessions[agent] = live
+        self._publish_live_agents()
+        state.add_event("realtime", f"live session starting for {agent}")
+        threading.Thread(target=self._connect, args=(live,), name="live-connect", daemon=True).start()
+        return live
+
+    def _give_mic_to(self, agent: str) -> None:
+        """The one session that listens; every other one is parked."""
+        with self._lock:
+            sessions = list(self._sessions.values())
+        for live in sessions:
+            if live.agent != agent:
+                live.session.park()
+        target = next((live for live in sessions if live.agent == agent), None)
+        if target is not None:
+            self._require_state().route_to_realtime(agent)  # before the model hears: no word reaches both
+            target.session.unpark()
+
+    def _release_mic(self) -> None:
+        """The selected conversation has no session: the mic goes back to
+        transcription; every session waits parked."""
+        state = self._require_state()
+        owner = state.realtime_agent
+        with self._lock:
+            live = self._sessions.get(owner)
+        if live is not None:
+            live.session.park()
+        state.end_realtime_route()
+
+    def _publish_live_agents(self) -> None:
+        with self._lock:
+            agents = frozenset(self._sessions)
+        self._require_state().set_live_agents(agents)
 
     def _config(self, agent: str) -> SessionConfig:
         state = self._require_state()
@@ -237,25 +333,68 @@ class LiveSessions:
             time.sleep(TICK_SECONDS)
             try:
                 self.tick()
-            except Exception as error:  # noqa: BLE001 - a dead ticker would leave a paid session open
+            except Exception as error:  # noqa: BLE001 - a dead ticker would leave paid sessions open
                 self._require_state().add_event("realtime", f"live session ticker failed: {error}")
                 self.stop(reason="stopped after an internal error")
 
     def tick(self) -> None:
+        state = self._require_state()
         with self._lock:
-            live = self._live
-        if live is None:
+            sessions = list(self._sessions.values())
+        if not sessions:
             return
+        self._follow_the_selected_conversation()
         now = self._clock()
-        if live.session.closed:
-            self.stop(live.agent, reason="closed by the provider")
-        elif now - live.session.last_activity >= IDLE_CLOSE_SECONDS:
-            self.stop(live.agent, reason=f"closed after {IDLE_CLOSE_SECONDS // 60} min without speech")
-        elif now - live.session.started_at >= MAX_SESSION_SECONDS:
-            self.stop(live.agent, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap")
-        else:
-            live.session.pump()
-            self._require_state().refresh_realtime_route(live.agent)
+        idle_limit = self._idle_limit_seconds()
+        for live in sessions:
+            idle = now - live.session.last_activity
+            if live.session.closed:
+                self.stop(live.agent, reason="closed by the provider")
+            elif idle >= idle_limit:
+                self.stop(live.agent, reason=f"closed after {round(idle_limit / 60)} min without use")
+            elif now - live.session.started_at >= MAX_SESSION_SECONDS:
+                self.stop(live.agent, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap")
+            else:
+                if idle >= idle_limit - CLOSE_WARNING_SECONDS:
+                    self._warn_before_closing(live)
+                live.session.pump()
+                self._deliver_talk_at_a_pause(live, now)
+        owner = state.realtime_agent
+        if owner:
+            state.refresh_realtime_route(owner)
+
+    def _follow_the_selected_conversation(self) -> None:
+        state = self._require_state()
+        selected, owner = state.active_agent or "", state.realtime_agent
+        with self._lock:
+            has_session = selected in self._sessions
+        if has_session and selected != owner:
+            self._give_mic_to(selected)
+        elif not has_session and owner:
+            self._release_mic()
+
+    def _warn_before_closing(self, live: _Live) -> None:
+        """Once per idle stretch: a soft chime on the headset and a note."""
+        if live.warned_for == live.session.last_activity:
+            return
+        live.warned_for = live.session.last_activity
+        state = self._require_state()
+        state.add_event("realtime", f"live session ({live.agent}) closes in {CLOSE_WARNING_SECONDS} s unless used")
+        with self._lock:
+            owner_live = self._sessions.get(state.realtime_agent)
+        speaker = (owner_live or live).speaker
+        speaker.play(chime_pcm(live.provider.capabilities.output_rate))
+
+    def _deliver_talk_at_a_pause(self, live: _Live, now: float) -> None:
+        state = self._require_state()
+        if state.realtime_delivery != REALTIME_DELIVERY_PAUSES or not live.undelivered_talk:
+            return
+        if now - live.session.last_activity < DELIVERY_PAUSE_SECONDS or not live.session.quiet:
+            return
+        talk, live.undelivered_talk = "\n".join(live.undelivered_talk), []
+        digest = prompts.LIVE_TALK_DIGEST.format(provider=live.provider.name.capitalize(), talk=talk)
+        send_to_conversation(state, live.agent, digest)
+        state.add_event("realtime", f"live talk sent to the reasoning model ({live.agent})")
 
 
 MANAGER = LiveSessions()

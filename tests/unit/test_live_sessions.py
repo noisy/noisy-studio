@@ -5,11 +5,28 @@ import time
 import numpy as np
 import pytest
 
-from noisy_studio.listener.live_sessions import CHUNK_SECONDS, IDLE_CLOSE_SECONDS, MAX_SESSION_SECONDS, LiveSessions
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.live_sessions import (
+    CHUNK_SECONDS,
+    CLOSE_WARNING_SECONDS,
+    DELIVERY_PAUSE_SECONDS,
+    MAX_SESSION_SECONDS,
+    LiveSessions,
+)
+from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, REALTIME_IDLE_MINUTES_DEFAULT, ListenerState
 from noisy_studio.realtime import prompts
-from noisy_studio.realtime.events import AssistantTranscript, Closed, ReplyStarted, SpeechStarted, ToolCall, UserTranscript
+from noisy_studio.realtime.audio import chime_pcm
+from noisy_studio.realtime.events import (
+    AssistantTranscript,
+    Closed,
+    ReplyDone,
+    ReplyStarted,
+    SpeechStarted,
+    ToolCall,
+    UserTranscript,
+)
 from noisy_studio.realtime.provider import Capabilities
+
+IDLE_SECONDS = REALTIME_IDLE_MINUTES_DEFAULT * 60
 
 
 class FakeProviderSession:
@@ -64,7 +81,7 @@ class FakeSpeaker:
         self.played_bytes = 0
 
     def play(self, pcm):
-        pass
+        self.played = getattr(self, "played", []) + [pcm]
 
     def flush(self):
         pass
@@ -176,7 +193,7 @@ def test_a_session_the_provider_closed_is_cleaned_up_on_the_next_tick(daemon):
 
     manager.tick()
 
-    assert (state.realtime_agent, speakers[0].closed, manager.agent) == ("", True, "")
+    assert (state.realtime_agent, speakers[0].closed, manager.agents) == ("", True, [])
 
 
 def test_a_failed_connection_gives_the_mic_back_and_says_why(daemon):
@@ -185,7 +202,7 @@ def test_a_failed_connection_gives_the_mic_back_and_says_why(daemon):
 
     manager.start("mri")
 
-    assert wait_until(lambda: not manager.agent)
+    assert wait_until(lambda: not manager.agents)
     assert (state.realtime_agent, any("No xAI API key configured" in event["detail"] for event in state.events_since(0))) == (
         "", True)
 
@@ -212,7 +229,7 @@ class Clock:
 @pytest.mark.parametrize(
     ("talk_meanwhile", "advance", "reason"),
     [
-        pytest.param(False, IDLE_CLOSE_SECONDS, "without speech", id="idle"),
+        pytest.param(False, IDLE_SECONDS, "without use", id="idle"),
         pytest.param(True, MAX_SESSION_SECONDS, "cap", id="cap even while talking"),
     ],
 )
@@ -229,12 +246,12 @@ def test_a_session_closes_by_itself_when_idle_or_at_the_cap(talk_meanwhile, adva
     if talk_meanwhile:
         session.on_event(SpeechStarted())
     manager.tick()
-    still_open = manager.agent
+    still_open = manager.agents
     clock.now += 1
     manager.tick()
 
-    assert (still_open, manager.agent, state.realtime_agent,
-            any(reason in event["detail"] for event in state.events_since(0))) == ("mri", "", "", True)
+    assert (still_open, manager.agents, state.realtime_agent,
+            any(reason in event["detail"] for event in state.events_since(0))) == (["mri"], [], "", True)
 
 
 def test_the_live_talk_is_recorded_in_the_conversation_and_seeds_the_next_session(daemon):
@@ -253,3 +270,115 @@ def test_the_live_talk_is_recorded_in_the_conversation_and_seeds_the_next_sessio
     assert (records, next_seed) == (
         [("user", "Jak idzie?", True, ""), ("claude", "Dobrze, testy przechodzą.", True, "Grok")],
         "Krzysztof: Jak idzie?\nReal-time model: Dobrze, testy przechodzą.")
+
+
+
+@pytest.fixture
+def two_conversations():
+    state = ListenerState()
+    for key in ("mri", "gog"):
+        state.register_agent(key, f"{key}-work")
+    state.set_active_agent("mri")
+    providers, clock = [], Clock()
+
+    def provider_factory():
+        providers.append(FakeProvider())
+        return providers[-1]
+
+    manager = LiveSessions(provider_factory=provider_factory, speaker_factory=FakeSpeaker, clock=clock)
+    manager.bind(state, tick=False)
+    return manager, state, providers, clock
+
+
+def _session_of(providers, index):
+    assert wait_until(lambda: len(providers) > index and providers[index].sessions)
+    return providers[index].sessions[0]
+
+
+def _listening(session):
+    return [call[1] for call in session.calls if call[0] == "listening"]
+
+
+def test_a_second_session_takes_the_mic_and_parks_the_first(two_conversations):
+    manager, state, providers, _clock = two_conversations
+    manager.start("mri")
+    first = _session_of(providers, 0)
+
+    manager.start("gog")
+    second = _session_of(providers, 1)
+
+    assert (state.active_agent, state.realtime_agent, _listening(first), _listening(second),
+            {agent: report["state"] for agent, report in manager.sessions().items()}) == (
+        "gog", "gog", [False], [], {"mri": "parked", "gog": "live"})
+
+
+def test_the_mic_follows_the_selected_conversation_between_sessions_and_away_from_them(two_conversations):
+    manager, state, providers, _clock = two_conversations
+    manager.start("mri")
+    manager.start("gog")
+    first = _session_of(providers, 0)
+    state.register_agent("docs", "docs")
+
+    state.set_active_agent("mri")
+    manager.tick()
+    back_on_first = (state.realtime_agent, _listening(first)[-1])
+    state.set_active_agent("docs")
+    manager.tick()
+
+    assert (back_on_first, state.realtime_agent, sorted(manager.agents),
+            {agent: report["state"] for agent, report in manager.sessions().items()}) == (
+        ("mri", True), "", ["gog", "mri"], {"mri": "parked", "gog": "parked"})
+
+
+def test_an_answer_for_a_parked_session_waits_and_is_voiced_on_return(two_conversations):
+    manager, state, providers, _clock = two_conversations
+    manager.start("mri")
+    first = _session_of(providers, 0)
+    manager.start("gog")
+
+    manager.relay("mri", "Gotowe.")
+    while_parked = [call for call in first.calls if call[0] in ("context", "respond")]
+    state.set_active_agent("mri")
+    manager.tick()
+
+    assert (while_parked, [call for call in first.calls if call[0] in ("context", "respond")]) == (
+        [], [("context", f"{prompts.ANSWER_LABEL} Gotowe."), ("respond", "answer-1")])
+
+
+def test_an_idle_session_is_warned_once_with_a_chime_and_keep_open_starts_the_limit_over(two_conversations):
+    manager, state, providers, clock = two_conversations
+    manager.start("mri")
+    _session_of(providers, 0)
+    speaker = None
+
+    clock.now += IDLE_SECONDS - CLOSE_WARNING_SECONDS
+    manager.tick()
+    manager.tick()
+    closing_in = manager.sessions()["mri"]["closing_in"]
+    manager.keep_open("mri")
+    clock.now += IDLE_SECONDS - 1
+    manager.tick()
+
+    speaker = manager._sessions["mri"].speaker
+    assert (closing_in, speaker.played.count(chime_pcm(24_000)), manager.agents,
+            manager.sessions()["mri"]["closing_in"]) == (CLOSE_WARNING_SECONDS, 2, ["mri"], 1)
+
+
+def test_at_pauses_the_live_talk_goes_to_the_reasoning_model_in_one_batch(two_conversations):
+    manager, state, providers, clock = two_conversations
+    state.set_realtime_delivery(REALTIME_DELIVERY_PAUSES)
+    manager.start("mri")
+    session = _session_of(providers, 0)
+    session.on_event(UserTranscript("Jak idzie?"))
+    session.on_event(ReplyStarted())
+    session.on_event(AssistantTranscript("Dobrze."))
+    session.on_event(ReplyDone())
+    before_the_pause = len(state.utterances("mri"))
+
+    clock.now += DELIVERY_PAUSE_SECONDS
+    manager.tick()
+    manager.tick()
+
+    digests = [u["text"] for u in state.utterances("mri") if u["role"] == "user" and not u.get("live")]
+    assert (before_the_pause, len(digests), "Krzysztof: Jak idzie?\nReal-time model: Dobrze." in digests[0]) == (
+        2, 1, True)

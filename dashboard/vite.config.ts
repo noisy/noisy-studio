@@ -19,6 +19,8 @@ const DAEMON_PATHS = [
   "/voice", "/active-agent", "/devices", "/speak", "/ptt", "/cancel",
   "/interrupt", "/playback-pause", "/skip-unheard", "/shutdown", "/shutdown-cancel", "/shutdown-postpone", "/voice-mute", "/credentials", "/dismiss-agent", "/restore-agent", "/snooze-agent", "/conversation-hotkey",
   "/reorder-agents", "/providers", "/stt-lab", "/tests", "/hotkeys",
+  // Prefix match: /realtime (start/stop a live session) and /realtime/keep.
+  "/realtime",
   // With the slash: /dictation/permission is the API, /dictate is a page.
   "/dictation/",
   // Prefix match, so this covers /speech-settings/preview and /transcribe.

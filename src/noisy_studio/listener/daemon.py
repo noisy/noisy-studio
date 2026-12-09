@@ -492,6 +492,10 @@ def run(config: VadConfig | None = None) -> None:
             state.set_max_utterance_ms(saved["max_utterance_ms"])
         if "end_silence_ms" in saved:
             state.set_end_silence_ms(saved["end_silence_ms"])
+        if "realtime_idle_minutes" in saved:
+            state.set_realtime_idle_minutes(saved["realtime_idle_minutes"])
+        if "realtime_delivery" in saved:
+            state.set_realtime_delivery(str(saved["realtime_delivery"]))
         if "mic_sensitivity" in saved:
             state.set_mic_sensitivity(saved["mic_sensitivity"])
         if "smart_turn" in saved:

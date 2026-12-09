@@ -145,6 +145,7 @@ class LiveSession:
         self._asks: deque[float] = deque()
         self._tags = 0
         self.closed = False
+        self.parked = False  # not the mic's: hears nothing, says nothing, keeps answers
         self.started_at = clock()
         self.last_activity = self.started_at  # speech either way, or an answer to pass on
         self.context_chars = 0
@@ -159,7 +160,43 @@ class LiveSession:
                 return
             self._provider = session
             self.context_chars += len(config.instructions) + len(config.seed)
+            if self.parked:
+                session.set_listening(False)
         self.pump()
+
+    def park(self) -> None:
+        """Another conversation took the mic: stop listening and talking.
+        Answers that arrive meanwhile wait to be voiced on return."""
+        with self._lock:
+            if self.parked or self.closed:
+                return
+            self.parked = True
+            self.last_activity = self._clock()  # the idle limit counts from here
+            self._user_speaking = False
+            self._speaker.flush()
+            if self._provider is not None:
+                self._provider.set_listening(False)
+
+    def unpark(self) -> None:
+        with self._lock:
+            if not self.parked or self.closed:
+                return
+            self.parked = False
+            self.last_activity = self._clock()
+            if self._provider is not None:
+                self._provider.set_listening(True)
+        self.pump()
+
+    def keep_open(self) -> None:
+        """The user asked to keep it: the idle limit starts over."""
+        with self._lock:
+            self.last_activity = self._clock()
+
+    @property
+    def quiet(self) -> bool:
+        """Nobody is talking and nothing is waiting to be said."""
+        with self._lock:
+            return not (self._reply_active or self._user_speaking or self._speaker.busy or self._pending)
 
     @property
     def context_tokens(self) -> int:
@@ -172,7 +209,7 @@ class LiveSession:
     # -- the daemon's side
     def feed(self, pcm: bytes) -> None:
         """Microphone audio while this session owns the mic."""
-        if self._provider is not None and not self.closed:
+        if self._provider is not None and not self.closed and not self.parked:
             self._provider.send_audio(pcm)
 
     def deliver(self, text: str, when: Delivery = Delivery.WHEN_IDLE) -> None:
@@ -193,7 +230,7 @@ class LiveSession:
         every event and on a timer (the speaker draining has no event)."""
         with self._lock:
             self._give_up_on_a_lost_request()
-            if not self._pending or self._provider is None or self.closed:
+            if not self._pending or self._provider is None or self.closed or self.parked:
                 return
             if self._reply_active or self._user_speaking or self._speaker.busy:
                 return

@@ -5,6 +5,22 @@ from __future__ import annotations
 import numpy as np
 
 
+CHIME_TONES_HZ = (880.0, 660.0)  # down a fourth: "closing soon", not an alarm
+CHIME_TONE_SECONDS = 0.16
+CHIME_LEVEL = 0.22  # of full scale: clearly heard, never startling
+
+
+def chime_pcm(sample_rate: int) -> bytes:
+    """Two soft falling tones (PCM16 mono): the live-session closing warning."""
+    count = int(sample_rate * CHIME_TONE_SECONDS)
+    t = np.arange(count) / sample_rate
+    fade = np.minimum(1.0, np.minimum(t, t[::-1]) / 0.02)  # 20 ms ramps, no clicks
+    tones = [np.sin(2 * np.pi * hz * t) * fade for hz in CHIME_TONES_HZ]
+    gap = np.zeros(int(sample_rate * 0.06))
+    wave = np.concatenate([tones[0], gap, tones[1]]) * CHIME_LEVEL * 32767
+    return wave.astype(np.int16).tobytes()
+
+
 def resample_pcm16(pcm: bytes, from_rate: int, to_rate: int) -> bytes:
     """Linear resampling - plenty for speech going to a recognizer."""
     if from_rate == to_rate or not pcm:
