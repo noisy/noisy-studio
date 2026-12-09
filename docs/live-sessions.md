@@ -1,0 +1,99 @@
+# Live sessions: a real-time model in front of a conversation
+
+A live session puts a fast speech-to-speech model in front of a conversation.
+Today that model is Grok Voice (`grok-voice-3.0`, xAI). You talk to the
+conversation as usual. The **real-time model** answers in about a second from
+the conversation's recent history. Anything that needs the code, the disk or
+tools it forwards to the conversation's **reasoning model** (Claude Code,
+Codex, ...). The reasoning model's spoken answers come back in the real-time
+model's voice. Nothing changes for the reasoning model: forwarded questions
+reach it as ordinary messages.
+
+Design and provider research:
+- `~/noisy-labs/research/2026-12-09-realtime-provider-interface.md`
+- `~/noisy-labs/research/2026-12-09-grok-realtime-coding-agent/`
+
+## Using it
+
+- **Start:** the conversation's rail, Live voice, ⚡ Start live session. The
+  session takes the microphone and the conversation's voice. Use a headset:
+  there is no echo cancellation.
+- **Several conversations:** each can have its own session. The mic follows the
+  selected conversation: its session listens, the others wait **parked**.
+  - A parked session neither listens nor speaks.
+  - Answers that arrive for a parked session wait and are voiced when you come
+    back to it.
+  - Selecting a conversation without a session gives the mic back to normal
+    transcription.
+- **End:** ■ End live session ends the viewed conversation's session.
+- **Mute mic** silences the session's input too.
+- **Mute all agents** pauses every live session (they wait parked) until you
+  unmute.
+- **What you see:**
+  - Header mic slot: cyan "⚡ Live session" (a mode, not a mute).
+  - The conversation's row: a cyan bolt. It is dim when the session is parked
+    and amber in its last minute.
+  - The conversation log: both sides of the live talk, in narrower and lighter
+    bubbles. The real-time model's replies appear under its name ("GROK").
+  - Rail meter: estimated context fill, minutes and estimated cost.
+
+## Settings (Settings > Audio)
+
+| Setting | Default | What it does |
+|---|---|---|
+| Live session closes after | 10 min unused | An unused session closes, because each open one bills. A minute before, a soft two-tone chime plays on the headset and the box shows "Closes in 0:42 unless used · Keep open". Talking, being answered, switching to it or Keep open start the time over. Range 1-60 min (`realtime_idle_minutes`). |
+| Live talk to the reasoning model | Off | **Off:** the reasoning model sees only what the real-time model forwards. **At pauses:** after 20 s of quiet it also receives the live talk in one batch and speaks up only to correct the real-time model. That costs one reasoning turn per pause (`realtime_delivery`). |
+
+## What happens to the talk
+
+- **Recorded:** every exchange is recorded in the conversation with
+  `utterance.live = true`. Records are never delivered to the reasoning model by
+  themselves (see "At pauses").
+- **Remembered:** a new session starts from the conversation's latest 30 turns
+  plus its latest 20 live lines, so it remembers the last session.
+- **Interrupted replies:** a reply you cut into is recorded only as far as it
+  played, based on the share of its audio that played, and marked interrupted.
+- **Unvoiced answers:** a reasoning-model answer the session never voiced goes
+  back to the catch-up backlog as unheard. That happens when the session ends
+  first or the provider drops the reply.
+
+## Cost and limits (Grok)
+
+- **Billing:** $0.08 per minute. While a session listens (server VAD), every open
+  minute is billed, silence included: about $4.80/h. A parked session switches
+  listening off; per xAI's docs it is then billed only for audio sent and
+  received. That rests on the docs, not on an invoice.
+- **Meter:** the cost on the meter is an estimate from minutes. Grok reports no
+  usage, so the context figure is an estimate from the text that went in
+  (~3 characters per token, out of ~128k tokens).
+- **Hard cap:** 60 minutes per session.
+
+## Code
+
+- `src/noisy_studio/realtime/`: provider-neutral core.
+  - `events.py`: normalized events.
+  - `provider.py`: the adapter contract.
+  - `session.py`: `LiveSession` - one reply at a time, answers held for a quiet
+    moment, barge-in, forwarded questions, recording, parking.
+  - `grok.py`: the Grok adapter.
+  - `prompts.py`: the words both models see.
+  - `audio.py`: resampling and the chime.
+- `src/noisy_studio/listener/live_sessions.py`: the daemon side. The capture loop
+  feeds it the mic frames (no second microphone). `speech.py` hands it the
+  conversation's speech (`state.relay_to_live_session`). Its ticker moves the
+  mic, warns, closes and batches.
+- `src/noisy_studio/listener/live_speaker.py`: its own output stream, outside
+  the echo-muting playback queue, so the user can interrupt.
+- HTTP:
+  - `POST /realtime {agent, on}` starts or wakes a session, or ends it (no
+    agent: all).
+  - `POST /realtime/keep {agent}`: Keep open.
+  - Status:
+    - `realtime_agent`: the mic's session;
+    - `realtime_sessions`: every session's state, meter and `closing_in`;
+    - `realtime_idle_minutes` and `realtime_delivery`.
+
+A second provider (OpenAI Realtime, Gemini Live) is a new adapter behind
+`RealtimeProvider`. The research note lists their differences: OpenAI needs
+24 kHz input and has truncate and real usage; Gemini reconnects about every
+10 minutes.

@@ -424,3 +424,18 @@ def test_a_long_live_talk_does_not_crowd_the_conversation_out_of_the_seed():
 
     assert (seed.splitlines()[:2], len(seed.splitlines())) == (
         ["Krzysztof: Zadanie: napraw logowanie.", "Reasoning model: Naprawione w auth.py."], 2 + SEED_LIVE_ITEMS)
+
+
+
+def test_muting_all_agents_pauses_the_live_session_until_unmuted(two_conversations):
+    manager, state, providers, _clock = two_conversations
+    manager.start("mri")
+    _session_of(providers, 0)
+
+    state.set_voice_muted(True)
+    manager.tick()
+    while_muted = (state.realtime_agent, manager.sessions()["mri"]["state"])
+    state.set_voice_muted(False)
+    manager.tick()
+
+    assert (while_muted, state.realtime_agent, manager.sessions()["mri"]["state"]) == (("", "parked"), "mri", "live")

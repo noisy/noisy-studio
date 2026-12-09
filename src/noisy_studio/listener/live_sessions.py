@@ -378,13 +378,16 @@ class LiveSessions:
             state.refresh_realtime_route(owner)
 
     def _follow_the_selected_conversation(self) -> None:
+        """The mic follows the selected conversation. "Mute all agents" pauses
+        live sessions too: they wait parked, answers kept for later, and your
+        words go to the conversation as usual until you unmute."""
         state = self._require_state()
         selected, owner = state.active_agent or "", state.realtime_agent
         with self._lock:
             has_session = selected in self._sessions
-        if has_session and selected != owner:
+        if has_session and not state.voice_muted and selected != owner:
             self._give_mic_to(selected)
-        elif not has_session and owner:
+        elif (not has_session or state.voice_muted) and owner:
             self._release_mic()
 
     def _warn_before_closing(self, live: _Live) -> None:
