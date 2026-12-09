@@ -21,6 +21,8 @@ from noisy_studio.config_dir import CONFIG_DIR
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "realtime_poc.py"
 # The script restores two mutes over HTTP when told to stop; past this it is killed.
 STOP_TIMEOUT_SECONDS = 5.0
+# The script reports every few seconds; a report older than this is a session gone.
+STATS_FRESH_SECONDS = 15.0
 
 
 class RealtimeLauncher:
@@ -31,6 +33,8 @@ class RealtimeLauncher:
         self._log_dir = log_dir
         self._process: subprocess.Popen | None = None
         self._agent = ""
+        self._stats: dict = {}
+        self._stats_at = 0.0
         self._lock = threading.Lock()
 
     @property
@@ -43,6 +47,19 @@ class RealtimeLauncher:
         with self._lock:
             running = self._process is not None and self._process.poll() is None
             return self._agent if running else ""
+
+    @property
+    def stats(self) -> dict | None:
+        """The live session's last report (context estimate, minutes, cost), if fresh."""
+        with self._lock:
+            fresh = self._stats and time.monotonic() - self._stats_at < STATS_FRESH_SECONDS
+            return dict(self._stats) if fresh else None
+
+    def report(self, stats: dict) -> None:
+        """A running front's periodic report. The API itself says nothing about
+        context fill (usage is always zero), so these are the script's estimates."""
+        with self._lock:
+            self._stats, self._stats_at = dict(stats), time.monotonic()
 
     def start(self, agent: str, port: int) -> None:
         self.stop()  # one front at a time: it owns the one microphone
@@ -61,6 +78,7 @@ class RealtimeLauncher:
     def stop(self) -> None:
         with self._lock:
             process, self._process, self._agent = self._process, None, ""
+            self._stats = {}
         if process is None or process.poll() is not None:
             return
         process.terminate()

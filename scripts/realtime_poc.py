@@ -54,6 +54,14 @@ ASK_LIMIT_PER_MINUTE = 4
 # Overflowing the context (~400k characters measured) loses its start
 # silently, so the seed is capped well below that.
 SEED_MAX_CHARS = 250_000
+# The API reports no context use (usage is always 0, in every turn mode -
+# measured), so the front estimates it from the text it knows went in. The
+# window is ~128k tokens: recall held at 400k characters and failed at 600k
+# (mostly English, ~4 chars/token). Audio may cost more than its transcript,
+# so this is a floor, not a reading.
+CONTEXT_LIMIT_TOKENS = 128_000
+CHARS_PER_TOKEN = 3.0  # Polish costs more tokens per character than English: err high
+STATS_REPORT_SECONDS = 3.0
 
 INSTRUCTIONS = """## Rola
 Jesteś Grokiem, szybkim głosowym rozmówcą Krzysztofa. Za tobą pracuje agent programistyczny
@@ -183,6 +191,7 @@ class RealtimeFront:
         self.updates: queue.Queue[str] = queue.Queue()
         self.asks: list[float] = []
         self.relay_seq = 0
+        self.context_chars = 0
         self.relays_started: set[str] = set()
         self.closed = threading.Event()
         self._mic: queue.Queue[bytes] = queue.Queue()
@@ -195,6 +204,7 @@ class RealtimeFront:
             "audio": {"input": {"format": {"type": "audio/pcm", "rate": MIC_RATE}},
                       "output": {"format": {"type": "audio/pcm", "rate": OUT_RATE}}},
         }})
+        self.count(INSTRUCTIONS.format(label=label) + json.dumps(ASK_AGENT_TOOL, ensure_ascii=False))
         if seed:
             self._item("system", "Kontekst rozmowy, którą znasz (nie odpowiadaj na to, po prostu pamiętaj):\n\n" + seed)
         threading.Thread(target=self._read, daemon=True).start()
@@ -204,7 +214,15 @@ class RealtimeFront:
     def _send(self, event: dict) -> None:
         self.ws.send(json.dumps(event))
 
+    def count(self, text: str) -> None:
+        self.context_chars += len(text)
+
+    @property
+    def context_tokens(self) -> int:
+        return round(self.context_chars / CHARS_PER_TOKEN)
+
     def _item(self, role: str, text: str) -> None:
+        self.count(text)
         self._send({"type": "conversation.item.create", "item": {
             "type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}})
 
@@ -244,6 +262,7 @@ class RealtimeFront:
         elif kind == "input_audio_buffer.speech_stopped":
             self.user_speaking = False
         elif kind == "conversation.item.input_audio_transcription.completed":
+            self.count(ev.get("transcript", ""))
             log("Ty", ev.get("transcript", ""))
         elif kind == "response.created":
             self.reply_active = True
@@ -256,6 +275,7 @@ class RealtimeFront:
         elif kind in ("response.output_audio.delta", "response.audio.delta"):
             self.speaker.play(base64.b64decode(ev.get("delta", "")))
         elif kind == "response.output_audio_transcript.done":
+            self.count(ev.get("transcript", ""))
             log("Grok", ev.get("transcript", ""))
         elif kind == "response.function_call_arguments.done":
             self._on_tool(ev)
@@ -279,9 +299,11 @@ class RealtimeFront:
             sent = self.daemon.post("/conversation-message", {"agent": self.agent, "text": RELAY.format(question=question)})
             result = {"status": "sent" if sent.status_code == 200 else "failed",
                       "note": "Agent pracuje; odpowiedź przyjdzie jako wiadomość [Od agenta Claude]."}
+        output = json.dumps(result, ensure_ascii=False)
+        self.count((ev.get("arguments") or "") + output)
         # A tool result starts Grok's next reply by itself (measured).
         self._send({"type": "conversation.item.create", "item": {
-            "type": "function_call_output", "call_id": ev.get("call_id"), "output": json.dumps(result, ensure_ascii=False)}})
+            "type": "function_call_output", "call_id": ev.get("call_id"), "output": output}})
 
     # -- agent answers flow in
     def deliver_updates(self) -> None:
@@ -306,9 +328,17 @@ class RealtimeFront:
                 time.sleep(0.05)
         log("note", "Grok did not voice the agent's message; it stays in its context")
 
+    def minutes(self) -> float:
+        return (time.monotonic() - self.started) / 60
+
     def cost(self) -> str:
-        minutes = (time.monotonic() - self.started) / 60
-        return f"{minutes:.1f} min ≈ ${minutes * USD_PER_MINUTE:.2f}"
+        return (f"{self.minutes():.1f} min ≈ ${self.minutes() * USD_PER_MINUTE:.2f}, "
+                f"context ≈ {self.context_tokens / 1000:.0f}k of {CONTEXT_LIMIT_TOKENS // 1000}k tokens (estimate)")
+
+    def stats(self) -> dict:
+        return {"agent": self.agent, "context_tokens": self.context_tokens,
+                "context_limit_tokens": CONTEXT_LIMIT_TOKENS, "minutes": round(self.minutes(), 2),
+                "cost_usd": round(self.minutes() * USD_PER_MINUTE, 3)}
 
     def close(self) -> None:
         self.closed.set()
@@ -405,10 +435,16 @@ def main() -> None:
                                 callback=lambda data, *_: front.send_mic(bytes(data)) if not front.closed.is_set() else None)
         mic.start()
         log("note", f"listening on {device or 'system default'} - talk to Grok")
-        last_cost = time.monotonic()
+        last_cost = last_report = time.monotonic()
         while not front.closed.is_set():
             front.deliver_updates()
             now = time.monotonic()
+            if now - last_report > STATS_REPORT_SECONDS:
+                last_report = now
+                try:
+                    daemon.post("/realtime/stats", front.stats())
+                except httpx.HTTPError:
+                    pass  # the daemon-gone rule in watch_agent ends the session
             if now - front.started > args.minutes * 60:
                 log("note", "session cap reached")
                 break

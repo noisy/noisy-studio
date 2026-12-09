@@ -108,3 +108,28 @@ def test_the_dashboard_switch_drives_the_launcher(post, body, available, expecte
     launcher = FakeLauncher(available)
 
     assert (post(body, launcher), launcher.calls) == expected
+
+
+def test_a_fresh_report_is_shown_and_a_stale_one_means_the_session_is_gone(tmp_path, monkeypatch):
+    launcher = RealtimeLauncher(script=tmp_path / "front.py")
+    launcher.report({"agent": "mri", "context_tokens": 23_000.0})
+    fresh = launcher.stats
+
+    monkeypatch.setattr(realtime_front, "STATS_FRESH_SECONDS", 0.0)
+
+    assert (fresh, launcher.stats) == ({"agent": "mri", "context_tokens": 23_000.0}, None)
+
+
+def test_the_report_keeps_only_known_numbers(monkeypatch):
+    launcher = RealtimeLauncher()
+    monkeypatch.setattr(realtime_front, "LAUNCHER", launcher)
+    server = http_api.start_http_api(ListenerState(), 0)
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        connection.request("POST", "/realtime/stats", body=json.dumps(
+            {"agent": "mri", "context_tokens": 23000, "minutes": 4.2, "context_limit_tokens": "lots", "shell": "rm"}))
+        connection.getresponse().read()
+    finally:
+        server.shutdown()
+
+    assert launcher.stats == {"agent": "mri", "context_tokens": 23000.0, "minutes": 4.2}

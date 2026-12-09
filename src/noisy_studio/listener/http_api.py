@@ -192,6 +192,7 @@ BUILD_HINT_HTML = """<!doctype html><meta charset="utf-8">
 <p>Run: <code>cd dashboard &amp;&amp; npm install &amp;&amp; npm run build</code>, then reload.</p>
 </body>"""
 PORT_ENV_VAR = "NOISY_STUDIO_LISTENER_PORT"
+REALTIME_STAT_FIELDS = ("context_tokens", "context_limit_tokens", "minutes", "cost_usd")
 CHARACTER_FILE = CONFIG_DIR / "character.json"
 VOICE_CLAIMS_FILE = CONFIG_DIR / "voice-claims.json"
 SPEAKER_COLORS_FILE = CONFIG_DIR / "speaker-colors.json"
@@ -647,6 +648,7 @@ def status_payload(state: ListenerState) -> dict:
                             # build can run it at all.
                             "realtime_agent": realtime_front.LAUNCHER.agent,
                             "realtime_available": realtime_front.LAUNCHER.available,
+                            "realtime_stats": realtime_front.LAUNCHER.stats,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             "active_agent": state.active_agent,
@@ -1374,6 +1376,14 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     utterance_id = state.create_utterance("user", "queued", agent=agent)
                     state.add_transcript(text, utterance_id, addressee=agent)
                     self._respond({"utterance_id": utterance_id})
+            elif self.path == "/realtime/stats":
+                # The running front's live report; only known numeric fields are kept.
+                body = self._read_json_body()
+                stats = {key: float(body[key]) for key in REALTIME_STAT_FIELDS
+                         if isinstance(body.get(key), (int, float))}
+                stats["agent"] = str(body.get("agent", ""))
+                realtime_front.LAUNCHER.report(stats)
+                self._respond({"ok": True})
             elif self.path == "/realtime":
                 # Start or stop the Grok realtime front for one conversation.
                 body = self._read_json_body()
