@@ -16,7 +16,7 @@ import type { RealtimeMeter } from "../composables/useRealtimeFront";
 /** The info area under the button holds the note, or - with a session - who
  * answers plus the meter or the closing countdown, so a state change never
  * changes the box's height (fixed-slot rule). */
-const INFO_HEIGHT_PX = 44;
+const INFO_HEIGHT_PX = 50; // one role line + the meter, measured in Storybook (49 px)
 const METER_HEIGHT_PX = 4;
 /** Amber from here: the start of the conversation is about to be forgotten. */
 const WARN_FROM = 0.75;
@@ -67,7 +67,7 @@ const countdown = computed(() => {
       {{ parked ? "⚡ Resume live session" : "⚡ Start live session" }}
     </button>
     <div class="info">
-      <p v-if="here && !parked" class="role">Grok answers live · the reasoning model works in the background</p>
+      <p v-if="here && !parked" class="role">Grok live · reasoning model in background</p>
       <p v-else-if="parked" class="role parked">
         Parked - answers wait here.
         <button class="linkbtn" :disabled="disabled" @click="$emit('stop')">End</button>

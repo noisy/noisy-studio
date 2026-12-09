@@ -61,8 +61,7 @@ reasoning model) is a mode too, never a mute: the daemon routes the mic and
 that conversation's voice to the session (it does not flip any mute), the
 mic slot reads "⚡ Live session" in cyan with the meter still moving, the
 conversation's row wears a cyan bolt (violet while its reasoning model
-works) and reads "In background", and the session box says "Grok answers
-live · the reasoning model works in the background". Buttons name the
+works) and reads "In background", and the session box says "Grok live · reasoning model in background". Buttons name the
 session ("⚡ Start live session"), not Grok: never wording like "talk to
 Grok" or "you talk to Grok". Red appears only if the user really mutes. The
 other conversations wait as unheard while a session talks (as in Focus), so

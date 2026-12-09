@@ -25,7 +25,7 @@ describe("RealtimeToggle", () => {
     const meter = { contextTokens: 4_000, contextLimitTokens: 128_000, minutes: 0.8, costUsd: 0.06 };
 
     expect([role({ here: true }).text(), role({ here: true, meter }).text(), role({}).exists()]).toEqual([
-      "Grok answers live · the reasoning model works in the background", "Grok answers live · the reasoning model works in the background", false]);
+      "Grok live · reasoning model in background", "Grok live · reasoning model in background", false]);
   });
 
   it("counts down an unused session's last minute in place of the meter, with Keep open", async () => {
