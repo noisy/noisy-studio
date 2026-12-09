@@ -20,6 +20,14 @@ describe("RealtimeToggle", () => {
       .toEqual({ label, emitted: [emits] });
   });
 
+  it("says who answers while live - Grok, with the agent in the background - before and after the first report", () => {
+    const role = (props: Partial<{ here: boolean; meter: RealtimeMeter }>) => mountWith(props).find(".role");
+    const meter = { contextTokens: 4_000, contextLimitTokens: 128_000, minutes: 0.8, costUsd: 0.06 };
+
+    expect([role({ here: true }).text(), role({ here: true, meter }).text(), role({}).exists()]).toEqual([
+      "Grok answers · the agent works in the background", "Grok answers · the agent works in the background", false]);
+  });
+
   it("does nothing while the voice service is offline", async () => {
     const wrapper = mountWith({ disabled: true });
 

@@ -10,9 +10,10 @@
 import { computed } from "vue";
 import type { RealtimeMeter } from "../composables/useRealtimeFront";
 
-/** The info line under the button holds either the note or the meter, so
- * going live never changes the box's height (fixed-slot rule). */
-const INFO_HEIGHT_PX = 32;
+/** The info area under the button holds either the note, or - while live -
+ * who answers plus the meter, so going live never changes the box's height
+ * (fixed-slot rule). */
+const INFO_HEIGHT_PX = 44;
 const METER_HEIGHT_PX = 4;
 /** Amber from here: the start of the conversation is about to be forgotten. */
 const WARN_FROM = 0.75;
@@ -55,6 +56,7 @@ const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
       {{ elsewhere ? "⚡ Move Grok live here" : "⚡ Talk live with Grok" }}
     </button>
     <div class="info">
+      <p v-if="here" class="role">Grok answers · the agent works in the background</p>
       <div
         v-if="here && meter"
         class="meter"
@@ -68,9 +70,8 @@ const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
           <span>{{ meter.minutes.toFixed(1) }} min · ${{ meter.costUsd.toFixed(2) }}</span>
         </div>
       </div>
-      <p v-else class="note">
-        <template v-if="here">Grok is listening. The agent's answers come through Grok.</template>
-        <template v-else-if="elsewhere">Grok is live in „{{ elsewhere }}”.</template>
+      <p v-else-if="!here" class="note">
+        <template v-if="elsewhere">Grok is live in „{{ elsewhere }}”.</template>
         <template v-else>Fast replies; the agent is asked when needed.</template>
       </p>
     </div>
@@ -85,6 +86,7 @@ const thousands = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 .realtime .live:disabled { opacity:.45; cursor:not-allowed; }
 .realtime .info { height:var(--info-h); margin-top:8px; }
 .realtime .note { margin:0; font-size:11px; color:var(--muted); }
+.realtime .role { margin:0 0 6px; font-size:11px; color:var(--cyan); }
 .realtime .bar { height:var(--meter-h); border-radius:2px; background:var(--line); overflow:hidden; }
 .realtime .fill { height:100%; background:var(--cyan); }
 /* Amber = degraded but working: the start of the talk is about to drop out. */

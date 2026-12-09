@@ -459,6 +459,7 @@ function changeAudio({id,value}: AudioChange) {
           :activity="activityText"
           :queued="status?.queued_by_agent ?? {}"
           :muted="status?.silenced_agents ?? status?.muted_agents ?? []"
+          :live="realtime.agent.value"
           :settled-agents="status?.settled_agents ?? null"
           @select="selectAgent"
           @settle="dismissAgent"

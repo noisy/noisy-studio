@@ -83,6 +83,16 @@ describe("AgentTabs", () => {
     expect(b.find(".eq").exists()).toBe(true);
   });
 
+  it("marks the conversation Grok is live on as working in the background, not muted", () => {
+    const wrapper = mount(AgentTabs, {
+      props: { agents, active: "id-a", viewed: "id-a", speaking: [], thinking: ["id-a"], live: "id-a" },
+    });
+
+    const a = wrapper.findAll("button.tab")[0];
+    expect([a.find(".livebolt").classes(), a.find(".mutespk").exists(), a.attributes("title")]).toEqual([
+      ["livebolt", "think"], false, "noisy-studio-stabilization · Receiving your speech · In background · Grok answers live"]);
+  });
+
   it("mute always wins and carries its own dimmed count", () => {
     const wrapper = mount(AgentTabs, {
       props: {

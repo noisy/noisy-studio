@@ -48,6 +48,8 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
       { key: "speak3", label: "SPEAK + 3" },
       { key: "muted", label: "MUTED" },
       { key: "mute3", label: "MUTE + 3" },
+      { key: "live", label: "LIVE (GROK)" },
+      { key: "livework", label: "LIVE + WORKING" },
       { key: "offline", label: "ENDED" },
     ] as const;
     const ROWS = [
@@ -58,7 +60,7 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
     const cell = (row: (typeof ROWS)[number], col: (typeof COLUMNS)[number]) => {
       // Not ending in the label: an id-shaped label reads as "New conversation".
       const name = `${row.key}-${col.key}-cell`;
-      const label = col.label.toLowerCase().replace(" + 3", "");
+      const label = col.label.toLowerCase().replace(" + 3", "").replace(" (grok)", "");
       return h(AgentTabs, {
         agents: { [name]: label },
         meta: {
@@ -72,7 +74,8 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         active: row.selected ? name : null,
         viewed: row.selected ? name : null,
         speaking: col.key.startsWith("speak") ? [name] : [],
-        thinking: col.key.startsWith("work") ? [name] : [],
+        thinking: col.key.startsWith("work") || col.key === "livework" ? [name] : [],
+        live: col.key.startsWith("live") ? name : "",
         muted: col.key.startsWith("mute") ? [name] : [],
         queued: ["wait", "work3", "speak3", "mute3"].includes(col.key) ? { [name]: 3 } : {},
         settledOpen: true,
@@ -86,7 +89,7 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         "div",
         {
           style:
-            "display: grid; grid-template-columns: 100px repeat(9, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
+            "display: grid; grid-template-columns: 100px repeat(11, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
         },
         [
           h("div"),

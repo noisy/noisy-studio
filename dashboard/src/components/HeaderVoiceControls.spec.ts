@@ -25,6 +25,15 @@ describe("HeaderVoiceControls", () => {
     expect(w.emitted("toggleMute")).toHaveLength(1);
   });
 
+  it("shows a live session with Grok as a mode, even in push to talk, and a click still mutes", async () => {
+    const w = mount(HeaderVoiceControls, { props: { status: status({ detection_mode: "ptt", realtime_agent: "mri" }), offline: false, level: 0.4 }, global });
+    const before = [mic(w).text(), mic(w).classes("live")];
+    await mic(w).trigger("click");
+    await w.setProps({ status: status({ realtime_agent: "mri", muted: true }) });
+
+    expect([before, w.emitted("toggleMute"), mic(w).text()]).toEqual([["⚡ Live session", true], [[]], "Mic muted"]);
+  });
+
   it("turns the same slot into Hold to talk in push to talk, with no mute", async () => {
     const w = mount(HeaderVoiceControls, { props: { status: status({ detection_mode: "ptt" }), offline: false, level: 0.4 }, global });
     expect(mic(w).text()).toBe("Hold to talk");

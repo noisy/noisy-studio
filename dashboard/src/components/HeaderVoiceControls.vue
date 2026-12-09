@@ -9,6 +9,11 @@
 // you hold). A mute left over from Auto shows in the same slot as "Mic
 // muted" and a click unmutes, so it is never a dead end.
 //
+// A live session with Grok (2026-12-09) takes the mic through its own
+// stream: the slot reads "Live session" in cyan - a mode, not a mute - and
+// the meter keeps moving, because the mic is still heard. A click mutes the
+// mic for the session too.
+//
 // AGENTS · OUTPUT also picks who you hear (2026-12-04): ADHD - every
 // conversation speaks; Focus - only the one you talk to, the others wait as
 // unheard and switching conversations hands the voice over.
@@ -32,11 +37,12 @@ const LISTENING_MODES: { mode: ListeningMode; label: string; hint: string }[] = 
   { mode: "adhd", label: "ADHD", hint: "Hear every conversation" },
 ];
 
-type MicSlot = "offline" | "muted" | "mute" | "talk" | "held";
+type MicSlot = "offline" | "muted" | "live" | "mute" | "talk" | "held";
 const ptt = computed(() => props.status?.detection_mode === "ptt");
 const slot = computed<MicSlot>(() => {
   if (props.offline) return "offline";
   if (props.status?.muted) return "muted";
+  if (props.status?.realtime_agent) return "live";
   if (!ptt.value) return "mute";
   return props.status?.ptt_held ? "held" : "talk";
 });
@@ -47,10 +53,11 @@ const talkKey = computed(() => {
   const chords = { ...(props.status?.hotkeys?.stored ?? {}), ...(props.status?.hotkeys?.bindings ?? {}) };
   return chordLabel(chords.toggle || chords.hold || props.status?.ptt_toggle_key);
 });
-const micLabel = computed(() => ({ offline: "Mic offline", muted: "Mic muted", mute: "Mute mic", talk: "Hold to talk", held: "◉ On air" })[slot.value]);
+const micLabel = computed(() => ({ offline: "Mic offline", muted: "Mic muted", live: "⚡ Live session", mute: "Mute mic", talk: "Hold to talk", held: "◉ On air" })[slot.value]);
 const micHint = computed(() => ({
   offline: "Waiting for the voice service",
   muted: "Microphone muted - click to unmute",
+  live: "A live voice session with Grok has the microphone - click to mute it",
   mute: "Listening - click to pause",
   talk: "Hold here, or hold Space",
   held: toggleKey.value ? `Live - ${toggleKey.value} or tap here to end` : "Release to send",
@@ -153,6 +160,8 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .muted { color:var(--red); border-color:var(--red); }
 .muted .slot-label { animation:mute-blink 1.6s step-end infinite; }
 .held { color:var(--amber); border-color:var(--amber); }
+/* Live session = a picked mode, lit like the Focus | ADHD switch: cyan, never red. */
+.live { color:var(--cyan); border-color:var(--cyan); }
 .talk, .held { touch-action:none; user-select:none; }
 @keyframes mute-blink { 50% { opacity:.55; } }
 @media (max-width:760px) { .meter { display:none; } }

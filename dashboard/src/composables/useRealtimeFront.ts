@@ -31,5 +31,6 @@ export function useRealtimeFront(status: Ref<DaemonStatus | null>, viewedAgent: 
   });
   const start = () => (viewedAgent.value ? setRealtime(viewedAgent.value, true) : Promise.resolve());
   const stop = () => setRealtime("", false);
-  return { here, elsewhere, available, meter, start, stop };
+  /** The conversation Grok is live on ("" when none): its row says the agent works in the background. */
+  return { agent: live, here, elsewhere, available, meter, start, stop };
 }

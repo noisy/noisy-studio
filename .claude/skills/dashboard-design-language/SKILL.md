@@ -55,7 +55,15 @@ ordinary mute glyph, and the picked side of the switch is cyan, not red:
 choosing a mode is not a mute. The mic slot's job
 follows the turn mode - Mute mic in Auto, Hold to talk in push to talk
 (muting means nothing there) - and a mute left over from Auto shows as
-"Mic muted" in the same slot, never as a dead button. The telemetry/catch-up
+"Mic muted" in the same slot, never as a dead button. A live voice
+session with Grok (2026-12-09) is a mode too, never a mute: the daemon
+routes the mic and that conversation's voice to the session (it does not
+flip any mute), the mic slot reads "⚡ Live session" in cyan with the meter
+still moving, the conversation's row wears a cyan bolt (violet while its
+agent works) and reads "In background", and the session box says "Grok
+answers · the agent works in the background". Red appears only if the user
+really mutes. Avoid wording like "you talk to Grok": the agent stays the one
+being worked with. The telemetry/catch-up
 width = the bubbles column only, never under the rail.
 
 The conversations are a vertical list in the left column, grouped by
