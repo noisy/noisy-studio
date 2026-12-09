@@ -14,25 +14,33 @@ const meta: Meta<typeof RealtimeToggle> = {
 };
 export default meta;
 
-/** Nobody live: one click and Grok takes the mic for this conversation. */
-export const Idle: StoryObj<typeof RealtimeToggle> = { args: { here: false, elsewhere: "", disabled: false } };
+const METER = { contextTokens: 23_400, contextLimitTokens: 128_000, minutes: 4.2, costUsd: 0.34 };
 
-/** Grok is live on this conversation: the plate is lit, the button ends it, and the
- * meter shows how full its context is (an estimate: the API reports no usage). */
-export const LiveHere: StoryObj<typeof RealtimeToggle> = {
-  args: { here: true, elsewhere: "", disabled: false, meter: { contextTokens: 23_400, contextLimitTokens: 128_000, minutes: 4.2, costUsd: 0.34 } },
-};
+/** No session here: one click starts one and it takes the mic (others wait parked). */
+export const Idle: StoryObj<typeof RealtimeToggle> = { args: { here: false, disabled: false } };
+
+/** This conversation's session hears the mic: the plate is lit, the button ends it, and
+ * the meter shows how full the model's context is (an estimate: Grok reports no usage). */
+export const LiveHere: StoryObj<typeof RealtimeToggle> = { args: { here: true, disabled: false, meter: METER } };
 
 /** Live for a while: past 75% the meter turns amber - the start is about to be forgotten. */
 export const ContextNearlyFull: StoryObj<typeof RealtimeToggle> = {
-  args: { here: true, elsewhere: "", disabled: false, meter: { contextTokens: 104_000, contextLimitTokens: 128_000, minutes: 61.5, costUsd: 4.92 } },
+  args: { here: true, disabled: false, meter: { contextTokens: 104_000, contextLimitTokens: 128_000, minutes: 61.5, costUsd: 4.92 } },
 };
 
-/** Just started: the first report is a few seconds away, so the note holds the slot. */
-export const LiveBeforeFirstReport: StoryObj<typeof RealtimeToggle> = { args: { here: true, elsewhere: "", disabled: false, meter: null } };
+/** Just started: the first numbers are a moment away, so who answers holds the slot. */
+export const LiveBeforeFirstReport: StoryObj<typeof RealtimeToggle> = { args: { here: true, disabled: false, meter: null } };
 
-/** Grok is live on another conversation: it can only be in one, so the button moves it. */
-export const LiveElsewhere: StoryObj<typeof RealtimeToggle> = { args: { here: false, elsewhere: "mri", disabled: false } };
+/** Unused for a while: the last minute counts down in amber with Keep open (a chime played too). */
+export const ClosingSoon: StoryObj<typeof RealtimeToggle> = { args: { here: true, disabled: false, meter: METER, closingIn: 42 } };
+
+/** The mic is on another conversation: this session waits parked - answers wait here. */
+export const Parked: StoryObj<typeof RealtimeToggle> = { args: { here: true, parked: true, disabled: false, meter: METER } };
+
+/** Parked and unused: it closes in its last minute unless resumed or kept open. */
+export const ParkedClosingSoon: StoryObj<typeof RealtimeToggle> = {
+  args: { here: true, parked: true, disabled: false, meter: METER, closingIn: 9 },
+};
 
 /** The voice service is offline: nothing to start. */
-export const Offline: StoryObj<typeof RealtimeToggle> = { args: { here: false, elsewhere: "", disabled: true } };
+export const Offline: StoryObj<typeof RealtimeToggle> = { args: { here: false, disabled: true } };

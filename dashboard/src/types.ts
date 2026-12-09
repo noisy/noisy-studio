@@ -160,19 +160,18 @@ export interface DaemonStatus {
   silenced_agents?: string[];
   /** Who you hear: everyone (adhd) or only the mic's conversation (focus). */
   listening_mode?: ListeningMode;
-  /** The conversation the Grok realtime front is live on, or "" (proof of concept). */
+  /** The conversation whose live session hears the mic now, or "". */
   realtime_agent?: string;
-  /** False in a packaged app: the realtime front runs from a source checkout only. */
+  /** Whether this build can run live sessions at all. */
   realtime_available?: boolean;
-  /** The live session's report, or null. Context is the front's ESTIMATE from the
-   *  text that went in: the API itself reports no usage. */
-  realtime_stats?: {
-    agent: string;
-    context_tokens?: number;
-    context_limit_tokens?: number;
-    minutes?: number;
-    cost_usd?: number;
-  } | null;
+  /** The mic's live session report, or null (same shape as a session below). */
+  realtime_stats?: RealtimeSessionReport | null;
+  /** Every live session by conversation: the mic's ("live") and parked ones. */
+  realtime_sessions?: Record<string, RealtimeSessionReport>;
+  /** Settings: minutes an unused live session stays open. */
+  realtime_idle_minutes?: number;
+  /** Settings: whether the reasoning model reads the live talk. */
+  realtime_delivery?: RealtimeDelivery;
   active_agent: string | null;
   /** Daemon package version, for the footer skew check. */
   version?: string;
@@ -225,6 +224,21 @@ export interface Character {
   speed: number;
 }
 
+export type RealtimeDelivery = "off" | "pauses";
+
+/** One live session. Context is the provider's count when it reports one,
+ *  else an ESTIMATE from the text that went in (Grok reports no usage). */
+export interface RealtimeSessionReport {
+  agent: string;
+  state?: "live" | "parked";
+  context_tokens?: number;
+  context_limit_tokens?: number;
+  minutes?: number;
+  cost_usd?: number;
+  /** Seconds until an unused session closes, once inside the warning minute; else null. */
+  closing_in?: number | null;
+}
+
 export interface SettingsPatch {
   hotkeys?: Record<string, string>; // {action: chord}, "" clears (#104)
   tts_mode?: "batch" | "live";
@@ -240,6 +254,8 @@ export interface SettingsPatch {
   shutdown_at?: number;
   input_device?: string;
   language?: string;
+  realtime_idle_minutes?: number;
+  realtime_delivery?: RealtimeDelivery;
 }
 
 export interface InputDevice {

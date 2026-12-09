@@ -23,6 +23,14 @@ describe('AudioControls',()=>{
     await row.findAll('button')[0].trigger('click');
     expect(w.emitted('change')).toEqual([[{id:'agent',value:'batch'}]]);
   });
+  it('sets how long an unused live session stays open and whether the reasoning model reads the live talk',async()=>{
+    const w=mount(AudioControls,{props:{status:{realtime_idle_minutes:10,realtime_delivery:'off'} as DaemonStatus}});
+    const idle=w.findAll('.audio-row').find(r=>r.text().includes('Live session closes after'))!;
+    const delivery=w.findAll('.audio-row').find(r=>r.text().includes('Live talk to the reasoning model'))!;
+    await idle.get('select').setValue('30');
+    await delivery.findAll('button')[1].trigger('click');
+    expect(w.emitted('change')).toEqual([[{id:'liveIdle',value:'30'}],[{id:'liveDelivery',value:'pauses'}]]);
+  });
   it('keeps end silence editable during push to talk and says when it applies',async()=>{
     const w=mount(AudioControls,{props:{status:{detection_mode:'ptt'} as DaemonStatus}});
     const row=()=>w.findAll('.audio-row').find(r=>r.text().includes('End silence'))!;

@@ -42,7 +42,9 @@ const props = withDefaults(
     activity?: Record<string, string>; // live activity text per agent
     queued?: Record<string, number>; // waiting messages per agent
     muted?: string[]; // per-conversation mute (future daemon feature)
-    live?: string; // the conversation a live Grok session fronts ("" none): its agent works in the background
+    live?: string; // the conversation whose live session hears the mic ("" none): its reasoning model works in the background
+    parkedLive?: string[]; // conversations whose live session waits parked (the mic is elsewhere)
+    closingLive?: string[]; // live sessions in their last minute before closing unused
     settledOpen?: boolean; // initial Settled state; omit for the remembered one
     foldedProjects?: (string | null)[]; // initially folded projects; omit for the remembered ones
     now?: number; // epoch s; omit to use the row clock (stories/tests pin it)
@@ -55,7 +57,7 @@ const props = withDefaults(
     // How rows show their repositories; omit for the reader's setting.
     repoListStyle?: RepoListStyle;
   }>(),
-  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], live: "", meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
+  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
 );
 
 // Geometry knobs. Every heading and row sits on ONE grid - lead | text |
@@ -265,7 +267,9 @@ function rowAction(tab: Tab) {
 }
 const statusText = ({ name, online, hidden }: Tab) =>
   hidden?.snoozed_until ? "Snoozed" : !online ? "Ended" : hidden ? "Settled" : props.muted.includes(name) ? "Muted"
-    : name === props.live ? "In background · Grok answers live" : props.speaking.includes(name) ? "Speaking"
+    : name === props.live ? `In background · Grok answers live${props.closingLive.includes(name) ? " · closes soon" : ""}`
+    : props.parkedLive.includes(name) ? `Live session parked${props.closingLive.includes(name) ? " · closes soon" : ""}`
+    : props.speaking.includes(name) ? "Speaking"
     : props.thinking.includes(name) ? "Working" : "Ready";
 // The hover actions cover the wait time, so the tooltip carries it.
 const rowTitle = (tab: Tab) => [
@@ -406,8 +410,9 @@ const capture = useKeyCapture((name, result) => {
       >
         <!-- ONE status glyph, fixed slot, priority ladder (option B):
              MUTE (with or without a count) > LIVE (cyan bolt: Grok answers,
-             the agent works in the background - a mode, not a mute; violet
-             while the agent works) > SPEAKING (green equalizer) >
+             the reasoning model works in the background - a mode, not a
+             mute; violet while it works; dim when its session is parked;
+             amber in its last minute unused) > SPEAKING (green equalizer) >
              WAIT count (amber - messages waiting to be heard beat the mere
              "working" pulse) > WORKING (violet). Idle: an empty slot (a grey
              dot read like a bullet point). The mic needs no glyph: it is
@@ -421,7 +426,9 @@ const capture = useKeyCapture((name, result) => {
               <line x1="13" y1="5" x2="10" y2="9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
             </svg>
           </template>
-          <svg v-else-if="item.tab.name === live" class="livebolt" :class="{ think: thinking.includes(item.tab.name) }" viewBox="0 0 14 14" aria-label="live with Grok">
+          <svg v-else-if="item.tab.name === live || parkedLive.includes(item.tab.name)" class="livebolt"
+            :class="{ think: thinking.includes(item.tab.name), parked: item.tab.name !== live, closing: closingLive.includes(item.tab.name) }"
+            viewBox="0 0 14 14" :aria-label="item.tab.name === live ? 'live session' : 'live session parked'">
             <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
           </svg>
           <span v-else-if="speaking.includes(item.tab.name)" class="eq" aria-label="speaking"><i /><i /><i /></span>
@@ -566,6 +573,9 @@ const capture = useKeyCapture((name, result) => {
 /* Live with Grok: cyan = a picked mode, never the red of a mute. */
 .livebolt { width:13px; height:13px; color:var(--cyan); }
 .livebolt.think { color:var(--violet); }
+.livebolt.parked { opacity:.45; }
+/* Amber = degraded but working: open, but closing soon unless used. */
+.livebolt.closing { color:var(--amber); opacity:1; }
 
 /* Hover / focus actions: ONE cluster on the title line, laid over its end
    on the z-axis and ending on the wait time's right edge. The wait time

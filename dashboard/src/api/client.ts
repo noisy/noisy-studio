@@ -149,9 +149,14 @@ export function setListeningMode(mode: ListeningMode): Promise<void> {
   return post("/listening-mode", { mode });
 }
 
-/** Grok realtime front (proof of concept): live on one conversation, or off. */
+/** Start (or wake) a conversation's live session - it takes the mic - or end it. */
 export function setRealtime(agent: string, on: boolean): Promise<void> {
   return post("/realtime", { agent, on });
+}
+
+/** "Keep open": an unused live session about to close starts its time over. */
+export function keepRealtime(agent: string): Promise<void> {
+  return post("/realtime/keep", { agent });
 }
 
 export async function setCharacter(patch: Partial<Character> & { agent?: string }): Promise<Character> {

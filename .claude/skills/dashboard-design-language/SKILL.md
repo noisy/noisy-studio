@@ -66,8 +66,13 @@ live · the reasoning model works in the background". Buttons name the
 session ("⚡ Start live session"), not Grok: never wording like "talk to
 Grok" or "you talk to Grok". Red appears only if the user really mutes. The
 other conversations wait as unheard while a session talks (as in Focus), so
-their rows wear the ordinary mute glyph. Say "reasoning model" and
-"real-time model", not "Claude" or "the agent". The telemetry/catch-up
+their rows wear the ordinary mute glyph. Several sessions may be open (one
+per conversation): the selected conversation's session hears the mic, the
+others wait parked - a dim cyan bolt on their rows, "⚡ Resume live session"
+in their box. An unused session's last minute is amber (degraded but
+working): an amber bolt, and "Closes in 0:42 unless used · Keep open" in the
+box in place of the meter; a soft chime plays on the headset too. Say
+"reasoning model" and "real-time model", not "Claude" or "the agent". The telemetry/catch-up
 width = the bubbles column only, never under the rail.
 
 The conversations are a vertical list in the left column, grouped by

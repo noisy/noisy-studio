@@ -320,8 +320,8 @@ const setHotkey = (action: string, chord: string) => setSettings({ hotkeys: { [a
 function changeAudio({id,value}: AudioChange) {
   if (id === 'cues') { cuesEnabled.value = value === 'on'; return; }
   if (id === 'recognition') { setMode(value as 'batch' | 'live').catch(swallow); return; }
-  const keys = {microphone:'input_device',language:'language',turn:'detection_mode',agent:'tts_mode',length:'max_utterance_ms',silence:'end_silence_ms',sensitivity:'mic_sensitivity',smart:'smart_turn'};
-  const numeric = ['length','silence','sensitivity','smart'].includes(id);
+  const keys = {microphone:'input_device',language:'language',turn:'detection_mode',agent:'tts_mode',length:'max_utterance_ms',silence:'end_silence_ms',sensitivity:'mic_sensitivity',smart:'smart_turn',liveIdle:'realtime_idle_minutes',liveDelivery:'realtime_delivery'};
+  const numeric = ['length','silence','sensitivity','smart','liveIdle'].includes(id);
   setSettings({[keys[id]]:numeric ? Number(value) : value}).catch(swallow);
 }
 </script>
@@ -459,7 +459,7 @@ function changeAudio({id,value}: AudioChange) {
           :activity="activityText"
           :queued="status?.queued_by_agent ?? {}"
           :muted="status?.silenced_agents ?? status?.muted_agents ?? []"
-          :live="realtime.agent.value"
+          :live="realtime.agent.value" :parked-live="realtime.parkedAgents.value" :closing-live="realtime.closingAgents.value"
           :settled-agents="status?.settled_agents ?? null"
           @select="selectAgent"
           @settle="dismissAgent"
@@ -551,8 +551,8 @@ function changeAudio({id,value}: AudioChange) {
               </section>
               <section v-if="realtime.available.value" class="railbox">
                 <div class="railtitle">Live voice</div>
-                <RealtimeToggle :here="realtime.here.value" :elsewhere="realtime.elsewhere.value" :meter="realtime.meter.value" :disabled="offline"
-                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" />
+                <RealtimeToggle :here="realtime.here.value" :parked="realtime.parked.value" :meter="realtime.meter.value" :closing-in="realtime.closingIn.value" :disabled="offline"
+                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
               <section class="railbox">

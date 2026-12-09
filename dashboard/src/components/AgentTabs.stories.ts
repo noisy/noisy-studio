@@ -50,6 +50,8 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
       { key: "mute3", label: "MUTE + 3" },
       { key: "live", label: "LIVE (GROK)" },
       { key: "livework", label: "LIVE + WORKING" },
+      { key: "liveparked", label: "LIVE PARKED" },
+      { key: "liveclosing", label: "LIVE CLOSING" },
       { key: "offline", label: "ENDED" },
     ] as const;
     const ROWS = [
@@ -75,7 +77,9 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         viewed: row.selected ? name : null,
         speaking: col.key.startsWith("speak") ? [name] : [],
         thinking: col.key.startsWith("work") || col.key === "livework" ? [name] : [],
-        live: col.key.startsWith("live") ? name : "",
+        live: col.key === "live" || col.key === "livework" ? name : "",
+        parkedLive: col.key === "liveparked" || col.key === "liveclosing" ? [name] : [],
+        closingLive: col.key === "liveclosing" ? [name] : [],
         muted: col.key.startsWith("mute") ? [name] : [],
         queued: ["wait", "work3", "speak3", "mute3"].includes(col.key) ? { [name]: 3 } : {},
         settledOpen: true,
@@ -89,7 +93,7 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         "div",
         {
           style:
-            "display: grid; grid-template-columns: 100px repeat(11, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
+            "display: grid; grid-template-columns: 100px repeat(13, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
         },
         [
           h("div"),
