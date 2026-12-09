@@ -41,6 +41,7 @@ DAEMON = f"http://127.0.0.1:{os.environ.get('NOISY_STUDIO_LISTENER_PORT', '7765'
 MIC_RATE, OUT_RATE = 16_000, 24_000
 MIC_BLOCK = MIC_RATE // 10  # 100 ms per append, as the guide suggests
 USD_PER_MINUTE = 0.08
+FALLBACK_VOICE = "eve"  # xAI's default; used when the conversation has no voice yet
 HISTORY_ITEMS = 40
 IDLE_CLOSE_SECONDS = 300
 AGENT_POLL_SECONDS = 1.0
@@ -180,6 +181,7 @@ class RealtimeFront:
                  voice: str, half_duplex: bool) -> None:
         self.daemon, self.agent, self.label = daemon, agent, label
         self.half_duplex = half_duplex
+        self.voice = voice
         self.ws = connect(REALTIME_URL, additional_headers={"Authorization": f"Bearer {credentials.api_key()}"},
                           open_timeout=10, max_size=None)
         self.speaker = Speaker()
@@ -259,6 +261,11 @@ class RealtimeFront:
             self.user_speaking = True
             self.last_speech = time.monotonic()
             self.speaker.flush()  # barge-in: stop Grok at once
+        elif kind == "session.updated":
+            granted = (ev.get("session") or {}).get("voice")
+            if granted and granted.lower() != self.voice.lower():
+                # An unknown voice id is not an error: xAI silently swaps in another voice.
+                log("note", f"voice {self.voice} unavailable in realtime - Grok speaks as {granted}")
         elif kind == "input_audio_buffer.speech_stopped":
             self.user_speaking = False
         elif kind == "conversation.item.input_audio_transcription.completed":
@@ -378,7 +385,7 @@ def main() -> None:
     parser.add_argument("--brief", type=Path, help="a written brief from the agent to seed Grok with")
     parser.add_argument("--minutes", type=float, default=30, help="hard cap on the session")
     parser.add_argument("--effort", choices=("none", "high"), default="none")
-    parser.add_argument("--voice", default="eve")
+    parser.add_argument("--voice", default="", help="a realtime voice id (default: the conversation's own voice)")
     parser.add_argument("--half-duplex", action="store_true", help="speakers, not a headset: mute the mic while Grok talks")
     args = parser.parse_args()
 
@@ -389,6 +396,7 @@ def main() -> None:
     if daemon.post("/conversation-message", {}).status_code == 404:
         sys.exit("The running daemon has no /conversation-message endpoint - restart it from this checkout.")
     agent, label = pick_conversation(status, args.agent)
+    voice = args.voice or (status.get("agent_voices") or {}).get(agent) or FALLBACK_VOICE
     if not agent:
         sys.exit("No active conversation - pass --agent.")
     was_mic_muted = bool(status.get("muted"))
@@ -413,7 +421,7 @@ def main() -> None:
         except httpx.HTTPError:
             print("Daemon unreachable - a restarted daemon starts unmuted anyway.")
 
-    print(f"Grok realtime ↔ „{label}”  ({len(seed):,} chars of context, effort {args.effort}, cap {args.minutes:g} min)")
+    print(f"Grok realtime ↔ „{label}”  ({len(seed):,} chars of context, effort {args.effort}, voice {voice}, cap {args.minutes:g} min)")
     print(f"If this crashes, restore by hand:  curl -X POST {DAEMON}/mute -d '{{\"muted\": {str(was_mic_muted).lower()}}}'"
           f"  and  curl -X POST {DAEMON}/mute-agent -d '{{\"agent\": \"{agent}\", \"muted\": {str(was_agent_muted).lower()}}}'")
     print("Use a headset. Ctrl+C ends the session.\n")
@@ -428,7 +436,7 @@ def main() -> None:
     try:
         daemon.post("/mute", {"muted": True})
         daemon.post("/mute-agent", {"agent": agent, "muted": True})
-        front = RealtimeFront(daemon, agent, label, seed, args.effort, args.voice, args.half_duplex)
+        front = RealtimeFront(daemon, agent, label, seed, args.effort, voice, args.half_duplex)
         threading.Thread(target=watch_agent, args=(front, daemon, {u["id"] for u in utterances}), daemon=True).start()
         device = status.get("active_input_device") or None
         mic = sd.RawInputStream(samplerate=MIC_RATE, channels=1, dtype="int16", blocksize=MIC_BLOCK, device=device,
