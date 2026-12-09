@@ -18,7 +18,7 @@ from noisy_studio.harness import hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import stt_lab
-from noisy_studio.listener import pricing, realtime_front, speech
+from noisy_studio.listener import live_sessions, pricing, speech
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
@@ -192,7 +192,6 @@ BUILD_HINT_HTML = """<!doctype html><meta charset="utf-8">
 <p>Run: <code>cd dashboard &amp;&amp; npm install &amp;&amp; npm run build</code>, then reload.</p>
 </body>"""
 PORT_ENV_VAR = "NOISY_STUDIO_LISTENER_PORT"
-REALTIME_STAT_FIELDS = ("context_tokens", "context_limit_tokens", "minutes", "cost_usd")
 CHARACTER_FILE = CONFIG_DIR / "character.json"
 VOICE_CLAIMS_FILE = CONFIG_DIR / "voice-claims.json"
 SPEAKER_COLORS_FILE = CONFIG_DIR / "speaker-colors.json"
@@ -643,12 +642,12 @@ def status_payload(state: ListenerState) -> dict:
                             "muted_agents": state.muted_agents,
                             "silenced_agents": state.silenced_agents,
                             "listening_mode": state.listening_mode,
-                            # Grok realtime front (proof of concept): which
-                            # conversation it is fronting (its live route),
-                            # and whether this build can run it at all.
+                            # The live session (a real-time model in front
+                            # of a conversation): which conversation owns the
+                            # mic, and its meter.
                             "realtime_agent": state.realtime_agent,
-                            "realtime_available": realtime_front.LAUNCHER.available,
-                            "realtime_stats": realtime_front.LAUNCHER.stats,
+                            "realtime_available": live_sessions.MANAGER.available,
+                            "realtime_stats": live_sessions.MANAGER.stats(),
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             "active_agent": state.active_agent,
@@ -1365,60 +1364,33 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 self._respond({"cancelled": True})
             elif self.path == "/conversation-message":
                 # A text message delivered to a named conversation as if the
-                # user had said it there - the realtime voice front's way to
-                # ask an agent something (scripts/realtime_poc.py).
+                # user had said it there.
                 body = self._read_json_body()
                 agent = str(body.get("agent", "")).strip()
                 text = str(body.get("text", "")).strip()
                 if not agent or not text:
                     self._respond({"error": "agent and text required"}, status=400)
                 else:
-                    utterance_id = state.create_utterance("user", "queued", agent=agent)
-                    state.add_transcript(text, utterance_id, addressee=agent)
-                    self._respond({"utterance_id": utterance_id})
-            elif self.path == "/realtime/stats":
-                # The running front's live report; only known numeric fields are kept.
-                body = self._read_json_body()
-                stats = {key: float(body[key]) for key in REALTIME_STAT_FIELDS
-                         if isinstance(body.get(key), (int, float))}
-                stats["agent"] = str(body.get("agent", ""))
-                realtime_front.LAUNCHER.report(stats)
-                state.refresh_realtime_route(stats["agent"])  # the report doubles as the heartbeat
-                self._respond({"ok": True})
-            elif self.path == "/realtime/route":
-                # A running front takes the mic and the conversation's voice
-                # (on) or hands them back (off). Not a mute: the daemon keeps
-                # the mic level but transcribes nothing, and settles the
-                # conversation's speech as relayed instead of playing it.
-                body = self._read_json_body()
-                agent = str(body.get("agent", "")).strip()
-                if not agent:
-                    self._respond({"error": "agent required"}, status=400)
-                else:
-                    if body.get("on", True):
-                        state.route_to_realtime(agent)
-                    else:
-                        state.end_realtime_route(agent)
-                    self._respond({"realtime_agent": state.realtime_agent})
+                    self._respond({"utterance_id": live_sessions.send_to_conversation(state, agent, text)})
             elif self.path == "/realtime":
-                # Start or stop the Grok realtime front for one conversation.
+                # Start or stop the live session of one conversation.
                 body = self._read_json_body()
                 agent = str(body.get("agent", "")).strip()
-                launcher = realtime_front.LAUNCHER
+                manager = live_sessions.MANAGER
                 if not body.get("on", True):
-                    launcher.stop()
-                    state.end_realtime_route()
-                    state.add_event("realtime", "stopped")
+                    manager.stop()
                     self._respond({"realtime_agent": ""})
-                elif not launcher.available:
-                    self._respond({"error": "realtime front needs a source checkout"}, status=409)
+                elif not manager.available:
+                    self._respond({"error": "live sessions are not available"}, status=409)
                 elif not agent:
                     self._respond({"error": "agent required"}, status=400)
                 else:
-                    launcher.start(agent, self.server.server_address[1])
-                    state.route_to_realtime(agent)  # before Grok connects: no word goes to both
-                    state.add_event("realtime", f"started for {agent}")
-                    self._respond({"realtime_agent": agent})
+                    try:
+                        manager.start(agent)
+                    except Exception as error:  # noqa: BLE001 - e.g. no output device
+                        self._respond({"error": f"live session could not start: {error}"}, status=500)
+                    else:
+                        self._respond({"realtime_agent": agent})
             elif self.path == "/skip-unheard":
                 body = self._read_json_body()
                 agent = str(body.get("agent") or "") or None

@@ -46,3 +46,13 @@ ASK_REFUSED_NOTE = "Za dużo pytań w tej minucie - odpowiedz z kontekstu."
 
 def instructions(label: str) -> str:
     return INSTRUCTIONS.format(label=label, tool=ASK_TOOL_NAME, answer_label=ANSWER_LABEL)
+
+
+# What the reasoning model receives when the real-time model forwards a question.
+REASONING_RELAY = (
+    "[REAL-TIME · {provider}] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. "
+    "Real-time model przekazuje w jego imieniu: «{question}». Sprawdź w kodzie lub na dysku, jeśli trzeba, "
+    "i odpowiedz przez speak: konkretnie, z faktami, do około sześciu zdań. Real-time model przekaże to "
+    "Krzysztofowi i będzie z nim o tym dalej rozmawiał."
+)
+SEED_SPEAKERS = {"user": "Krzysztof", "claude": "Reasoning model"}

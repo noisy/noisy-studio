@@ -18,7 +18,7 @@ import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio import providers
-from noisy_studio.listener import realtime_front, speech, stt
+from noisy_studio.listener import live_sessions, speech, stt
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
 
@@ -464,6 +464,7 @@ def run(config: VadConfig | None = None) -> None:
     state = ListenerState()
     from noisy_studio import playback
     state.stop_playback = playback.stop_all_players  # Focus cuts the conversation you leave
+    live_sessions.MANAGER.bind(state)
     from noisy_studio.listener.task_progress import TaskProgressStore
     state.task_progress = TaskProgressStore(CONFIG_DIR / "task-progress.json")
     state.microphone_sample.sample_rate = config.sample_rate
@@ -598,7 +599,7 @@ def run(config: VadConfig | None = None) -> None:
                 continue
             _log("[shutdown] graceful exit (requested via /shutdown)")
             _save_history(state)
-            realtime_front.LAUNCHER.stop()  # its session must not outlive us
+            live_sessions.MANAGER.stop(reason="daemon shutting down")  # a paid session must not outlive us
             os._exit(0)
 
     threading.Thread(target=_shutdown_watcher, daemon=True).start()
@@ -813,15 +814,17 @@ def run(config: VadConfig | None = None) -> None:
                 rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
                 state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
                 if state.realtime_agent:
-                    # Grok live hears the mic through its own stream. Keep
-                    # the level (you see you are heard) but transcribe
-                    # nothing, or every word would reach the agent twice.
-                    # A turn open when the session began is delivered now.
+                    # A live session owns the mic: its real-time model hears
+                    # these frames instead of the transcriber, or every word
+                    # would reach the reasoning model twice. The level above
+                    # keeps moving - you see you are heard. A turn open when
+                    # the session began is delivered now.
                     if segmenter.is_recording:
-                        _log("[recording] closed — Grok live took the mic")
-                        state.add_event("recording_done", "closed — Grok live took the mic")
+                        _log("[recording] closed — a live session took the mic")
+                        state.add_event("recording_done", "closed — a live session took the mic")
                         finalize_open_segment()
                     state.set_recording(False)
+                    live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
                     continue
                 # Unprepared recognition stays idle, but local speech needs no
                 # cloud key. An in-progress turn retains its captured engine.

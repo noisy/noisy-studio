@@ -24,6 +24,7 @@ class Capabilities:
     context_limit_tokens: int
     reports_usage: bool  # real token counts on ReplyDone; else the meter estimates
     bills_open_minutes: bool  # listening (server VAD) is billed per open minute
+    usd_per_open_minute: float = 0.0  # list price, for the cost estimate; 0 when billed per token
 
 
 @dataclass(frozen=True)

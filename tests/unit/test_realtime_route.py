@@ -6,8 +6,8 @@ import json
 import pytest
 
 from noisy_studio import tts
-from noisy_studio.listener import audio_cache, http_api, speech, state as state_module
-from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
+from noisy_studio.listener import audio_cache, http_api, live_sessions, speech, state as state_module
+from noisy_studio.listener.state import HANDED_TO_REALTIME, LIVE_SESSION_ELSEWHERE, ListenerState
 
 
 @pytest.fixture
@@ -28,8 +28,14 @@ def state():
 def test_a_routed_conversation_is_handed_over_not_muted(state):
     state.route_to_realtime("mri")
 
-    assert (state.realtime_agent, state.agent_mute_reason("mri"), state.silenced_agents, state.muted_agents) == (
-        "mri", HANDED_TO_REALTIME, [], [])
+    assert (state.realtime_agent, state.agent_mute_reason("mri"), "mri" in state.silenced_agents, state.muted_agents) == (
+        "mri", HANDED_TO_REALTIME, False, [])
+
+
+def test_other_conversations_wait_unheard_while_a_live_session_has_the_speaker(state):
+    state.route_to_realtime("mri")
+
+    assert (state.agent_mute_reason("other"), state.silenced_agents) == (LIVE_SESSION_ELSEWHERE, ["other"])
 
 
 def test_a_front_that_stops_reporting_gives_the_mic_back(state, monkeypatch):
@@ -80,11 +86,14 @@ def test_speech_relayed_by_grok_settles_instead_of_waiting_unheard(state, monkey
 
     monkeypatch.setattr(speech.tts, "synthesize", fake_synthesize)
     monkeypatch.setattr(speech, "_play_audio", fake_play)
+    relayed = []
+    state.relay_to_live_session = lambda agent, text: relayed.append((agent, text)) or True
     state.route_to_realtime("mri")
 
     speech.submit(state, "Tests are green.", agent="mri").result(timeout=5)
 
-    assert (played, state.utterances()[0]["status"]) == ([], f"skipped — {HANDED_TO_REALTIME}")
+    assert (played, relayed, state.utterances()[0]["status"]) == (
+        [], [("mri", "Tests are green.")], f"skipped — {HANDED_TO_REALTIME}")
 
 
 def _post(port, path, body):
@@ -94,16 +103,37 @@ def _post(port, path, body):
     return response.status, json.loads(response.read())
 
 
-def test_the_front_takes_and_hands_back_the_route_over_http():
-    state = ListenerState()
-    server = http_api.start_http_api(state, 0)
-    port = server.server_address[1]
+class FakeManager:
+    available = True
+
+    def __init__(self):
+        self.calls = []
+
+    def start(self, agent):
+        self.calls.append(("start", agent))
+
+    def stop(self, agent=None, reason="ended"):
+        self.calls.append(("stop",))
+
+    def stats(self):
+        return None
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        pytest.param({"agent": "mri", "on": True}, (200, [("start", "mri")]), id="start"),
+        pytest.param({"on": False}, (200, [("stop",)]), id="stop"),
+        pytest.param({"on": True}, (400, []), id="no conversation"),
+    ],
+)
+def test_the_dashboard_switch_drives_the_live_sessions(monkeypatch, body, expected):
+    manager = FakeManager()
+    monkeypatch.setattr(live_sessions, "MANAGER", manager)
+    server = http_api.start_http_api(ListenerState(), 0)
     try:
-        taken = _post(port, "/realtime/route", {"agent": "mri", "on": True})
-        handed_back = _post(port, "/realtime/route", {"agent": "mri", "on": False})
-        nameless = _post(port, "/realtime/route", {"on": True})
+        status, _answer = _post(server.server_address[1], "/realtime", body)
     finally:
         server.shutdown()
 
-    assert (taken, handed_back, nameless[0]) == (
-        (200, {"realtime_agent": "mri"}), (200, {"realtime_agent": ""}), 400)
+    assert (status, manager.calls) == expected

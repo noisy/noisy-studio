@@ -36,6 +36,9 @@ FOCUSED_ELSEWHERE = "focus on another conversation"
 # conversation's answers itself, so the daemon neither transcribes nor plays
 # them. Not a mute: you still hear the conversation, through Grok.
 HANDED_TO_REALTIME = "voice handed to Grok live"
+# While a live session talks through the headset, the other conversations
+# wait as unheard (as in Focus) instead of speaking over it.
+LIVE_SESSION_ELSEWHERE = "a live session has the speaker"
 # The front refreshes its route every few seconds; one silent for this long is
 # gone (crashed, killed) and the mic and voice come back to the daemon.
 REALTIME_ROUTE_FRESH_SECONDS = 8.0
@@ -187,6 +190,9 @@ class ListenerState:
         # Cuts the clip on the speakers. The daemon wires in the player;
         # until then (tests, boot) there is nothing to stop.
         self.stop_playback: Callable[[], None] = lambda: None
+        # Hands a conversation's speech to its live session (agent, text) ->
+        # taken. The daemon wires in its live sessions; until then nothing is.
+        self.relay_to_live_session: Callable[[str, str], bool] = lambda _agent, _text: False
         self._claude_speaking = False  # any agent playing audio right now
         self._speaking_agents: set[str] = set()  # which agents are speaking now
         self._recording = False
@@ -1481,8 +1487,11 @@ class ListenerState:
             return None
         if key in self._muted_agents:
             return CONVERSATION_MUTED
-        if key == self._realtime_agent_locked():
+        live = self._realtime_agent_locked()
+        if key == live:
             return HANDED_TO_REALTIME
+        if live:
+            return LIVE_SESSION_ELSEWHERE
         if self._listening_mode == FOCUS and key != self._active_agent:
             return FOCUSED_ELSEWHERE
         return None

@@ -58,7 +58,8 @@ CAPABILITIES = Capabilities(
     # Recall held at 400k characters and failed at 600k: a ~128k-token window.
     context_limit_tokens=128_000,
     reports_usage=False,  # usage is always 0, in every turn mode
-    bills_open_minutes=True,  # server_vad bills the whole open session, $0.08/min
+    bills_open_minutes=True,  # server_vad bills the whole open session
+    usd_per_open_minute=0.08,
 )
 
 

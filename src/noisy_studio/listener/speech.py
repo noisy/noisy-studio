@@ -531,9 +531,9 @@ def _play_prepared(
     if state.utterance_is_settled(utterance_id):
         return prepared.voice
     agent_reason = state.agent_mute_reason(agent)
-    if agent_reason == HANDED_TO_REALTIME:
-        # Grok live speaks this conversation's answers itself. Settled, not
-        # parked: nothing waits for you to catch up on.
+    if agent_reason == HANDED_TO_REALTIME and state.relay_to_live_session(state.realtime_agent, text):
+        # The live session's real-time model passes this on itself. Settled,
+        # not parked: nothing waits for you to catch up on.
         _log(f"[speak] relayed by Grok live: „{text[:60]}”")
         state.update_utterance(utterance_id, status=f"skipped — {HANDED_TO_REALTIME}")
         return prepared.voice

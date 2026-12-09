@@ -22,6 +22,7 @@ from typing import Protocol
 from noisy_studio.realtime import prompts
 from noisy_studio.realtime.events import (
     AssistantAudio,
+    AssistantTranscript,
     Closed,
     Event,
     ReplyDone,
@@ -29,6 +30,7 @@ from noisy_studio.realtime.events import (
     SpeechStarted,
     SpeechStopped,
     ToolCall,
+    UserTranscript,
 )
 from noisy_studio.realtime.provider import ProviderSession, RealtimeProvider, SessionConfig
 
@@ -43,6 +45,10 @@ REPLY_START_TIMEOUT_SECONDS = 8.0
 # loop of "let me ask" cannot flood the reasoning model with turns.
 ASK_LIMIT_PER_MINUTE = 4
 ASK_WINDOW_SECONDS = 60.0
+# Without usage from the provider (Grok reports 0) the context is estimated
+# from the text that went in. Polish costs more tokens per character than
+# English: err high. Audio may cost more than its transcript - a floor.
+CHARS_PER_TOKEN = 3.0
 
 
 class Delivery(Enum):
@@ -81,11 +87,28 @@ class LiveSession:
         self._asks: deque[float] = deque()
         self._tags = 0
         self.closed = False
+        self.started_at = clock()
+        self.context_chars = 0
+        self._reported_tokens: int | None = None
 
     def start(self, provider: RealtimeProvider, config: SessionConfig) -> None:
+        """Connect (blocks for the handshake). Answers delivered meanwhile wait."""
         session = provider.connect(config, self.on_event)
         with self._lock:
+            if self.closed:  # stopped while connecting
+                session.close()
+                return
             self._provider = session
+            self.context_chars += len(config.instructions) + len(config.seed)
+        self.pump()
+
+    @property
+    def context_tokens(self) -> int:
+        """The provider's own count when it reports one, else the estimate."""
+        with self._lock:
+            if self._reported_tokens is not None:
+                return self._reported_tokens
+            return int(self.context_chars / CHARS_PER_TOKEN)
 
     # -- the daemon's side
     def feed(self, pcm: bytes) -> None:
@@ -96,12 +119,13 @@ class LiveSession:
     def deliver(self, text: str, when: Delivery = Delivery.WHEN_IDLE) -> None:
         """An answer from the reasoning model, for the real-time model to pass on."""
         with self._lock:
-            if self._provider is None or self.closed:
+            if self.closed:
                 return
-            if when is Delivery.SILENT:
+            self.context_chars += len(text)
+            if when is Delivery.SILENT and self._provider is not None:
                 self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
                 return
-            self._pending.append(text)
+            self._pending.append(text)  # also while still connecting
         self.pump()
 
     def pump(self) -> None:
@@ -150,10 +174,14 @@ class LiveSession:
                 case ReplyStarted():
                     self._reply_active = True
                     self._requested_at = None
-                case ReplyDone():
+                case ReplyDone(usage=usage):
                     self._reply_active = False
                     self._requested_at = None
                     self._reply_ended_at = self._clock()
+                    if usage is not None:
+                        self._reported_tokens = usage.input_tokens + usage.output_tokens
+                case UserTranscript(text=text) | AssistantTranscript(text=text):
+                    self.context_chars += len(text)
                 case ToolCall():
                     self._answer_tool(event)
                 case Closed():
@@ -173,5 +201,7 @@ class LiveSession:
             self._asks.append(now)
             sent = self._reasoning.ask(question)
             result = {"status": "sent", "note": prompts.ASK_SENT_NOTE} if sent else {"status": "failed"}
+        output = json.dumps(result, ensure_ascii=False)
+        self.context_chars += len(question) + len(output)
         if self._provider is not None:
-            self._provider.tool_result(call.call_id, json.dumps(result, ensure_ascii=False))
+            self._provider.tool_result(call.call_id, output)

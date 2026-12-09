@@ -12,6 +12,8 @@ from noisy_studio.realtime.events import (
     SpeechStarted,
     SpeechStopped,
     ToolCall,
+    Usage,
+    UserTranscript,
 )
 from noisy_studio.realtime.provider import Capabilities, SessionConfig
 from noisy_studio.realtime.session import (
@@ -221,3 +223,25 @@ def test_a_closed_session_takes_no_more_audio_or_answers(live):
     session.deliver("Late answer.")
 
     assert provider.calls == [("close",)]
+
+
+def test_an_answer_delivered_while_connecting_goes_out_once_connected():
+    provider, speaker, reasoning = FakeProvider(), FakeSpeaker(), FakeReasoning()
+    session = LiveSession(speaker, reasoning, clock=Clock())
+
+    session.deliver("Early answer.")
+    session.start(provider, SessionConfig(instructions="", voice="eve"))
+
+    assert _answers(provider.session) == [("context", f"{prompts.ANSWER_LABEL} Early answer."), ("respond", "answer-1")]
+
+
+def test_the_context_meter_estimates_from_text_until_the_provider_reports_usage():
+    provider = FakeProvider()
+    session = LiveSession(FakeSpeaker(), FakeReasoning(), clock=Clock())
+    session.start(provider, SessionConfig(instructions="x" * 300, voice="eve", seed="y" * 300))
+    session.on_event(UserTranscript("z" * 300))
+    estimated = session.context_tokens
+
+    session.on_event(ReplyDone(usage=Usage(input_tokens=5_000, output_tokens=120)))
+
+    assert (estimated, session.context_tokens) == (300, 5_120)
