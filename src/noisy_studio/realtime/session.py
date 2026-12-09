@@ -94,10 +94,13 @@ class Recorder(Protocol):
         """What the user said to the real-time model."""
 
     def said(self, text: str) -> int:
-        """A reply of the real-time model; returns its record's id."""
+        """A reply of the real-time model, still playing; returns its record's id."""
+
+    def finished(self, record_id: int) -> None:
+        """That reply played to the end."""
 
     def cut(self, record_id: int, text: str) -> None:
-        """The user interrupted that reply: only `text` was heard."""
+        """The user interrupted that reply (or left): only `text` was heard."""
 
 
 class _NoRecord:
@@ -106,6 +109,9 @@ class _NoRecord:
 
     def said(self, text: str) -> int:
         return 0
+
+    def finished(self, record_id: int) -> None:
+        pass
 
     def cut(self, record_id: int, text: str) -> None:
         pass
@@ -131,6 +137,7 @@ class _Reply:
         self.text = ""
         self.record_id = 0
         self.heard_fraction: float | None = None  # set when the user cut in
+        self.settled = False  # its record says how it ended (finished or cut)
 
 
 class LiveSession:
@@ -262,6 +269,7 @@ class LiveSession:
         every event and on a timer (the speaker draining has no event)."""
         with self._lock:
             self._give_up_on_a_lost_request()
+            self._settle_a_played_reply()
             if not self._pending or self._provider is None or self.closed or self.parked:
                 return
             if self._reply_active or self._user_speaking or self._speaker.busy:
@@ -306,6 +314,10 @@ class LiveSession:
             self.closed = True
             unvoiced = [answer for answer in (self._voicing, self._speaking_answer, *self._pending) if answer is not None]
             self._speaking_answer = None
+            reply = self._reply
+            if reply is not None and reply.record_id and not reply.settled:
+                self._recorder.finished(reply.record_id)  # no card is left "playing"
+                reply.settled = True
             self._pending.clear()
             self._voicing = None
         for answer in unvoiced:
@@ -369,6 +381,17 @@ class LiveSession:
         reply.heard_fraction = fraction
         if reply.record_id:
             self._recorder.cut(reply.record_id, heard_part(reply.text, fraction))
+            reply.settled = True
+
+    def _settle_a_played_reply(self) -> None:
+        """A reply whose audio has all played is recorded as heard in full."""
+        reply = self._reply
+        if reply is None or not reply.record_id or reply.settled:
+            return
+        if self._reply_active or self._speaker.busy:
+            return
+        self._recorder.finished(reply.record_id)
+        reply.settled = True
 
     def _record_reply(self, text: str) -> None:
         reply = self._reply
@@ -382,6 +405,7 @@ class LiveSession:
         reply.record_id = self._recorder.said(heard)
         if reply.heard_fraction is not None:
             self._recorder.cut(reply.record_id, heard)
+            reply.settled = True
 
     def _answer_tool(self, call: ToolCall) -> None:
         question = str(call.arguments.get("question", "")).strip()

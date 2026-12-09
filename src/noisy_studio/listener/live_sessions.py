@@ -120,6 +120,9 @@ class ConversationRecorder:
     reasoning model by itself (that costs it a turn; see "at pauses")."""
 
     HEARD_STATUS = "delivered — to the live session"
+    # A reply is "playing" until its audio has played: a settled card never
+    # changes status again, and a reply can still be cut short.
+    SAYING_STATUS = "playing — live session"
     SAID_STATUS = "played — live session"
     CUT_STATUS = "played — live session, interrupted"
 
@@ -134,8 +137,11 @@ class ConversationRecorder:
 
     def said(self, text: str) -> int:
         self._on_record(f"{prompts.SEED_LIVE_SPEAKER}: {text}")
-        return self._state.create_utterance("claude", self.SAID_STATUS, text=text, agent=self._agent,
+        return self._state.create_utterance("claude", self.SAYING_STATUS, text=text, agent=self._agent,
                                             speaker=self._speaker_label, voice=self._voice, live=True)
+
+    def finished(self, record_id: int) -> None:
+        self._state.update_utterance(record_id, status=self.SAID_STATUS)
 
     def cut(self, record_id: int, text: str) -> None:
         self._state.update_utterance(record_id, text=text, status=self.CUT_STATUS)

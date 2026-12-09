@@ -102,6 +102,9 @@ class FakeRecorder:
         self.records.append(("said", text))
         return len(self.records)
 
+    def finished(self, record_id):
+        self.records.append(("finished", record_id))
+
     def cut(self, record_id, text):
         self.records.append(("cut", record_id, text))
 
@@ -320,7 +323,7 @@ def test_a_reply_cut_before_its_text_arrived_is_recorded_already_cut(recorded):
     assert recorder.records[0] == ("said", "jeden dwa trzy cztery pięć …")
 
 
-def test_speaking_after_a_reply_finished_playing_cuts_nothing(recorded):
+def test_a_reply_that_played_to_the_end_is_recorded_as_finished_and_speaking_then_cuts_nothing(recorded):
     session, speaker, recorder = recorded
     session.on_event(ReplyStarted())
     session.on_event(AssistantAudio(b"\x00" * 1000))
@@ -330,7 +333,7 @@ def test_speaking_after_a_reply_finished_playing_cuts_nothing(recorded):
 
     session.on_event(SpeechStarted())
 
-    assert recorder.records == [("said", TEN_WORDS)]
+    assert recorder.records == [("said", TEN_WORDS), ("finished", 1)]
 
 
 

@@ -275,9 +275,10 @@ def test_the_live_talk_is_recorded_in_the_conversation_and_seeds_the_next_sessio
     manager.start("mri")
     next_seed = provider.sessions[-1].config.seed if wait_until(lambda: len(provider.sessions) == 2) else None
 
-    records = [(u["role"], u["text"], u.get("live"), u["speaker"]) for u in state.utterances("mri")]
+    records = [(u["role"], u["text"], u.get("live"), u["speaker"], u["status"]) for u in state.utterances("mri")]
     assert (records, next_seed) == (
-        [("user", "Jak idzie?", True, ""), ("claude", "Dobrze, testy przechodzą.", True, "Grok")],
+        [("user", "Jak idzie?", True, "", "delivered — to the live session"),
+         ("claude", "Dobrze, testy przechodzą.", True, "Grok", "played — live session")],
         "Krzysztof: Jak idzie?\nReal-time model: Dobrze, testy przechodzą.")
 
 
