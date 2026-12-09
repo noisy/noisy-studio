@@ -26,6 +26,8 @@ import type { AudioChange } from "./components/audioControls";
 import { useAgentActivity } from "./composables/useAgentActivity";
 import StageLive from "./components/StageLive.vue";
 import TaskProgressPanel from "./components/task-progress/TaskProgressPanel.vue";
+import RealtimeToggle from "./components/RealtimeToggle.vue";
+import { useRealtimeFront } from "./composables/useRealtimeFront";
 import TaskReviewPage from "./components/task-progress/TaskReviewPage.vue";
 import { reviewPageTarget } from "./components/task-progress/reviewPage";
 const reviewPage = reviewPageTarget(window.location.search);
@@ -122,6 +124,7 @@ const cancel = (utterance: Utterance) => cancelTranscript(utterance.id).catch(sw
 
 const toggleVoiceMute = () => setVoiceMuted(!status.value?.voice_muted).catch(swallow);
 const pickListeningMode = (mode: ListeningMode) => setListeningMode(mode).catch(swallow);
+const realtime = useRealtimeFront(status, viewedAgent);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
 
 // Push-to-talk: while the button (or the space bar) is physically held we
@@ -544,6 +547,11 @@ function changeAudio({id,value}: AudioChange) {
                   @change="(v) => changeCharacter({ voice: v })"
                   @toggle-mute="toggleAgentMute"
                 />
+              </section>
+              <section v-if="realtime.available.value" class="railbox">
+                <div class="railtitle">Live voice</div>
+                <RealtimeToggle :here="realtime.here.value" :elsewhere="realtime.elsewhere.value" :disabled="offline"
+                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
               <section class="railbox">

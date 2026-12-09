@@ -149,6 +149,11 @@ export function setListeningMode(mode: ListeningMode): Promise<void> {
   return post("/listening-mode", { mode });
 }
 
+/** Grok realtime front (proof of concept): live on one conversation, or off. */
+export function setRealtime(agent: string, on: boolean): Promise<void> {
+  return post("/realtime", { agent, on });
+}
+
 export async function setCharacter(patch: Partial<Character> & { agent?: string }): Promise<Character> {
   const body = await postJson<{ character: Character }>("/character", patch);
   return canonicalCharacter(body.character);

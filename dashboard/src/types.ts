@@ -160,6 +160,10 @@ export interface DaemonStatus {
   silenced_agents?: string[];
   /** Who you hear: everyone (adhd) or only the mic's conversation (focus). */
   listening_mode?: ListeningMode;
+  /** The conversation the Grok realtime front is live on, or "" (proof of concept). */
+  realtime_agent?: string;
+  /** False in a packaged app: the realtime front runs from a source checkout only. */
+  realtime_available?: boolean;
   active_agent: string | null;
   /** Daemon package version, for the footer skew check. */
   version?: string;

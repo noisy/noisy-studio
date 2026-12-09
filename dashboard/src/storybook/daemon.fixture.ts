@@ -58,6 +58,7 @@ export async function setCharacter(patch:Partial<Character>) { Object.assign(cha
 export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
 export async function setListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
+export async function setRealtime(agent:string,on:boolean) { status.realtime_agent=on ? agent : ''; }
 export async function setActiveAgent(name:string) { status.active_agent=name; if(status.listening_mode) await setListeningMode(status.listening_mode); }
 export async function dismissAgent(name:string) { delete status.agents[name]; delete status.agent_labels[name]; }
 export async function setConversationHotkey(conversation:string, chord:string|null): Promise<ConversationHotkeyResult> { const meta=status.agents_meta?.[conversation]; if(meta) meta.talk_key=chord||null; return {conversation, talk_key:chord||null, moved_from:null, problem:null}; }
