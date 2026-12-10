@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { StatusKind } from "./bubbleStatus";
 import VoiceAvatar from "./VoiceAvatar.vue";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { parseBlocks } from "./richText";
 
 const props = withDefaults(
@@ -15,6 +15,8 @@ const props = withDefaults(
     time: string;
     /** The full date and time, shown on hover (the bubble shows a relative time). */
     timeTitle?: string;
+    /** A long message shown folded: this line is its header, the full text unfolds on click. */
+    summary?: string;
     cost?: string;
     detail?: string;
     notice?: string;
@@ -58,6 +60,7 @@ defineEmits<{ replay: []; cancel: []; pause: []; skip: [] }>();
 /* Markup is parsed into tokens and rendered as text nodes - never v-html.
    Bubbles carry chat messages from strangers. */
 const blocks = computed(() => parseBlocks(props.text ?? ""));
+const unfolded = ref(false);
 const TAGS = { text: "span", bold: "strong", italic: "em", code: "code" } as const;
 const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
 
@@ -103,7 +106,10 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
     </div>
     <div v-if="compact" class="compact-label"><span>{{ who || (side === 'left' ? 'You' : 'Agent') }}</span><span v-if="statusLabel && statusKind !== 'done'" class="st" :class="statusKind">{{ statusLabel }}</span></div>
     <div v-if="notice" class="delivery-notice" role="status">{{ notice }}</div>
-    <div class="txt" :class="{ pending }">
+    <button v-if="summary" type="button" class="fold" :aria-expanded="unfolded" :title="unfolded ? 'Fold the message' : 'Show the full message'" @click="unfolded = !unfolded">
+      <span class="fold-mark" aria-hidden="true">{{ unfolded ? "▾" : "▸" }}</span><span class="fold-title">{{ summary }}</span>
+    </button>
+    <div v-if="!summary || unfolded" class="txt" :class="{ pending, unfolded: summary }">
       <template v-for="(b, bi) in blocks" :key="bi">
         <ul v-if="b.kind === 'ul'" class="md-ul">
           <li v-for="(item, ii) in b.items" :key="ii"><component v-for="(sp, si) in item" :key="si" :is="tagOf(sp.kind)">{{ sp.text }}</component><span v-if="live && bi === blocks.length - 1 && ii === b.items.length - 1" class="caret" /></li>
@@ -149,6 +155,14 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
 .tm { margin-left:auto; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .delivery-notice { border:1px solid color-mix(in srgb, var(--warning) 65%, transparent); border-left:3px solid var(--warning); background:color-mix(in srgb, var(--warning) 6%, transparent); border-radius:6px; padding:10px 12px; margin:8px 0 12px; color:var(--ink); font:13px/1.5 var(--sans); overflow-wrap:anywhere; }
 .txt { font:14px/1.65 var(--sans); color:var(--ink); overflow-wrap:anywhere; }
+/* A folded message: its header is one or two lines of what it asks; the full text unfolds below. */
+.fold { display:flex; align-items:baseline; gap:6px; width:100%; padding:0; border:0; background:none; text-align:left; font:14px/1.65 var(--sans); color:var(--ink); cursor:pointer; }
+.fold:hover .fold-title { color:var(--cyan-hi); }
+.fold:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; border-radius:4px; }
+.fold-mark { flex:none; color:var(--muted); font-size:11px; }
+.fold-title { min-width:0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.fold[aria-expanded="true"] .fold-title { display:block; }
+.txt.unfolded { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
 /* Paragraphs and lists now carry the spacing, so pre-wrap would double it.
    Line breaks inside a paragraph are still honoured. */
 .md-p { margin:0; white-space:pre-wrap; }

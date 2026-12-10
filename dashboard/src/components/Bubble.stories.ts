@@ -201,3 +201,19 @@ export const WhenSaid: StoryObj = {
     template: `<div style="${feedStyle}"><template v-for="u in rows" :key="u.id"><UserBubble v-if="u.role === 'user'" :utterance="u" /><AgentBubble v-else :utterance="u" /></template></div>`,
   }),
 };
+
+/** Messages the real-time model sent to the reasoning model on your behalf: folded to what they
+ * ask (a forwarded question, a request for context, a batch of live talk) - click to unfold. */
+export const RelayedByRealTime: StoryObj = {
+  render: () => ({
+    components: { UserBubble },
+    setup: () => ({
+      rows: [
+        "[REAL-TIME MODEL] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. Real-time model przekazuje w jego imieniu: «Krzysztof chce, żeby wiadomości przekazywane przez real-time model były domyślnie zwinięte, z nagłówkiem, i rozwijały się po kliknięciu.». Sprawdź w kodzie lub na dysku, jeśli trzeba, i odpowiedz przez speak: konkretnie, z faktami, do około sześciu zdań. Real-time model przekaże to Krzysztofowi i będzie z nim o tym dalej rozmawiał.",
+        "[REAL-TIME MODEL] Real-time model, z którym Krzysztof rozmawia głosowo, prosi o kontekst: «integracja real-time z interfejsem». Nie odpowiadaj przez speak. Przekaż mu potrzebne pliki narzędziem brief_realtime.",
+        "[REAL-TIME MODEL] Zapis rozmowy na żywo od ostatniej aktualizacji - nie odpowiadaj na każde zdanie:\nKrzysztof: jak działa parkowanie?\nReal-time: sesja przestaje słuchać, odpowiedzi czekają.",
+      ].map((text, i) => utterance({ id: i + 1, text, detail: "" })),
+    }),
+    template: `<div style="${feedStyle}"><UserBubble v-for="u in rows" :key="u.id" :utterance="u" /></div>`,
+  }),
+};
