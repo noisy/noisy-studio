@@ -64,8 +64,9 @@ conversation's row wears a cyan bolt (violet while its reasoning model
 works) and reads "In background", and the session box says "Grok live · reasoning model in background". Buttons name the
 session ("⚡ Start live session"), not Grok: never wording like "talk to
 Grok" or "you talk to Grok". Red appears only if the user really mutes. The
-other conversations wait as unheard while a session talks (as in Focus), so
-their rows wear the ordinary mute glyph. Several sessions may be open (one
+other conversations wait as unheard while a session talks, but nobody muted
+them: their rows show the amber count of messages waiting, never the red
+mute glyph (they are not in `silenced_agents`). Several sessions may be open (one
 per conversation): the selected conversation's session hears the mic, the
 others wait parked - a dim cyan bolt on their rows, "⚡ Resume live session"
 in their box. An unused session's last minute is amber (degraded but

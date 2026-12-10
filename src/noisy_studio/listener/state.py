@@ -1544,12 +1544,14 @@ class ListenerState:
     @property
     def silenced_agents(self) -> list:
         """Every conversation you do not hear now: muted by hand, or outside
-        the focus. `muted_agents` stays the hand-set list. One fronted by
-        Grok live is heard - through Grok - so it is not silenced."""
+        the focus. `muted_agents` stays the hand-set list. Not silenced: one
+        fronted by a live session (heard through it), and the others while a
+        live session talks - nobody muted them, their speech only waits, and
+        the dashboard shows that as messages waiting, not as a red mute."""
+        not_muted = (None, HANDED_TO_REALTIME, LIVE_SESSION_ELSEWHERE)
         with self._lock:
             known = set(self._agents) | self._muted_agents
-            return sorted(key for key in known
-                          if self._mute_reason_locked(key) not in (None, HANDED_TO_REALTIME))
+            return sorted(key for key in known if self._mute_reason_locked(key) not in not_muted)
 
     @property
     def listening_mode(self) -> str:

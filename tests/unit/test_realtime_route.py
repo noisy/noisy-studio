@@ -32,10 +32,12 @@ def test_a_routed_conversation_is_handed_over_not_muted(state):
         "mri", HANDED_TO_REALTIME, False, [])
 
 
-def test_other_conversations_wait_unheard_while_a_live_session_has_the_speaker(state):
+def test_other_conversations_wait_while_a_live_session_talks_without_showing_as_muted(state):
     state.route_to_realtime("mri")
+    state.create_utterance("claude", f"unheard — {LIVE_SESSION_ELSEWHERE}", text="Gotowe.", agent="other")
 
-    assert (state.agent_mute_reason("other"), state.silenced_agents) == (LIVE_SESSION_ELSEWHERE, ["other"])
+    assert (state.agent_mute_reason("other"), state.silenced_agents, state.queued_by_agent) == (
+        LIVE_SESSION_ELSEWHERE, [], {"other": 1})
 
 
 def test_a_front_that_stops_reporting_gives_the_mic_back(state, monkeypatch):
