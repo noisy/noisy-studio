@@ -215,6 +215,10 @@ the window holds, so:
   decision - not the whole file when a part will do, never a tree.
 - Start small and add as the talk moves; several small briefs beat one
   big one you may not need.
+- Unless a big one is asked for: when the real-time model (or the user,
+  through it) asks for a whole module or file, or the talk is meant to stay
+  on one topic, brief it in full from the start - with large=True when it
+  is over the threshold below.
 - Prefer a short summary with paths over raw code the voice model will
   not read out anyway; paste code only where details matter.
 - Keep briefs together well under {round(budget.BRIEF_CONFIRM_SHARE * 100)}% of the window, leaving room for
