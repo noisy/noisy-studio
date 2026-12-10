@@ -31,22 +31,16 @@ describe('AudioControls',()=>{
     await delivery.findAll('button')[1].trigger('click');
     expect(w.emitted('change')).toEqual([[{id:'liveIdle',value:'30'}],[{id:'liveDelivery',value:'pauses'}]]);
   });
-  it('sets how long a pause ends your turn in a real-time session',async()=>{
-    const w=mount(AudioControls,{props:{status:{realtime_end_silence_ms:500} as DaemonStatus}});
-    const row=w.findAll('.audio-row').find(r=>r.text().includes('Real-time replies after'))!;
-    await row.get('select').setValue('300');
-    expect(w.emitted('change')).toEqual([[{id:'liveSilence',value:'300'}]]);
-  });
   it('keeps end silence editable during push to talk and says when it applies',async()=>{
     const w=mount(AudioControls,{props:{status:{detection_mode:'ptt'} as DaemonStatus}});
     const row=()=>w.findAll('.audio-row').find(r=>r.text().includes('End silence'))!;
     expect(row().findAll('option').map(o=>o.attributes('value'))).toEqual(['0','500','1000','1500','2000','3000','4000','5000','6000','7000','8000','9000','10000']);
     expect(row().get('select').attributes('disabled')).toBeUndefined();
-    expect(w.text()).toContain('Applies only when Turn detection is Auto.');
+    expect(w.text()).toContain('Applies only when Turn detection is Auto or in a real-time session.');
     await row().get('select').setValue('10000');
     expect(w.emitted('change')).toEqual([[{id:'silence',value:'10000'}]]);
     await w.setProps({status:{detection_mode:'auto',end_silence_ms:10000} as DaemonStatus});
-    expect(w.text()).not.toContain('Applies only when Turn detection is Auto.');
+    expect(w.text()).not.toContain('Applies only when Turn detection is Auto or in a real-time session.');
     expect((row().get('select').element as HTMLSelectElement).value).toBe('10000');
   });
 });

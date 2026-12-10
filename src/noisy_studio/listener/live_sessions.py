@@ -94,6 +94,18 @@ def seed_text(utterances: list[dict]) -> str:
     return "\n".join(reversed(lines))[-SEED_MAX_CHARS:]
 
 
+# Settings > End silence ends your turn in a real-time session too
+# (Krzysztof, 2026-12-10). Grok's server VAD takes it as silence_duration_ms -
+# not in the docs, but honoured: probed 2026-12-10, 300 ms -> the reply starts
+# ~1.0 s after you stop, 1500 ms -> ~2.1 s; 0-10000 accepted. Zero would cut
+# you off at every breath, so a real-time session waits at least this long.
+MIN_REALTIME_END_SILENCE_MS = 300
+
+
+def _end_silence(state: ListenerState) -> int:
+    return max(MIN_REALTIME_END_SILENCE_MS, int(state.end_silence_ms))
+
+
 def _language_hint(state: ListenerState) -> str:
     """Settings > Language, for the provider's transcription ("" when auto)."""
     language = state.language or ""
@@ -184,7 +196,7 @@ class _Live:
     warned_for: float | None = None  # the last_activity a closing warning was given for
     language: str = ""  # the transcription language it was given (Settings > Language)
     persona: str = ""  # the master rules it was given (character, voice)
-    end_silence_ms: int = 0  # Settings: silence that ends the user's turn
+    end_silence_ms: int = 0  # Settings > End silence: the pause that ends the user's turn
     voice: str = ""
     speed: float = 1.0
 
@@ -374,7 +386,7 @@ class LiveSessions:
                               unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
         live = _Live(agent, provider, session, speaker, language=_language_hint(state))
         live.persona, live.voice, live.speed = self._persona(agent)
-        live.end_silence_ms = state.realtime_end_silence_ms
+        live.end_silence_ms = _end_silence(state)
         with self._lock:
             self._sessions[agent] = live
         self._publish_live_agents()
@@ -443,7 +455,7 @@ class LiveSessions:
             instructions=self._instructions(agent, persona),
             voice=voice,
             language=_language_hint(state),
-            end_silence_ms=state.realtime_end_silence_ms,
+            end_silence_ms=_end_silence(state),
             speed=speed,
             seed=seed[-SEED_MAX_CHARS:],
             tools=(prompts.ASK_TOOL, prompts.REQUEST_CONTEXT_TOOL),
@@ -515,7 +527,7 @@ class LiveSessions:
             live.session.set_language(language)
 
     def _follow_the_end_silence(self, live: _Live) -> None:
-        end_silence_ms = self._require_state().realtime_end_silence_ms
+        end_silence_ms = _end_silence(self._require_state())
         if end_silence_ms != live.end_silence_ms:
             live.end_silence_ms = end_silence_ms
             live.session.set_end_silence(end_silence_ms)

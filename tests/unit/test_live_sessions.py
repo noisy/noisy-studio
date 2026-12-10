@@ -607,14 +607,14 @@ def test_the_session_starts_with_the_conversations_character_and_voice_and_follo
 
 
 
-def test_the_reply_delay_setting_reaches_new_and_open_sessions(daemon):
+def test_end_silence_from_settings_reaches_new_and_open_sessions_never_below_the_minimum(daemon):
     manager, state, provider, _speakers = daemon
-    state.set_realtime_end_silence_ms(800)
+    state.set_end_silence_ms(4000)
     manager.start("mri")
     session = _connected(provider)
 
-    state.set_realtime_end_silence_ms(300)
+    state.set_end_silence_ms(0)
     manager.tick()
 
     assert (session.config.end_silence_ms, [call for call in session.calls if call[0] == "end_silence"]) == (
-        800, [("end_silence", 300)])
+        4000, [("end_silence", 300)])
