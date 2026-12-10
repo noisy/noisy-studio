@@ -60,6 +60,7 @@ function close() {
   open.value = false;
   trigger.value?.focus();
 }
+const currentLabel = computed(() => props.voiceLabels?.[props.voice] ?? props.voice);
 function pick(name: string) {
   close();
   if (name !== props.voice) emit("change", name);
@@ -68,13 +69,13 @@ function pick(name: string) {
 
 <template>
   <div ref="root" class="voiceselector">
-    <button ref="trigger" class="voicecur" type="button" :aria-expanded="open" aria-label="Choose voice" @click="toggle" @keydown.escape="close">
+    <button ref="trigger" class="voicecur" type="button" :aria-expanded="open" aria-label="Choose voice" :title="`Voice: ${currentLabel}`" @click="toggle" @keydown.escape="close">
       <span class="lbl">VOICE</span>
       <svg width="14" height="14" viewBox="0 0 14 14">
         <circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--violet)" stroke-width="1" />
         <circle cx="7" cy="7" r="2" fill="var(--violet)" />
       </svg>
-      <span class="vname">{{ (voiceLabels?.[voice] ?? voice).toUpperCase() || "—" }}</span>
+      <span class="vname">{{ currentLabel.toUpperCase() || "—" }}</span>
       <span class="arrow">{{ open ? "▴" : "▾" }}</span>
     </button>
     <div v-if="open" class="voicelist" :style="listStyle">
@@ -102,9 +103,11 @@ function pick(name: string) {
   background: color-mix(in srgb, var(--violet) 6%, transparent); cursor: pointer;
   border-radius: 8px;
 }
-.voicecur .lbl { font-size: 11px; letter-spacing: normal; color: var(--muted); }
-.voicecur .vname { font-size: 13px; letter-spacing: normal; color: var(--cyan-hi); text-shadow: none; }
-.voicecur .arrow { margin-left: auto; color: var(--cyan-dim); font-size: 11px; }
+.voicecur .lbl { flex: none; font-size: 11px; letter-spacing: normal; color: var(--muted); }
+.voicecur svg { flex: none; }
+/* A long engine label ("macOS system voice") ends in an ellipsis; the button title keeps it whole. */
+.voicecur .vname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; letter-spacing: normal; color: var(--cyan-hi); text-shadow: none; }
+.voicecur .arrow { flex: none; margin-left: auto; color: var(--cyan-dim); font-size: 11px; }
 .voicelist {
   position: absolute;
   top:calc(100% + 6px);

@@ -43,6 +43,7 @@ describe("VoiceSelector", () => {
 
 it('uses the active provider voice label without changing portrait identity', () => {
   const wrapper = mount(VoiceSelector, {props:{voice:'lux',voiceLabels:{lux:'Sarah · US'}}});
-  expect(wrapper.find('.vname').text()).toBe('SARAH · US');
+  expect({ name: wrapper.find('.vname').text(), title: wrapper.find('.voicecur').attributes('title') })
+    .toEqual({ name: 'SARAH · US', title: 'Voice: Sarah · US' });
   wrapper.unmount();
 });

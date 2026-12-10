@@ -18,3 +18,10 @@ export const Collapsed: StoryObj<typeof VoiceSelector> = {
 export const NoVoice: StoryObj<typeof VoiceSelector> = {
   args: { voice: "" },
 };
+
+/** A long engine label at the narrowest rail: the name ends in an
+ *  ellipsis, the arrow stays in the row, the tooltip has the whole label. */
+export const LongLabel: StoryObj<typeof VoiceSelector> = {
+  args: { voice: "lux", voiceLabels: { lux: "macOS system voice" } },
+  decorators: [() => ({ template: '<div style="width:160px;"><story /></div>' })],
+};
