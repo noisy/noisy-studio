@@ -44,9 +44,8 @@ backdrop (`--panel-solid`) + shadow so it reads as a layer.
 
 ## Layout architecture
 
-Conversation-scoped things (log, telemetry strip, catch-up button,
-persona rail: portrait + character + session ring) live INSIDE the
-conversation frame. Machine-global things live in the header: two
+Conversation-scoped things (log, telemetry strip, catch-up button, and
+the rail - see below) live INSIDE the conversation frame. Machine-global things live in the header: two
 labelled groups, YOU · INPUT (mic meter + one mic slot) and AGENTS ·
 OUTPUT (who you hear: Focus | ADHD, then mute all), then Settings (option C,
 2026-11-27; Focus/ADHD 2026-12-04). Focus silences every conversation but
@@ -55,25 +54,53 @@ ordinary mute glyph, and the picked side of the switch is cyan, not red:
 choosing a mode is not a mute. The mic slot's job
 follows the turn mode - Mute mic in Auto, Hold to talk in push to talk
 (muting means nothing there) - and a mute left over from Auto shows as
-"Mic muted" in the same slot, never as a dead button. A live voice
-session (2026-12-09: a real-time model, Grok, fronting a conversation's
-reasoning model) is a mode too, never a mute: the daemon routes the mic and
-that conversation's voice to the session (it does not flip any mute), the
-mic slot reads "⚡ Live session" in cyan with the meter still moving, the
-conversation's row wears a cyan bolt (violet while its reasoning model
-works) and reads "In background", and the session box says "Grok live · reasoning model in background". Buttons name the
-session ("⚡ Start live session"), not Grok: never wording like "talk to
-Grok" or "you talk to Grok". Red appears only if the user really mutes. The
+"Mic muted" in the same slot, never as a dead button. Real-time
+(2026-12-09; named "Real-time" since 2026-12-10, variant A: a real-time
+model fronting a conversation's reasoning model) is a mode too, never a
+mute: the daemon routes the mic and that conversation's voice to the
+session (it does not flip any mute), the mic slot reads "⚡ Real-time" in
+cyan with the meter still moving, the conversation's row wears a cyan bolt
+(violet while its reasoning model works) and reads "In background ·
+real-time answers", and the rail's Real-time box says "Reasoning model in
+background". Buttons name the mode ("⚡ Start real-time", "■ End
+real-time"); the UI never names the provider. Red appears only if the user really mutes. The
 other conversations wait as unheard while a session talks, but nobody muted
 them: their rows show the amber count of messages waiting, never the red
 mute glyph (they are not in `silenced_agents`). Several sessions may be open (one
 per conversation): the selected conversation's session hears the mic, the
-others wait parked - a dim cyan bolt on their rows, "⚡ Resume live session"
-in their box. An unused session's last minute is amber (degraded but
+others wait parked - a dim cyan bolt on their rows ("Real-time parked"),
+"⚡ Resume real-time" in their box. An unused session's last minute is amber (degraded but
 working): an amber bolt, and "Closes in 0:42 unless used · Keep open" in the
 box in place of the meter; a soft chime plays on the headset too. Say
 "reasoning model" and "real-time model", not "Claude" or "the agent". The telemetry/catch-up
 width = the bubbles column only, never under the rail.
+
+### The conversation rail (2026-12-10)
+
+Right of the log (`ConversationRail`), top to bottom: voice (portrait,
+Mute, Character, voice picker) · Real-time · tasks · Settings (the audio
+controls you choose with "Choose…"; all of them stay in Settings › Audio)
+· Turn history, pinned to the bottom. Its width is the user's: drag its
+left edge or use the arrows, 180-460 px, default 260, per browser
+(`RAIL_WIDTH`). The log keeps about 360 px (`LOG_MIN_PX`), so a narrow
+window shrinks the rail first; the stacked layout hides the handle.
+
+Every block lays itself out by **its own width** (a container query on
+the block), never by the rail's or the window's, so it works wherever it
+is put. A block's width is the rail's minus 21 px (20 px padding and the
+border; minus 15 under a 1100 px window). Today's switches:
+
+| Block | At its own width | Rail width |
+|---|---|---|
+| VoicePersona | wide (96 px portrait, Mute \| Character, picker under) from 300 | 321 |
+| RailSettings | 84 px label column from 279, 72 below; below 199 labels stack and it folds to its title | 300 / 220 |
+| TurnHistory | below 199 only the count and the bar | 220 |
+| RealtimeToggle | below 230 the word "Context" goes; below 180 "min" reads "m" | 251 / ~195 |
+
+Check a rail change by sweeping the composed rail (`ConversationRail ›
+Live`) from 180 to 460 px with the edge handle's arrow keys, at both
+window paddings. Sampled widths miss things (2026-12-10: the meter spilled
+at 159 px, a width no story had rendered).
 
 The conversations are a vertical list in the left column, grouped by
 PROJECT (v3, 2026-11-27; kept from the start since 2026-12-03): a project is

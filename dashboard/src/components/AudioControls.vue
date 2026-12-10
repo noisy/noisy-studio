@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Every audio control, as one Settings > Audio form. The dashboard no longer
-// carries a compact copy, so there is no "show on dashboard" choice either.
+// Every audio control, as one Settings > Audio form. The conversation rail's
+// Settings shows the ones you choose there (RailSettings).
 import { computed, useId } from 'vue';
 import type { DaemonStatus, InputDevice } from '../types';
 import { audioControls, type AudioChange } from './audioControls';
