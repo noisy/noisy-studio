@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { Utterance } from "../types";
 import AgentBubble from "./AgentBubble.vue";
+import RealtimeActionRow from "./RealtimeActionRow.vue";
 import UserBubble from "./UserBubble.vue";
+import { parseRealtimeRelay } from "./realtimeRelay";
 
-withDefaults(defineProps<{ utterance: Utterance; playing?: boolean; paused?: boolean; tint?: "normal" | "green" | "purple" | "red"; label?: string }>(), {
+const props = withDefaults(defineProps<{ utterance: Utterance; playing?: boolean; paused?: boolean; tint?: "normal" | "green" | "purple" | "red"; label?: string }>(), {
   tint: "green",
   label: "",
   playing: false,
@@ -15,6 +18,10 @@ defineEmits<{
   pause: [utterance: Utterance];
   skip: [utterance: Utterance];
 }>();
+
+// The real-time model's actions (what it asked the reasoning model) are not
+// your words: an event row on its side, not a bubble.
+const relay = computed(() => (props.utterance.role === "user" ? parseRealtimeRelay(props.utterance.text) : null));
 
 function sysTime(epochSeconds: number): string {
   const d = new Date(epochSeconds * 1000);
@@ -32,6 +39,7 @@ function sysTime(epochSeconds: number): string {
   <!-- Live talk (a real-time model fronting the conversation): the same
        bubbles, narrower and lighter, so the reasoning model's own turns
        stand out beside the quick exchanges. -->
+  <RealtimeActionRow v-else-if="relay" :utterance="utterance" :relay="relay" />
   <UserBubble
     v-else-if="utterance.role === 'user'"
     :class="{ live: utterance.live }"

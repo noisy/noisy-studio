@@ -1,7 +1,9 @@
 /** Messages the daemon writes into a conversation on the real-time model's
  * behalf ("[REAL-TIME MODEL] ..."): a forwarded question, a request for
- * context, or a batch of the live talk. In the log they fold to one line -
- * what was asked - and unfold to the full instruction on click. */
+ * context, or a batch of the live talk. They are the real-time model's
+ * actions, not your words: the log shows them as one-line event rows on its
+ * side (RealtimeActionRow). `title` is the key information - the question or
+ * the topic; empty for a batch of talk. */
 export type RealtimeRelay = { kind: "question" | "context" | "talk"; title: string };
 
 const PREFIX = "[REAL-TIME MODEL]";
@@ -13,8 +15,8 @@ function quoted(text: string): string {
 
 export function parseRealtimeRelay(text: string): RealtimeRelay | null {
   if (!text.startsWith(PREFIX)) return null;
-  if (text.includes("prosi o kontekst")) return { kind: "context", title: `Asks for context: ${quoted(text)}` };
-  if (text.includes("Zapis rozmowy na żywo")) return { kind: "talk", title: "The live talk since the last update" };
+  if (text.includes("prosi o kontekst")) return { kind: "context", title: quoted(text) };
+  if (text.includes("Zapis rozmowy na żywo")) return { kind: "talk", title: "" };
   const question = quoted(text);
   return { kind: "question", title: question || text.slice(PREFIX.length).trim().split(/(?<=[.!?])\s/)[0] };
 }

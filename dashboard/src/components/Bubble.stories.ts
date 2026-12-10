@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
 import type { Utterance } from "../types";
 import AgentBubble from "./AgentBubble.vue";
+import FeedRow from "./FeedRow.vue";
 import UserBubble from "./UserBubble.vue";
 
 const meta: Meta = { title: "Dashboard/Bubble" };
@@ -202,19 +203,22 @@ export const WhenSaid: StoryObj = {
   }),
 };
 
-/** Messages the real-time model sent to the reasoning model on your behalf: folded to what they
- * ask (a forwarded question, a request for context, a batch of live talk) - click to unfold. */
-export const RelayedByRealTime: StoryObj = {
+/** What the real-time model sent the reasoning model on your behalf - a forwarded question, a
+ * request for context, a batch of live talk: not bubbles but one-line event rows on its side
+ * (right); click a row for the full instruction. Between them, ordinary bubbles for scale. */
+export const RealtimeActions: StoryObj = {
   render: () => ({
-    components: { UserBubble },
+    components: { FeedRow },
     setup: () => ({
       rows: [
-        "[REAL-TIME MODEL] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. Real-time model przekazuje w jego imieniu: «Krzysztof chce, żeby wiadomości przekazywane przez real-time model były domyślnie zwinięte, z nagłówkiem, i rozwijały się po kliknięciu.». Sprawdź w kodzie lub na dysku, jeśli trzeba, i odpowiedz przez speak: konkretnie, z faktami, do około sześciu zdań. Real-time model przekaże to Krzysztofowi i będzie z nim o tym dalej rozmawiał.",
-        "[REAL-TIME MODEL] Real-time model, z którym Krzysztof rozmawia głosowo, prosi o kontekst: «integracja real-time z interfejsem». Nie odpowiadaj przez speak. Przekaż mu potrzebne pliki narzędziem brief_realtime.",
-        "[REAL-TIME MODEL] Zapis rozmowy na żywo od ostatniej aktualizacji - nie odpowiadaj na każde zdanie:\nKrzysztof: jak działa parkowanie?\nReal-time: sesja przestaje słuchać, odpowiedzi czekają.",
-      ].map((text, i) => utterance({ id: i + 1, text, detail: "" })),
+        utterance({ id: 1, text: "Jak działa parkowanie sesji?" }),
+        utterance({ id: 2, text: "[REAL-TIME MODEL] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. Real-time model przekazuje w jego imieniu: «Krzysztof chce, żeby wiadomości przekazywane przez real-time model były zdarzeniami po prawej, a nie dymkami.». Sprawdź w kodzie lub na dysku, jeśli trzeba, i odpowiedz przez speak: konkretnie, z faktami, do około sześciu zdań." }),
+        utterance({ id: 3, text: "[REAL-TIME MODEL] Real-time model, z którym Krzysztof rozmawia głosowo, prosi o kontekst: «integracja real-time z interfejsem». Nie odpowiadaj przez speak. Przekaż mu potrzebne pliki narzędziem brief_realtime." }),
+        utterance({ id: 4, text: "[REAL-TIME MODEL] Zapis rozmowy na żywo od ostatniej aktualizacji - nie odpowiadaj na każde zdanie:\nKrzysztof: jak działa parkowanie?\nReal-time: sesja przestaje słuchać." }),
+        utterance({ id: 5, role: "claude", status: "played — voiced by real-time", agent_label: "Agent", text: "Zaparkowana sesja nie słucha i nie mówi. Odpowiedzi czekają, aż wrócisz." }),
+      ],
     }),
-    template: `<div style="${feedStyle}"><UserBubble v-for="u in rows" :key="u.id" :utterance="u" /></div>`,
+    template: `<div style="${feedStyle}"><FeedRow v-for="u in rows" :key="u.id" :utterance="u" /></div>`,
   }),
 };
 

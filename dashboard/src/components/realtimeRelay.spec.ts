@@ -1,7 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import AgentBubble from "./AgentBubble.vue";
-import UserBubble from "./UserBubble.vue";
+import FeedRow from "./FeedRow.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 import type { Utterance } from "../types";
 
@@ -14,8 +14,8 @@ const TALK = "[REAL-TIME MODEL] Zapis rozmowy na żywo od ostatniej aktualizacji
 describe("parseRealtimeRelay", () => {
   it.each([
     [QUESTION, { kind: "question", title: "Jak idą testy modułu real-time?" }],
-    [CONTEXT, { kind: "context", title: "Asks for context: parkowanie sesji" }],
-    [TALK, { kind: "talk", title: "The live talk since the last update" }],
+    [CONTEXT, { kind: "context", title: "parkowanie sesji" }],
+    [TALK, { kind: "talk", title: "" }],
     ["Zwykła wiadomość od Krzysztofa", null],
   ])("reads %#", (text, relay) => {
     expect(parseRealtimeRelay(text)).toEqual(relay);
@@ -27,20 +27,27 @@ const utterance = (text: string): Utterance => ({
   started_at: Date.now() / 1000, updated_at: Date.now() / 1000, committed_at: Date.now() / 1000,
 });
 
-describe("a message the real-time model forwarded", () => {
-  it("is folded to what it asks and unfolds to the full text on click", async () => {
-    const wrapper = mount(UserBubble, { props: { utterance: utterance(QUESTION) } });
-    const folded = { title: wrapper.get(".fold-title").text(), full: wrapper.find(".txt").exists(), who: wrapper.get(".who").text() };
-    await wrapper.get(".fold").trigger("click");
+describe("what the real-time model sent the reasoning model", () => {
+  it("is an event row on its side, one line of what it asked, the full text on click", async () => {
+    const wrapper = mount(FeedRow, { props: { utterance: utterance(QUESTION) } });
+    const folded = { bubble: wrapper.find(".msg").exists(), line: wrapper.get(".rt-text").text(), full: wrapper.find(".rt-full").exists() };
+    await wrapper.get(".rt-line").trigger("click");
 
-    expect([folded, wrapper.get(".fold").attributes("aria-expanded"), wrapper.get(".txt").text()]).toEqual([
-      { title: "Jak idą testy modułu real-time?", full: false, who: "YOU · VIA REAL-TIME" }, "true", QUESTION]);
+    expect([folded, wrapper.get(".rt-full").text()]).toEqual([
+      { bubble: false, line: "Asked: Jak idą testy modułu real-time?", full: false }, QUESTION]);
   });
 
-  it("leaves your own messages as they are", () => {
-    const wrapper = mount(UserBubble, { props: { utterance: utterance("Dobra, to teraz prawy panel.") } });
+  it.each([
+    [CONTEXT, "Asked for context: parkowanie sesji"],
+    [TALK, "Sent the live talk to the reasoning model"],
+  ])("says in one line what it sent: %#", (text, line) => {
+    expect(mount(FeedRow, { props: { utterance: utterance(text) } }).get(".rt-text").text()).toBe(line);
+  });
 
-    expect([wrapper.find(".fold").exists(), wrapper.get(".txt").text()]).toEqual([false, "Dobra, to teraz prawy panel."]);
+  it("leaves your own messages as bubbles", () => {
+    const wrapper = mount(FeedRow, { props: { utterance: utterance("Dobra, to teraz prawy panel.") } });
+
+    expect([wrapper.find(".rt-action").exists(), wrapper.get(".txt").text()]).toEqual([false, "Dobra, to teraz prawy panel."]);
   });
 });
 

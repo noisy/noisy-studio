@@ -3,7 +3,6 @@ import { computed } from "vue";
 import { statusAllows, statusToState } from "../machines/chat";
 import type { Utterance } from "../types";
 import { conversationCard } from "../conversationCard";
-import { parseRealtimeRelay } from "./realtimeRelay";
 import Bubble from "./Bubble.vue";
 import { formatCost } from "./bubbleStatus";
 import { fullDateTime, relativeTime } from "./messageTime";
@@ -27,17 +26,14 @@ const pending = computed(() => !props.utterance.text);
 // Recall is offered exactly where the machine allows it: awaiting pickup.
 const cancelable = computed(() => statusAllows("user", props.utterance.status, "CANCEL"));
 const now = useNow();
-// Written by the daemon for the real-time model: folded to what it asks.
-const relay = computed(() => parseRealtimeRelay(props.utterance.text));
 </script>
 
 <template>
   <Bubble
     side="left"
     accent="amber"
-    :who="relay ? 'YOU · VIA REAL-TIME' : 'YOU'"
+    who="YOU"
     :text="card.text"
-    :summary="relay?.title"
     :status-kind="card.statusKind"
     :status-label="card.statusLabel"
     :time="relativeTime(utterance.started_at, now)"
