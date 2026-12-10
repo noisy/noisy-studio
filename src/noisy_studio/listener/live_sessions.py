@@ -32,7 +32,7 @@ from noisy_studio.realtime import prompts
 from noisy_studio.realtime.audio import CLOSED_TONES_HZ, chime_pcm, resample_pcm16
 from noisy_studio.realtime.grok import GrokProvider
 from noisy_studio.realtime.provider import RealtimeProvider, SessionConfig
-from noisy_studio.realtime.session import LiveSession
+from noisy_studio.realtime.session import CHARS_PER_TOKEN, LiveSession
 
 TICK_SECONDS = 0.1
 # Audio goes out in 100 ms pieces, as xAI's guide suggests: fewer, larger
@@ -63,6 +63,12 @@ FALLBACK_VOICE = "eve"
 # Context the reasoning model briefed a conversation's real-time session with
 # is kept (newest first) up to this much, so the next session starts with it.
 BRIEF_KEEP_CHARS = 200_000
+# Briefing is a budget decision, not a paste (Krzysztof, 2026-12-10): a brief
+# this large, or one that takes the session past this share of its window, is
+# refused unless the reasoning model confirms it (large=True). Every answer
+# reports what the window holds, so the model can plan what to hand over.
+LARGE_BRIEF_TOKENS = 20_000
+BRIEF_CONFIRM_SHARE = 0.5
 # A reasoning-model answer its real-time session never voiced: back to catch-up.
 UNVOICED_STATUS = "unheard — real-time ended before voicing it"
 
@@ -191,6 +197,15 @@ class ConversationRecorder:
         self._on_record(f"(przerwane - Krzysztof usłyszał tylko: {text})")
 
 
+@dataclass(frozen=True)
+class BriefResult:
+    delivered: bool  # an open session got it now (else it waits for the next one)
+    refused: bool  # too large and not confirmed: nothing was kept
+    tokens: int  # this brief, estimated
+    context_tokens: int  # what the window holds now
+    limit_tokens: int | None  # the window's size, once a session has told it
+
+
 @dataclass
 class _Live:
     agent: str
@@ -217,6 +232,7 @@ class LiveSessions:
         self._lock = threading.Lock()
         self._sessions: dict[str, _Live] = {}
         self._briefs: dict[str, list[str]] = {}  # per conversation, newest last
+        self._context_limit_tokens: int | None = None  # the window, learnt from the last session opened
         self._state: ListenerState | None = None
 
     def bind(self, state: ListenerState, tick: bool = True) -> None:
@@ -290,10 +306,17 @@ class LiveSessions:
                 self._state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
 
-    def brief(self, agent: str, text: str) -> bool:
+    def brief(self, agent: str, text: str, large: bool = False) -> BriefResult:
         """The reasoning model hands its real-time session context (files,
         docs, notes) - quietly. Kept for the conversation, so a session
-        started later begins with it. True when an open session got it now."""
+        started later begins with it. A large brief, or one that fills more
+        than half the window, needs large=True; otherwise nothing is kept."""
+        tokens = round(len(text) / CHARS_PER_TOKEN)
+        held, limit = self._context_held(agent)
+        too_big = tokens > LARGE_BRIEF_TOKENS or (limit is not None and held + tokens > limit * BRIEF_CONFIRM_SHARE)
+        if too_big and not large:
+            self._require_state().add_event("realtime", f"brief of ~{tokens:,} tokens refused until confirmed ({agent})")
+            return BriefResult(delivered=False, refused=True, tokens=tokens, context_tokens=held, limit_tokens=limit)
         with self._lock:
             briefs = self._briefs.setdefault(agent, [])
             briefs.append(text)
@@ -304,7 +327,19 @@ class LiveSessions:
         self._require_state().add_event(
             "realtime", f"briefed with {len(text):,} characters of context ({agent})"
             + ("" if delivered else " - kept for its next real-time session"))
-        return delivered
+        held, limit = self._context_held(agent)
+        return BriefResult(delivered=delivered, refused=False, tokens=tokens, context_tokens=held, limit_tokens=limit)
+
+    def _context_held(self, agent: str) -> tuple[int, int | None]:
+        """What the conversation's real-time window holds (the open session's
+        count, else the kept briefs a new session would start with) and its size."""
+        with self._lock:
+            live = self._sessions.get(agent)
+            kept = sum(map(len, self._briefs.get(agent, [])))
+            limit = self._context_limit_tokens
+        if live is not None:
+            return live.session.context_tokens, live.provider.capabilities.context_limit_tokens
+        return round(kept / CHARS_PER_TOKEN), limit
 
     def keep_open(self, agent: str) -> None:
         with self._lock:
@@ -382,6 +417,7 @@ class LiveSessions:
     def _open(self, agent: str) -> _Live:
         state = self._require_state()
         provider = self._provider_factory()
+        self._context_limit_tokens = provider.capabilities.context_limit_tokens
         speaker = self._speaker_factory(provider.capabilities.output_rate)
         voice, _language, _speed = speech.resolve_options(state, agent)
         recorder = ConversationRecorder(state, agent, prompts.REALTIME_SPEAKER_LABEL, voice or FALLBACK_VOICE,

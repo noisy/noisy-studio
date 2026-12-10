@@ -7,6 +7,7 @@ import pytest
 
 from noisy_studio import tts
 from noisy_studio.listener import audio_cache, http_api, live_sessions, speech, state as state_module
+from noisy_studio.listener.live_sessions import BriefResult
 from noisy_studio.listener.state import HANDED_TO_REALTIME, LIVE_SESSION_ELSEWHERE, ListenerState
 
 
@@ -168,26 +169,34 @@ def test_the_dashboard_switch_drives_the_live_sessions(monkeypatch, body, expect
 
 
 
+BRIEFED = {"delivered": True, "refused": False, "tokens": 1, "context_tokens": 900, "limit_tokens": 128_000}
+
+
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        pytest.param({"agent": "mri", "text": "plik"}, (200, {"delivered": True}), id="brief"),
-        pytest.param({"agent": "mri"}, (400, None), id="no text"),
+        pytest.param({"agent": "mri", "text": "plik"}, (200, BRIEFED, False), id="brief"),
+        pytest.param({"agent": "mri", "text": "plik", "large": True}, (200, BRIEFED, True), id="confirmed large"),
+        pytest.param({"agent": "mri"}, (400, None, None), id="no text"),
     ],
 )
 def test_the_reasoning_model_briefs_its_session_over_http(monkeypatch, body, expected):
     class BriefManager(FakeManager):
-        def brief(self, agent, text):
-            return True
+        large = None
 
-    monkeypatch.setattr(live_sessions, "MANAGER", BriefManager())
+        def brief(self, agent, text, large=False):
+            self.large = large
+            return BriefResult(**BRIEFED)
+
+    manager = BriefManager()
+    monkeypatch.setattr(live_sessions, "MANAGER", manager)
     server = http_api.start_http_api(ListenerState(), 0)
     try:
         status, answer = _post(server.server_address[1], "/realtime/context", body)
     finally:
         server.shutdown()
 
-    assert (status, answer if status == 200 else None) == expected
+    assert (status, answer if status == 200 else None, manager.large) == expected
 
 
 def test_the_brief_tool_gets_the_conversations_identity_from_the_hook():

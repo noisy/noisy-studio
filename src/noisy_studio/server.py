@@ -194,7 +194,7 @@ async def announce(text: str, agent_id: str | None = None) -> str:
 
 
 @mcp.tool()
-async def brief_realtime(text: str, agent_id: str | None = None) -> str:
+async def brief_realtime(text: str, large: bool = False, agent_id: str | None = None) -> str:
     """Give your conversation's real-time session context - quietly.
 
     A real-time session puts a fast voice model in front of you: it answers
@@ -205,12 +205,28 @@ async def brief_realtime(text: str, agent_id: str | None = None) -> str:
     when it asks you for context (a "[REAL-TIME MODEL] ... prosi o kontekst"
     message): answer such a request with this tool, not with speak.
 
+    Plan the budget. Its window (~128k tokens) also holds its instructions,
+    the conversation so far and everything said aloud from now on; once full
+    it silently forgets the start. Every answer of this tool says how much
+    the window holds, so:
+    - Brief the part the talk is about: the functions, the section, the
+      decision - not the whole file when a part will do, never a tree.
+    - Start small and add as the talk moves; several small briefs beat one
+      big one you may not need.
+    - Prefer a short summary with paths over raw code the voice model will
+      not read out anyway; paste code only where details matter.
+    - Keep briefs together well under half the window, leaving room for
+      the talk itself.
+    A brief over ~20k tokens (~60k characters), or one that would take the
+    window past half, is refused unless you pass large=True - decide that
+    all of it is really needed before you do.
+
     The context is kept for your conversation, so a real-time session
-    started later begins with it. Its window is ~128k tokens; keep briefs
-    to what the talk needs (one module is fine, a whole repository is not).
+    started later begins with it.
 
     Args:
         text: The context, as plain text (paste file contents with their paths).
+        large: True only to send a brief that is deliberately large (see above).
         agent_id: Integration-supplied conversation identity. Leave unset.
     """
     error = await _identity_error(agent_id)
@@ -220,15 +236,33 @@ async def brief_realtime(text: str, agent_id: str | None = None) -> str:
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(f"http://127.0.0.1:{port}/realtime/context",
-                                         json={"agent": agent_id.strip(), "text": text})
+                                         json={"agent": agent_id.strip(), "text": text, "large": large})
             data = response.json()
     except (httpx.HTTPError, ValueError):
         return "The voice daemon is not reachable; nothing was briefed."
     if "error" in data:
         return f"Brief failed: {data['error']}"
+    return _brief_answer(data)
+
+
+def _thousands(tokens: int) -> str:
+    return f"{tokens / 1000:.1f}k" if tokens < 10_000 else f"{round(tokens / 1000)}k"
+
+
+def _brief_answer(data: dict) -> str:
+    """What brief_realtime tells the reasoning model: what happened and what
+    the window holds now, so it can plan the next brief."""
+    tokens, held, limit = int(data.get("tokens", 0)), int(data.get("context_tokens", 0)), data.get("limit_tokens")
+    window = f" of a ~{_thousands(int(limit))}-token window ({round(100 * held / int(limit))}% full)" if limit else ""
+    if data.get("refused"):
+        share = f", about {round(100 * tokens / int(limit))}% of the window" if limit else ""
+        return (f"Not briefed: this is ~{_thousands(tokens)} tokens{share}; the window holds ~{_thousands(held)}"
+                f"{window}. Keep only what the talk needs (the relevant part, a summary with paths), or send it"
+                f" again with large=True if all of it is really needed.")
     if data.get("delivered"):
-        return f"Briefed the open real-time session with {len(text):,} characters."
-    return f"No real-time session is open; kept {len(text):,} characters for the next one."
+        return f"Briefed the open real-time session with ~{_thousands(tokens)} tokens; it now holds ~{_thousands(held)}{window}."
+    return (f"No real-time session is open; kept ~{_thousands(tokens)} tokens for the next one"
+            f" (it will start with ~{_thousands(held)} of briefs{window}).")
 
 
 @mcp.tool()

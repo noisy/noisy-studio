@@ -579,7 +579,7 @@ def test_a_brief_reaches_the_open_session_quietly_and_starts_the_next_one(daemon
     manager.start("mri")
     session = _connected(provider)
 
-    delivered = manager.brief("mri", "# realtime/session.py\nclass LiveSession: ...")
+    delivered = manager.brief("mri", "# realtime/session.py\nclass LiveSession: ...").delivered
     manager.stop("mri")
     manager.start("mri")
     next_seed = provider.sessions[-1].config.seed if wait_until(lambda: len(provider.sessions) == 2) else ""
@@ -591,10 +591,44 @@ def test_a_brief_reaches_the_open_session_quietly_and_starts_the_next_one(daemon
 def test_a_brief_without_a_session_is_kept_for_the_next_one(daemon):
     manager, _state, provider, _speakers = daemon
 
-    delivered = manager.brief("mri", "notatki o module")
+    delivered = manager.brief("mri", "notatki o module").delivered
     manager.start("mri")
 
     assert (delivered, "notatki o module" in _connected(provider).config.seed) == (False, True)
+
+
+def _window(provider, tokens):
+    provider.capabilities = Capabilities(input_rate=24_000, output_rate=24_000, context_limit_tokens=tokens,
+                                         reports_usage=False, bills_open_minutes=True)
+
+
+@pytest.mark.parametrize(("window", "brief_tokens"), [
+    pytest.param(128_000, 21_000, id="over 20k tokens"),
+    pytest.param(10_000, 6_000, id="past half the window"),
+])
+def test_a_large_brief_is_refused_and_not_kept_until_the_reasoning_model_confirms_it(daemon, window, brief_tokens):
+    manager, _state, provider, _speakers = daemon
+    _window(provider, window)
+    manager.start("mri")
+    session = _connected(provider)
+    text = "x" * brief_tokens * 3  # ~3 characters per token
+
+    refused = manager.brief("mri", text)
+    contexts_after_refusal = [call for call in session.calls if call[0] == "context"]
+    confirmed = manager.brief("mri", text, large=True)
+
+    assert ((refused.refused, refused.delivered, contexts_after_refusal), (confirmed.refused, confirmed.delivered)) == (
+        (True, False, []), (False, True))
+
+
+def test_a_brief_reports_what_the_window_holds_so_the_next_one_can_be_planned(daemon):
+    manager, _state, provider, _speakers = daemon
+    manager.start("mri")
+    _connected(provider)
+
+    result = manager.brief("mri", "x" * 3_000)  # ~1k tokens
+
+    assert (result.tokens, result.limit_tokens, result.context_tokens >= 1_000) == (1_000, 128_000, True)
 
 
 def test_the_first_forwarded_question_of_a_session_says_files_can_be_briefed_and_only_the_first(daemon):

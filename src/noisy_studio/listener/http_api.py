@@ -1,5 +1,6 @@
 """Localhost HTTP API: transcript queue for the hooks + live dashboard."""
 
+import dataclasses
 import json
 import re
 import os
@@ -1412,7 +1413,8 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not agent or not text:
                     self._respond({"error": "agent and text required"}, status=400)
                 else:
-                    self._respond({"delivered": live_sessions.MANAGER.brief(agent, text)})
+                    result = live_sessions.MANAGER.brief(agent, text, large=bool(body.get("large")))
+                    self._respond(dataclasses.asdict(result))
             elif self.path == "/realtime/keep":
                 # "Keep open" on a session about to close for being unused.
                 agent = str(self._read_json_body().get("agent", "")).strip()
