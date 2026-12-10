@@ -4,6 +4,7 @@ import { statusAllows } from "../machines/chat";
 import type { Utterance } from "../types";
 import Bubble from "./Bubble.vue";
 import { formatCost, statusChip } from "./bubbleStatus";
+import { realtimeAnswerSummary } from "./realtimeRelay";
 import { fullDateTime, relativeTime } from "./messageTime";
 import { useNow } from "../composables/useNow";
 
@@ -44,13 +45,16 @@ const replayable = computed(
   () => statusAllows("claude", props.utterance.status, "REPLAY") && !!props.utterance.text,
 );
 const now = useNow();
+// Voiced by a real-time session in its own words: folded to its first sentence.
+const viaRealtime = computed(() => realtimeAnswerSummary(props.utterance.status, props.utterance.text));
 </script>
 
 <template>
   <Bubble
     side="right"
     :accent="accent"
-    :who="who"
+    :who="viaRealtime ? `${who} · VIA REAL-TIME` : who"
+    :summary="viaRealtime"
     :voice="utterance.voice"
     :text="utterance.text || 'rendering voice response…'"
     :status-kind="chip.kind"

@@ -18,3 +18,13 @@ export function parseRealtimeRelay(text: string): RealtimeRelay | null {
   const question = quoted(text);
   return { kind: "question", title: question || text.slice(PREFIX.length).trim().split(/(?<=[.!?])\s/)[0] };
 }
+
+/** A reasoning-model answer that a real-time session voices in its own words
+ * (waiting for it, or spoken by it): the log folds it to its first sentence,
+ * so the screen does not show a second, longer copy of what was said aloud. */
+const REALTIME_ANSWER_STATUSES = ["queued — waiting for real-time", "played — voiced by real-time"];
+
+export function realtimeAnswerSummary(status: string, text: string): string | undefined {
+  if (!REALTIME_ANSWER_STATUSES.includes(status) || !text.trim()) return undefined;
+  return text.trim().split(/(?<=[.!?…])\s/)[0];
+}

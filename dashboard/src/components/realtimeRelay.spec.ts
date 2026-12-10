@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import AgentBubble from "./AgentBubble.vue";
 import UserBubble from "./UserBubble.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 import type { Utterance } from "../types";
@@ -40,5 +41,27 @@ describe("a message the real-time model forwarded", () => {
     const wrapper = mount(UserBubble, { props: { utterance: utterance("Dobra, to teraz prawy panel.") } });
 
     expect([wrapper.find(".fold").exists(), wrapper.get(".txt").text()]).toEqual([false, "Dobra, to teraz prawy panel."]);
+  });
+});
+
+describe("a reasoning-model answer a real-time session voices", () => {
+  const answer = (status: string): Utterance => ({
+    id: 2, role: "claude", status, text: "Audyt zleciłem osobnemu agentowi. Raport powie, co lokalizować.", detail: "", cost_usd: 0,
+    agent: null, agent_label: "Agent", started_at: Date.now() / 1000, updated_at: Date.now() / 1000, committed_at: Date.now() / 1000,
+  });
+
+  it.each(["queued — waiting for real-time", "played — voiced by real-time"])("folds to its first sentence while %s", async status => {
+    const wrapper = mount(AgentBubble, { props: { utterance: answer(status) } });
+    const folded = [wrapper.get(".who").text(), wrapper.get(".fold-title").text(), wrapper.find(".txt").exists()];
+    await wrapper.get(".fold").trigger("click");
+
+    expect([folded, wrapper.get(".txt").text()]).toEqual([
+      ["AGENT · VIA REAL-TIME", "Audyt zleciłem osobnemu agentowi.", false], "Audyt zleciłem osobnemu agentowi. Raport powie, co lokalizować."]);
+  });
+
+  it("stays whole when it was played as an ordinary reply", () => {
+    const wrapper = mount(AgentBubble, { props: { utterance: answer("played") } });
+
+    expect([wrapper.find(".fold").exists(), wrapper.get(".who").text()]).toEqual([false, "AGENT"]);
   });
 });

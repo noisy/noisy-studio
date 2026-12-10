@@ -217,3 +217,18 @@ export const RelayedByRealTime: StoryObj = {
     template: `<div style="${feedStyle}"><UserBubble v-for="u in rows" :key="u.id" :utterance="u" /></div>`,
   }),
 };
+
+/** A reasoning-model answer a real-time session voices in its own words: folded to its first
+ * sentence (the screen shows what was said aloud, not a second copy) - click for the full answer. */
+export const AnswerVoicedByRealTime: StoryObj = {
+  render: () => ({
+    components: { AgentBubble },
+    setup: () => ({
+      rows: [
+        utterance({ id: 1, role: "claude", status: "played — voiced by real-time", agent_label: "Agent", text: "Audyt zahardkodowanych polskich tekstów zleciłem osobnemu agentowi. Raport powie, gdzie co jest, co lokalizować, a co może zostać po polsku." }),
+        utterance({ id: 2, role: "claude", status: "queued — waiting for real-time", agent_label: "Agent", text: "Rozdzielone End silence jest gotowe. Auto ma domyślnie 2 s, real-time 0,5 s z zerem do testów." }),
+      ],
+    }),
+    template: `<div style="${feedStyle}"><AgentBubble v-for="u in rows" :key="u.id" :utterance="u" /></div>`,
+  }),
+};
