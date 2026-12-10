@@ -1,25 +1,30 @@
 import { ref } from "vue";
 
-/** A user-resizable column width, clamped and remembered per browser. */
-export const COLUMN_WIDTH_LIMITS = { min: 220, max: 560, default: 268, step: 16 } as const;
-const STORAGE_KEY = "noisy.layout.leftColumnPx";
+/** A user-resizable column: its limits, keyboard step and where the width is remembered. */
+export interface ColumnWidthSpec { min: number; max: number; default: number; step: number; storageKey: string }
 
-export function clampColumnWidth(px: number): number {
-  return Math.round(Math.min(COLUMN_WIDTH_LIMITS.max, Math.max(COLUMN_WIDTH_LIMITS.min, px)));
+/** The conversation list, left of the conversation. */
+export const LEFT_COLUMN_WIDTH = { min: 220, max: 560, default: 268, step: 16, storageKey: "noisy.layout.leftColumnPx" } as const;
+/** The conversation's rail, right of the log (voice, real-time, tasks, settings, turn history). */
+export const RAIL_WIDTH = { min: 180, max: 460, default: 260, step: 16, storageKey: "noisy.layout.railPx" } as const;
+
+export function clampColumnWidth(px: number, spec: ColumnWidthSpec): number {
+  return Math.round(Math.min(spec.max, Math.max(spec.min, px)));
 }
 
-function storedWidth(): number {
+function storedWidth(spec: ColumnWidthSpec): number {
   try {
-    const saved = Number(localStorage.getItem(STORAGE_KEY));
-    return saved ? clampColumnWidth(saved) : COLUMN_WIDTH_LIMITS.default;
-  } catch { return COLUMN_WIDTH_LIMITS.default; }
+    const saved = Number(localStorage.getItem(spec.storageKey));
+    return saved ? clampColumnWidth(saved, spec) : spec.default;
+  } catch { return spec.default; }
 }
 
-export function useColumnWidth() {
-  const width = ref(storedWidth());
+/** The column's width, clamped and remembered per browser. */
+export function useColumnWidth(spec: ColumnWidthSpec) {
+  const width = ref(storedWidth(spec));
   function set(px: number) {
-    width.value = clampColumnWidth(px);
-    try { localStorage.setItem(STORAGE_KEY, String(width.value)); } catch { /* session only */ }
+    width.value = clampColumnWidth(px, spec);
+    try { localStorage.setItem(spec.storageKey, String(width.value)); } catch { /* session only */ }
   }
-  return { width, set, reset: () => set(COLUMN_WIDTH_LIMITS.default) };
+  return { width, set, reset: () => set(spec.default) };
 }

@@ -83,3 +83,4 @@
 .setup-box.speech-recovery-box { max-width:900px; max-height:90vh; overflow:auto; }
 
 body.resizing-column { cursor:col-resize; user-select:none; }
+.hud .cols > .column-resizer { left:calc(var(--left-column-width) + 2px); }

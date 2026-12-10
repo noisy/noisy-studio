@@ -8,7 +8,7 @@ import type { Character, ListeningMode, Utterance } from "./types";
 import ActivityLine from "./components/ActivityLine.vue";
 import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
-import { useColumnWidth } from "./composables/useColumnWidth";
+import { LEFT_COLUMN_WIDTH, useColumnWidth } from "./composables/useColumnWidth";
 import CatchUpBar from "./components/CatchUpBar.vue";
 import VoicePersona from "./components/VoicePersona.vue";
 import { provideTaskProgress } from "./composables/useTaskProgress";
@@ -54,7 +54,7 @@ const { status, utterances, allUtterances, utterancesFor, character, characterPe
 // Live pulse, the list's Working section and what each agent is doing.
 const { thinking: thinkingAgents, activityText } = useAgentActivity(status);
 // Left column: the conversation list and machine-global controls.
-const leftColumn = useColumnWidth();
+const leftColumn = useColumnWidth(LEFT_COLUMN_WIDTH);
 // Right-click a conversation -> its own talk key. The daemon refuses a chord
 // another action uses; the menu shows why. A chord another conversation had
 // moves here (the daemon says which), which the next /status shows.
@@ -442,7 +442,7 @@ function changeAudio({id,value}: AudioChange) {
           </div>
         </header>
     <div class="cols" :style="{ '--left-column-width': leftColumn.width.value + 'px' }">
-      <ColumnResizer :width="leftColumn.width.value" @resize="leftColumn.set" @reset="leftColumn.reset" />
+      <ColumnResizer :width="leftColumn.width.value" :limits="LEFT_COLUMN_WIDTH" label="Resize the conversation list" @resize="leftColumn.set" @reset="leftColumn.reset" />
       <div class="col-left">
         <!-- The conversations, grouped by project; ended sessions fold
              into Settled below. -->
