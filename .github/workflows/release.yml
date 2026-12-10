@@ -76,7 +76,7 @@ jobs:
   # (signing/notarisation needs Apple certificates as secrets; #72 family).
   desktop-app:
     needs: [verify-version, checks]
-    runs-on: macos-14
+    runs-on: macos-15
     if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
