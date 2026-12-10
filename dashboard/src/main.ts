@@ -1,5 +1,4 @@
 import { initializeAccentPalette } from "./composables/useAccentPalette";
-import { inDesktopApp, startUiZoom } from "./composables/uiZoom";
 import { createApp } from "vue";
 import App from "./App.vue";
 import CompanionView from "./components/CompanionView.vue";
@@ -30,7 +29,4 @@ function rootView() {
   return App;
 }
 initializeAccentPalette();
-// The dashboard window zooms like a web page (Cmd +/-/0); the widget and the
-// dictation bubble keep their fixed size.
-if (rootView() === App && inDesktopApp()) startUiZoom();
 createApp(rootView()).mount("#app");

@@ -17,6 +17,7 @@ const http = require("node:http");
 const { createDesktopAnalytics, loadAnalyticsConfig } = require('./analytics');
 const { startDictationOverlay } = require("./dictation-overlay");
 const { createWidgetVisibility } = require("./widget-visibility");
+const { createZoom } = require("./zoom");
 let analytics = null;
 const { spawn } = require("node:child_process");
 
@@ -63,6 +64,11 @@ if (process.env.NOISY_SMOKE) {
   // the profile lock would make the second instance exit before it prints.
   app.setPath("userData", require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "noisy-smoke-")));
 }
+// Ctrl +/-/0: the dashboard and the widget zoom together, remembered in the
+// profile. Created with the first window: the profile path must not be read
+// before Electron is ready.
+let zoom = null;
+const zoomControl = () => (zoom ??= createZoom({ file: path.join(app.getPath("userData"), "zoom.json") }));
 
 const OWN_PORT = Number(process.env.NOISY_APP_PORT || 9765);
 const LOCAL_DAEMON_PORT = Number(process.env.NOISY_LOCAL_PORT || 7765);
@@ -232,6 +238,7 @@ function createDashboard() {
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   installExternalLinks(dash.webContents, require("electron").shell);
+  zoomControl().attach(dash.webContents);
   dash.loadURL(dashboardUrl());
   dash.once("ready-to-show", () => dash.show());
   dash.on("closed", () => (dash = null));
@@ -264,6 +271,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
+  zoomControl().attach(win.webContents);
   win.loadURL(widgetUrl());
   win.once("ready-to-show", () => {
     widget.afterLoad();

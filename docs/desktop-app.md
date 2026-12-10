@@ -100,4 +100,4 @@ Storybook, not a launch check.
 
 ## Zoom
 
-The dashboard window zooms like a web page: Cmd+= (or Cmd++) larger, Cmd+- smaller, Cmd+0 actual size, in steps from 67% to 200%, remembered per window profile. It scales the dashboard document itself (`dashboard/src/composables/uiZoom.ts`), not the Electron window: Chromium zooms per origin, so the menu zoom roles would also resize the widget and the dictation bubble, which keep their fixed size. In a browser the browser's own zoom applies instead.
+Ctrl+= (or Ctrl++) zooms in, Ctrl+- zooms out and Ctrl+0 returns to actual size, like a web page. Only Control works; Command does not. The dashboard and the widget zoom together, in steps from 67% to 200%. The level is remembered in the profile (`zoom.json`). It is Electron's native zoom (`desktop/zoom.js`, which catches the keys in `before-input-event`), so a zoomed-out dashboard still fills its window; scaling the page with CSS left dead space at the bottom. In a browser, the browser's own zoom applies.
