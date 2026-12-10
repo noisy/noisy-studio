@@ -29,6 +29,6 @@ describe("RailSettings", () => {
   it("says when End silence applies while push to talk is on", () => {
     const wrapper = mount(RailSettings, { props: { status: { ...STATUS, detection_mode: "ptt" } as DaemonStatus } });
 
-    expect(wrapper.get(".setting-notice").text()).toBe("Applies only when Turn detection is Auto or in a real-time session.");
+    expect(wrapper.get(".setting-notice").text()).toBe("Applies only when Turn detection is Auto.");
   });
 });

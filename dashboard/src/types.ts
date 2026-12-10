@@ -108,6 +108,7 @@ export interface DaemonStatus {
   tts_mode: "batch" | "live";
   max_utterance_ms?: number;
   end_silence_ms: number;
+  realtime_end_silence_ms?: number;
   /** Noise gate: 0 (needs a loud voice) … 100 (hair-trigger); 50 = default. */
   mic_sensitivity: number;
   smart_turn: number;

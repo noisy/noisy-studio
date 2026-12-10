@@ -43,7 +43,7 @@ class SessionConfig:
     speed: float = 1.0
     seed: str = ""  # what the model should know at the start; never answered
     language: str = ""  # the user's language for transcription ("" = let the provider detect)
-    end_silence_ms: int = 0  # silence that ends the user's turn (0 = the provider's default)
+    end_silence_ms: int | None = None  # silence that ends the user's turn (None = the provider's default; 0 is zero)
     tools: tuple[ToolSpec, ...] = field(default_factory=tuple)
 
 

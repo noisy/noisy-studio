@@ -406,6 +406,7 @@ def save_settings(state: ListenerState) -> None:
             json.dumps(
                 {
                     "end_silence_ms": state.end_silence_ms,
+                    "realtime_end_silence_ms": state.realtime_end_silence_ms,
                     "max_utterance_ms": state.max_utterance_ms,
                     "mic_sensitivity": state.mic_sensitivity,
                     "smart_turn": state.smart_turn,
@@ -602,6 +603,7 @@ def status_payload(state: ListenerState) -> dict:
                             "mode": state.mode,
                             "tts_mode": state.tts_mode,
                             "end_silence_ms": state.end_silence_ms,
+                            "realtime_end_silence_ms": state.realtime_end_silence_ms,
                             "max_utterance_ms": state.max_utterance_ms,
                             "mic_sensitivity": state.mic_sensitivity,
                             "smart_turn": state.smart_turn,
@@ -1133,6 +1135,10 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if "end_silence_ms" in body:
                     result["end_silence_ms"] = state.set_end_silence_ms(
                         body["end_silence_ms"]
+                    )
+                if "realtime_end_silence_ms" in body:
+                    result["realtime_end_silence_ms"] = state.set_realtime_end_silence_ms(
+                        body["realtime_end_silence_ms"]
                     )
                 if "mic_sensitivity" in body:
                     result["mic_sensitivity"] = state.set_mic_sensitivity(

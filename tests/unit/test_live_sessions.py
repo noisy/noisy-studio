@@ -60,7 +60,7 @@ class FakeProviderSession:
     def update(self, *, voice=None, speed=None, language=None, instructions=None, end_silence_ms=None):
         if instructions:
             self.calls.append(("instructions", instructions))
-        elif end_silence_ms:
+        elif end_silence_ms is not None:
             self.calls.append(("end_silence", end_silence_ms))
         else:
             self.calls.append(("update", voice, speed, language))
@@ -673,14 +673,15 @@ def test_the_session_starts_with_the_conversations_character_and_voice_and_follo
 
 
 
-def test_end_silence_from_settings_reaches_new_and_open_sessions_never_below_the_minimum(daemon):
+def test_real_time_end_silence_reaches_new_and_open_sessions_zero_included_and_auto_has_its_own(daemon):
     manager, state, provider, _speakers = daemon
-    state.set_end_silence_ms(4000)
+    state.set_realtime_end_silence_ms(4000)
     manager.start("mri")
     session = _connected(provider)
 
-    state.set_end_silence_ms(0)
+    state.set_end_silence_ms(2000)  # Auto's: not the session's
+    state.set_realtime_end_silence_ms(0)  # allowed, to be tried out
     manager.tick()
 
     assert (session.config.end_silence_ms, [call for call in session.calls if call[0] == "end_silence"]) == (
-        4000, [("end_silence", 500)])
+        4000, [("end_silence", 0)])

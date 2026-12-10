@@ -492,6 +492,8 @@ def run(config: VadConfig | None = None) -> None:
             state.set_max_utterance_ms(saved["max_utterance_ms"])
         if "end_silence_ms" in saved:
             state.set_end_silence_ms(saved["end_silence_ms"])
+        if "realtime_end_silence_ms" in saved:
+            state.set_realtime_end_silence_ms(saved["realtime_end_silence_ms"])
         if "realtime_idle_minutes" in saved:
             state.set_realtime_idle_minutes(saved["realtime_idle_minutes"])
         if "realtime_delivery" in saved:

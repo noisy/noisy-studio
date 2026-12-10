@@ -100,16 +100,14 @@ def seed_text(utterances: list[dict]) -> str:
     return "\n".join(reversed(lines))[-SEED_MAX_CHARS:]
 
 
-# Settings > End silence ends your turn in a real-time session too
-# (Krzysztof, 2026-12-10). Grok's server VAD takes it as silence_duration_ms -
-# not in the docs, but honoured: probed 2026-12-10, 300 ms -> the reply starts
-# ~1.0 s after you stop, 1500 ms -> ~2.1 s; 0-10000 accepted. Zero would cut
-# you off at every breath, so a real-time session waits at least this long.
-MIN_REALTIME_END_SILENCE_MS = 300
-
-
+# Settings > Real-time end silence: the pause that ends your turn in a session,
+# separate from Auto's (Krzysztof, 2026-12-10: a faster rhythm). Grok's server
+# VAD takes it as silence_duration_ms - not in the docs, but honoured: probed
+# 2026-12-10, 300 ms -> the reply starts ~1.0 s after you stop, 1500 ms ->
+# ~2.1 s; 0-10000 accepted. Zero is allowed on purpose, to be tried out: it may
+# answer at every breath.
 def _end_silence(state: ListenerState) -> int:
-    return max(MIN_REALTIME_END_SILENCE_MS, int(state.end_silence_ms))
+    return int(state.realtime_end_silence_ms)
 
 
 def _language_hint(state: ListenerState) -> str:

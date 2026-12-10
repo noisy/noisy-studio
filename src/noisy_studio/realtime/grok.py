@@ -106,11 +106,12 @@ def _transcription(language: str) -> dict:
     return {"model": TRANSCRIPTION_MODEL, **hint}
 
 
-def _turn_detection(listening: bool, end_silence_ms: int = 0) -> dict | None:
+def _turn_detection(listening: bool, end_silence_ms: int | None = None) -> dict | None:
     if not listening:
         return None
-    # silence_duration_ms is not in the docs but is honoured (probed 2026-12-10).
-    return {"type": "server_vad", **({"silence_duration_ms": end_silence_ms} if end_silence_ms else {})}
+    # silence_duration_ms is not in the docs but is honoured (probed 2026-12-10,
+    # 0-10000 accepted). None leaves the provider's default; 0 is sent as zero.
+    return {"type": "server_vad", **({"silence_duration_ms": end_silence_ms} if end_silence_ms is not None else {})}
 
 
 class GrokSession:
@@ -189,7 +190,7 @@ class GrokSession:
         session: dict = {}
         if instructions:
             session["instructions"] = instructions
-        if end_silence_ms:
+        if end_silence_ms is not None:  # zero is a real setting (to be tried out)
             self._end_silence_ms = end_silence_ms
             if self._listening:  # a parked session takes it when it listens again
                 session["turn_detection"] = _turn_detection(True, end_silence_ms)

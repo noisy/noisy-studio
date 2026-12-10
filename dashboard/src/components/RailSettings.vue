@@ -21,7 +21,7 @@ const geometry = { "--label": `${LABEL_PX}px`, "--narrow-label": `${NARROW_LABEL
 
 // Shorter names where the full one would take three lines beside its control;
 // the tooltip and the "Choose…" list keep the full name.
-const SHORT_LABELS: Partial<Record<AudioControlId, string>> = { length: "Message limit", liveIdle: "Real-time idle", liveDelivery: "Reasoning model" };
+const SHORT_LABELS: Partial<Record<AudioControlId, string>> = { length: "Message limit", liveSilence: "Real-time silence", liveIdle: "Real-time idle", liveDelivery: "Reasoning model" };
 
 const prefix = useId();
 const { chosen, toggle } = useRailControls();

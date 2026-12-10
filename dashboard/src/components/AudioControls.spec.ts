@@ -36,11 +36,22 @@ describe('AudioControls',()=>{
     const row=()=>w.findAll('.audio-row').find(r=>r.text().includes('End silence'))!;
     expect(row().findAll('option').map(o=>o.attributes('value'))).toEqual(['500','1000','1500','2000','3000','4000','5000','6000','7000','8000','9000','10000']);
     expect(row().get('select').attributes('disabled')).toBeUndefined();
-    expect(w.text()).toContain('Applies only when Turn detection is Auto or in a real-time session.');
+    expect(w.text()).toContain('Applies only when Turn detection is Auto.');
     await row().get('select').setValue('10000');
     expect(w.emitted('change')).toEqual([[{id:'silence',value:'10000'}]]);
     await w.setProps({status:{detection_mode:'auto',end_silence_ms:10000} as DaemonStatus});
-    expect(w.text()).not.toContain('Applies only when Turn detection is Auto or in a real-time session.');
+    expect(w.text()).not.toContain('Applies only when Turn detection is Auto.');
     expect((row().get('select').element as HTMLSelectElement).value).toBe('10000');
+  });
+});
+
+describe('Real-time end silence', () => {
+  it('is its own setting, offers zero to try out and leaves the Auto one alone', async () => {
+    const w = mount(AudioControls, { props: { status: { end_silence_ms: 2000, realtime_end_silence_ms: 500 } as DaemonStatus } });
+    const row = w.findAll('.audio-row').find(r => r.text().includes('Real-time end silence'))!;
+    const options = row.findAll('option').map(o => o.attributes('value'));
+    await row.get('select').setValue('0');
+
+    expect([options[0], (row.get('select').element as HTMLSelectElement).value, w.emitted('change')]).toEqual(['0', '0', [[{ id: 'liveSilence', value: '0' }]]]);
   });
 });

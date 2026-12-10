@@ -848,3 +848,11 @@ def test_end_silence_stays_between_half_a_second_and_ten_seconds(asked, kept):
     # Zero ended an Auto turn at every pause between words (one-word messages);
     # a saved value that low is raised the same way when it is restored.
     assert ListenerState().set_end_silence_ms(asked) == kept
+
+
+@pytest.mark.parametrize(("asked", "kept"), [(0, 0), (300, 300), (60000, 10000)])
+def test_real_time_end_silence_has_its_own_range_with_zero_allowed(asked, kept):
+    state = ListenerState()
+    default = state.realtime_end_silence_ms
+
+    assert (default, state.set_realtime_end_silence_ms(asked), state.end_silence_ms) == (500, kept, 2000)

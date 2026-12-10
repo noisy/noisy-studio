@@ -49,6 +49,7 @@ read "Real-time idle" and "Reasoning model".
 | Setting | Default | What it does |
 |---|---|---|
 | Real-time closes after | 10 min unused | An unused session closes, because each open one bills. A minute before, a soft two-tone chime plays on the headset and the box shows "Closes in 0:42 unless used · Keep open". Talking, being answered, switching to it or Keep open start the time over. Range 1-60 min (`realtime_idle_minutes`). |
+| Real-time end silence | 0.5 s | The pause that ends your turn in a real-time session, separate from Auto's End silence (2 s, at least 0.5 s): real-time has a faster rhythm. Zero is allowed, to try out; it may answer at every breath. Range 0-10 s (`realtime_end_silence_ms`). |
 | Real-time talk to the reasoning model | Off | **Off:** the reasoning model sees only what the real-time model forwards. **At pauses:** after 20 s of quiet it also receives the live talk in one batch and speaks up only to correct the real-time model. That costs one reasoning turn per pause (`realtime_delivery`). |
 
 ## What happens to the talk
