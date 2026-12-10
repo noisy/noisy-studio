@@ -1,7 +1,8 @@
-# Live sessions: a real-time model in front of a conversation
+# Real-time: a fast voice model in front of a conversation
 
-A live session puts a fast speech-to-speech model in front of a conversation.
-Today that model is Grok Voice (`grok-voice-3.0`, xAI). You talk to the
+A real-time session puts a fast speech-to-speech model in front of a
+conversation. Today that model is Grok Voice (`grok-voice-3.0`, xAI); the UI
+never names the provider - it says "Real-time". You talk to the
 conversation as usual. The **real-time model** answers in about a second from
 the conversation's recent history. Anything that needs the code, the disk or
 tools it forwards to the conversation's **reasoning model** (Claude Code,
@@ -15,7 +16,7 @@ Design and provider research:
 
 ## Using it
 
-- **Start:** the conversation's rail, Live voice, ⚡ Start live session. The
+- **Start:** the conversation's rail, Real-time, ⚡ Start real-time. The
   session takes the microphone and the conversation's voice. Use a headset:
   there is no echo cancellation.
 - **Several conversations:** each can have its own session. The mic follows the
@@ -25,24 +26,24 @@ Design and provider research:
     back to it.
   - Selecting a conversation without a session gives the mic back to normal
     transcription.
-- **End:** ■ End live session ends the viewed conversation's session.
+- **End:** ■ End real-time ends the viewed conversation's session.
 - **Mute mic** silences the session's input too.
-- **Mute all agents** pauses every live session (they wait parked) until you
+- **Mute all agents** pauses every real-time session (they wait parked) until you
   unmute.
 - **What you see:**
-  - Header mic slot: cyan "⚡ Live session" (a mode, not a mute).
+  - Header mic slot: cyan "⚡ Real-time" (a mode, not a mute).
   - The conversation's row: a cyan bolt. It is dim when the session is parked
     and amber in its last minute.
   - The conversation log: both sides of the live talk, in narrower and lighter
-    bubbles. The real-time model's replies appear under its name ("GROK").
+    bubbles. The real-time model's replies appear under the name "REAL-TIME".
   - Rail meter: estimated context fill, minutes and estimated cost.
 
 ## Settings (Settings > Audio)
 
 | Setting | Default | What it does |
 |---|---|---|
-| Live session closes after | 10 min unused | An unused session closes, because each open one bills. A minute before, a soft two-tone chime plays on the headset and the box shows "Closes in 0:42 unless used · Keep open". Talking, being answered, switching to it or Keep open start the time over. Range 1-60 min (`realtime_idle_minutes`). |
-| Live talk to the reasoning model | Off | **Off:** the reasoning model sees only what the real-time model forwards. **At pauses:** after 20 s of quiet it also receives the live talk in one batch and speaks up only to correct the real-time model. That costs one reasoning turn per pause (`realtime_delivery`). |
+| Real-time closes after | 10 min unused | An unused session closes, because each open one bills. A minute before, a soft two-tone chime plays on the headset and the box shows "Closes in 0:42 unless used · Keep open". Talking, being answered, switching to it or Keep open start the time over. Range 1-60 min (`realtime_idle_minutes`). |
+| Real-time talk to the reasoning model | Off | **Off:** the reasoning model sees only what the real-time model forwards. **At pauses:** after 20 s of quiet it also receives the live talk in one batch and speaks up only to correct the real-time model. That costs one reasoning turn per pause (`realtime_delivery`). |
 
 ## What happens to the talk
 
@@ -54,8 +55,8 @@ Design and provider research:
 - **Interrupted replies:** a reply you cut into is recorded only as far as it
   played, based on the share of its audio that played, and marked interrupted.
 - **Reasoning-model answers:** while an answer waits for its session, its
-  card reads "queued — waiting for the live session". It settles as "played —
-  voiced by the live session" once the real-time model has spoken it through. If the session ends
+  card reads "queued — waiting for real-time". It settles as "played —
+  voiced by real-time" once the real-time model has spoken it through. If the session ends
   first or the provider drops the reply, it goes back to catch-up as unheard.
 - **Leaving mid-reply:** if you switch away or press Mute all agents during a
   reply, the reply is cancelled and its unheard tail is dropped. The record is
@@ -66,7 +67,7 @@ Design and provider research:
   two-tone cue plays on the headset, so you know the mic went back to normal
   transcription.
 - **Microphone reopened:** reopening the microphone (a stalled stream, a
-  device change, picking another mic) ends every live session first. The
+  device change, picking another mic) ends every real-time session first. The
   audio system is reset then, and a session would be left billed with no
   sound. Start it again with one click.
 

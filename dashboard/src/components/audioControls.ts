@@ -1,6 +1,6 @@
 import type { DaemonStatus, InputDevice } from '../types';
 export const AUDIO_CONTROL_IDS = ['microphone', 'language', 'turn', 'agent', 'recognition', 'cues', 'length', 'silence', 'sensitivity', 'smart', 'liveIdle', 'liveDelivery'] as const;
-/** Live session idle limits offered, minutes (the daemon accepts 1-60). */
+/** Real-time session idle limits offered, minutes (the daemon accepts 1-60). */
 export const LIVE_IDLE_MINUTES = [5, 10, 15, 30];
 export type AudioControlId = typeof AUDIO_CONTROL_IDS[number];
 export type AudioChange = { id: AudioControlId; value: string };
@@ -22,8 +22,8 @@ export function audioControls(status: DaemonStatus | null, devices: InputDevice[
     {id:'length',label:'Maximum voice message length',help:'Finish and send a recording at this limit, in Auto or Push to talk mode.',value:String(s?.max_utterance_ms ?? 600000),options:[1,3,5,10,15,30,60].map(minutes=>({value:String(minutes*60000),label:`${minutes} min`,disabled:false}))},
     {id:'silence',label:'End silence',help:'Pause before your turn ends - in Auto mode and in real-time sessions (where at least 0.3s). Zero closes an Auto turn at the first detected pause.',value:String(s?.end_silence_ms ?? 2000),options:END_SILENCE_MS.map(ms=>({value:String(ms),label:`${ms/1000}s`,disabled:false})),notice:s?.detection_mode === 'ptt' ? 'Applies only when Turn detection is Auto or in a real-time session.' : ''},
     {id:'sensitivity',label:'Sensitivity',help:'Lower values require a clearer voice in noisy rooms.',value:String(s?.mic_sensitivity ?? 50),options:choices({0:'Min',25:'Low',50:'Mid',75:'High',100:'Max'})},
-    {id:'liveIdle',label:'Live session closes after',help:'An unused live session closes after this long - each open one bills. A soft chime plays a minute before; using it starts the time over.',value:String(s?.realtime_idle_minutes ?? 10),options:LIVE_IDLE_MINUTES.map(minutes=>({value:String(minutes),label:`${minutes} min unused`,disabled:false}))},
-    {id:'liveDelivery',label:'Live talk to the reasoning model',help:'Off: it hears only what the real-time model forwards. At pauses: it also reads the live talk in batches and speaks up only to correct - a reasoning turn per pause.',value:s?.realtime_delivery ?? 'off',options:choices({off:'Off',pauses:'At pauses'}),buttons:true},
+    {id:'liveIdle',label:'Real-time closes after',help:'An unused real-time session closes after this long - each open one bills. A soft chime plays a minute before; using it starts the time over.',value:String(s?.realtime_idle_minutes ?? 10),options:LIVE_IDLE_MINUTES.map(minutes=>({value:String(minutes),label:`${minutes} min unused`,disabled:false}))},
+    {id:'liveDelivery',label:'Real-time talk to the reasoning model',help:'Off: it hears only what the real-time model forwards. At pauses: it also reads the live talk in batches and speaks up only to correct - a reasoning turn per pause.',value:s?.realtime_delivery ?? 'off',options:choices({off:'Off',pauses:'At pauses'}),buttons:true},
     {id:'smart',label:'Smart turn',help:'Allow the recognition engine to detect a completed turn in Auto mode.',value:String(s?.smart_turn ?? 0),options:choices({0:'Off','0.5':'0.5','0.7':'0.7','0.9':'0.9'}),disabled:s?.detection_mode === 'ptt'},
   ].map(c=>({...c,id:c.id as AudioControlId}));
 }

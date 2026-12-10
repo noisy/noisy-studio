@@ -42,9 +42,9 @@ const props = withDefaults(
     activity?: Record<string, string>; // live activity text per agent
     queued?: Record<string, number>; // waiting messages per agent
     muted?: string[]; // per-conversation mute (future daemon feature)
-    live?: string; // the conversation whose live session hears the mic ("" none): its reasoning model works in the background
-    parkedLive?: string[]; // conversations whose live session waits parked (the mic is elsewhere)
-    closingLive?: string[]; // live sessions in their last minute before closing unused
+    live?: string; // the conversation whose real-time session hears the mic ("" none): its reasoning model works in the background
+    parkedLive?: string[]; // conversations whose real-time session waits parked (the mic is elsewhere)
+    closingLive?: string[]; // real-time sessions in their last minute before closing unused
     settledOpen?: boolean; // initial Settled state; omit for the remembered one
     foldedProjects?: (string | null)[]; // initially folded projects; omit for the remembered ones
     now?: number; // epoch s; omit to use the row clock (stories/tests pin it)
@@ -267,8 +267,8 @@ function rowAction(tab: Tab) {
 }
 const statusText = ({ name, online, hidden }: Tab) =>
   hidden?.snoozed_until ? "Snoozed" : !online ? "Ended" : hidden ? "Settled" : props.muted.includes(name) ? "Muted"
-    : name === props.live ? `In background · Grok answers live${props.closingLive.includes(name) ? " · closes soon" : ""}`
-    : props.parkedLive.includes(name) ? `Live session parked${props.closingLive.includes(name) ? " · closes soon" : ""}`
+    : name === props.live ? `In background · real-time answers${props.closingLive.includes(name) ? " · closes soon" : ""}`
+    : props.parkedLive.includes(name) ? `Real-time parked${props.closingLive.includes(name) ? " · closes soon" : ""}`
     : props.speaking.includes(name) ? "Speaking"
     : props.thinking.includes(name) ? "Working" : "Ready";
 // The hover actions cover the wait time, so the tooltip carries it.
@@ -409,7 +409,7 @@ const capture = useKeyCapture((name, result) => {
         @contextmenu.prevent="!item.tab.settled && openKeyMenu(item.tab.name, $event)"
       >
         <!-- ONE status glyph, fixed slot, priority ladder (option B):
-             MUTE (with or without a count) > LIVE (cyan bolt: Grok answers,
+             MUTE (with or without a count) > LIVE (cyan bolt: real-time answers,
              the reasoning model works in the background - a mode, not a
              mute; violet while it works; dim when its session is parked;
              amber in its last minute unused) > SPEAKING (green equalizer) >
@@ -428,7 +428,7 @@ const capture = useKeyCapture((name, result) => {
           </template>
           <svg v-else-if="item.tab.name === live || parkedLive.includes(item.tab.name)" class="livebolt"
             :class="{ think: thinking.includes(item.tab.name), parked: item.tab.name !== live, closing: closingLive.includes(item.tab.name) }"
-            viewBox="0 0 14 14" :aria-label="item.tab.name === live ? 'live session' : 'live session parked'">
+            viewBox="0 0 14 14" :aria-label="item.tab.name === live ? 'real-time' : 'real-time parked'">
             <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
           </svg>
           <span v-else-if="speaking.includes(item.tab.name)" class="eq" aria-label="speaking"><i /><i /><i /></span>

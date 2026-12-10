@@ -18,8 +18,8 @@ const STATES: { caption: string; status: DaemonStatus; offline?: boolean }[] = [
   { caption: "Push to talk · idle", status: status({ detection_mode: "ptt" }) },
   { caption: "Push to talk · held (on air)", status: status({ detection_mode: "ptt", ptt_held: true }) },
   { caption: "Push to talk · mute left over from Auto (click unmutes)", status: status({ detection_mode: "ptt", muted: true }) },
-  { caption: "Live session with Grok · the mic is heard by the session (cyan, not a mute)", status: status({ realtime_agent: "mri" }) },
-  { caption: "Live session with Grok · mic muted for the session too", status: status({ realtime_agent: "mri", muted: true }) },
+  { caption: "Real-time · the mic is heard by the session (cyan, not a mute)", status: status({ realtime_agent: "mri" }) },
+  { caption: "Real-time · mic muted for the session too", status: status({ realtime_agent: "mri", muted: true }) },
   { caption: "Voice service offline", status: status({}), offline: true },
   { caption: "No talk hotkey bound (no key cap)", status: status({ hotkeys: { configured: true, permission: "granted", armed: true, bindings: {}, stored: {} } }) },
 ];

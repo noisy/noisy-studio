@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** The viewed conversation's live session (2026-12-09): a real-time model
- * (Grok) answers in about a second from the conversation's history and asks
+/** The viewed conversation's real-time session (2026-12-09): a real-time model
+ * answers in about a second from the conversation's history and asks
  * the reasoning model for anything that needs the code; the reasoning
  * model's answers come back in the real-time model's voice. Several sessions
  * may be open, one per conversation: the selected conversation's session
- * hears the mic, the others wait parked. Labels name the session, not Grok:
+ * hears the mic, the others wait parked. Labels never name the provider:
  * you keep working with the conversation, the real-time model only fronts it.
  * While live, a meter shows how full the model's context is - an ESTIMATE
  * from the text that went in when the provider reports no usage. In its last
@@ -49,25 +49,27 @@ const countdown = computed(() => {
       v-if="here && !parked"
       class="ctl live on"
       :disabled="disabled"
-      title="End this conversation's live session: the microphone and its voice come back to Noisy Studio"
+      title="End real-time for this conversation: the microphone and its voice come back to Noisy Studio"
       @click="$emit('stop')"
     >
-      ■ End live session
+      ■ End real-time
     </button>
     <button
       v-else
       class="ctl live"
       :disabled="disabled"
       :title="parked
-        ? 'Take the microphone back to this live session. The one you are in now waits parked.'
-        : 'A real-time model (Grok) answers in about a second from this conversation and asks the reasoning model '
-          + 'for the rest. It takes the microphone; other live sessions wait parked. About $4.80/h while listening.'"
+        ? 'Take the microphone back to real-time here. The conversation you are in now waits parked.'
+        : 'Real-time: a fast intermediate voice model fronts this conversation. It answers in about a second '
+          + 'from the conversation so far and hands anything that needs the code to the reasoning model, '
+          + 'whose answers it then speaks. It takes the microphone; other conversations in real-time wait '
+          + 'parked. About $4.80/h while listening.'"
       @click="$emit('start')"
     >
-      {{ parked ? "⚡ Resume live session" : "⚡ Start live session" }}
+      {{ parked ? "⚡ Resume real-time" : "⚡ Start real-time" }}
     </button>
     <div class="info">
-      <p v-if="here && !parked" class="role">Grok live · reasoning model in background</p>
+      <p v-if="here && !parked" class="role" title="Real-time answers; the reasoning model works in the background">Reasoning model in background</p>
       <p v-else-if="parked" class="role parked">
         Parked - answers wait here.
         <button class="linkbtn" :disabled="disabled" @click="$emit('stop')">End</button>
@@ -85,7 +87,7 @@ const countdown = computed(() => {
       >
         <div class="bar"><div class="fill" :style="{ width: `${share * 100}%` }" /></div>
         <div class="numbers">
-          <span>Context ≈ {{ thousands(meter.contextTokens) }} / {{ thousands(meter.contextLimitTokens) }} tokens</span>
+          <span :title="`Context ≈ ${thousands(meter.contextTokens)} of ${thousands(meter.contextLimitTokens)} tokens`"><span class="wide">Context </span>≈ {{ thousands(meter.contextTokens) }} / {{ thousands(meter.contextLimitTokens) }}</span>
           <span>{{ meter.minutes.toFixed(1) }} min · ${{ meter.costUsd.toFixed(2) }}</span>
         </div>
       </div>
@@ -102,7 +104,7 @@ const countdown = computed(() => {
 .realtime .live:disabled { opacity:.45; cursor:not-allowed; }
 .realtime .info { height:var(--info-h); margin-top:8px; }
 .realtime .note { margin:0; font-size:11px; color:var(--muted); }
-.realtime .role { margin:0 0 6px; font-size:11px; color:var(--cyan); }
+.realtime .role { margin:0 0 6px; overflow:hidden; font-size:11px; color:var(--cyan); white-space:nowrap; text-overflow:ellipsis; } /* one line: the info slot is fixed */
 .realtime .role.parked { color:var(--muted); }
 .realtime .linkbtn { padding:0; border:0; background:none; font:inherit; color:var(--cyan); cursor:pointer; text-decoration:underline; }
 .realtime .linkbtn:disabled { opacity:.45; cursor:not-allowed; }
@@ -112,6 +114,9 @@ const countdown = computed(() => {
 .realtime .fill { height:100%; background:var(--cyan); }
 /* Amber = degraded but working: the start of the talk is about to drop out. */
 .realtime .meter.warn .fill { background:var(--amber); }
-.realtime .numbers { display:flex; justify-content:space-between; margin-top:6px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.realtime .numbers { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+/* One line in the fixed slot at any rail width: below 230 px the word "Context" goes (its title keeps it). */
+.realtime { container-type:inline-size; }
+@container (max-width: 229px) { .realtime .numbers .wide { display:none; } }
 .realtime .meter.warn .numbers span:first-child { color:var(--amber); }
 </style>

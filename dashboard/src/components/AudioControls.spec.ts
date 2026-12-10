@@ -23,10 +23,10 @@ describe('AudioControls',()=>{
     await row.findAll('button')[0].trigger('click');
     expect(w.emitted('change')).toEqual([[{id:'agent',value:'batch'}]]);
   });
-  it('sets how long an unused live session stays open and whether the reasoning model reads the live talk',async()=>{
+  it('sets how long an unused real-time session stays open and whether the reasoning model reads the real-time talk',async()=>{
     const w=mount(AudioControls,{props:{status:{realtime_idle_minutes:10,realtime_delivery:'off'} as DaemonStatus}});
-    const idle=w.findAll('.audio-row').find(r=>r.text().includes('Live session closes after'))!;
-    const delivery=w.findAll('.audio-row').find(r=>r.text().includes('Live talk to the reasoning model'))!;
+    const idle=w.findAll('.audio-row').find(r=>r.text().includes('Real-time closes after'))!;
+    const delivery=w.findAll('.audio-row').find(r=>r.text().includes('Real-time talk to the reasoning model'))!;
     await idle.get('select').setValue('30');
     await delivery.findAll('button')[1].trigger('click');
     expect(w.emitted('change')).toEqual([[{id:'liveIdle',value:'30'}],[{id:'liveDelivery',value:'pauses'}]]);

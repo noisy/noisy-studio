@@ -8,9 +8,9 @@ const mountWith = (props: Props) => mount(RealtimeToggle, { props: { here: false
 
 describe("RealtimeToggle", () => {
   it.each([
-    { name: "starts a live session", props: {}, label: "⚡ Start live session", emits: "start" },
-    { name: "wakes its parked session", props: { here: true, parked: true }, label: "⚡ Resume live session", emits: "start" },
-    { name: "ends the session it is in", props: { here: true }, label: "■ End live session", emits: "stop" },
+    { name: "starts real-time", props: {}, label: "⚡ Start real-time", emits: "start" },
+    { name: "wakes its parked session", props: { here: true, parked: true }, label: "⚡ Resume real-time", emits: "start" },
+    { name: "ends the session it is in", props: { here: true }, label: "■ End real-time", emits: "stop" },
   ])("$name", async ({ props, label, emits }) => {
     const wrapper = mountWith(props);
 
@@ -20,12 +20,12 @@ describe("RealtimeToggle", () => {
       .toEqual({ label, emitted: [emits] });
   });
 
-  it("says who answers while live - Grok, with the reasoning model in the background - before and after the first report", () => {
+  it("says the reasoning model works in the background while real-time answers, before and after the first report", () => {
     const role = (props: Props) => mountWith(props).find(".role");
     const meter = { contextTokens: 4_000, contextLimitTokens: 128_000, minutes: 0.8, costUsd: 0.06 };
 
     expect([role({ here: true }).text(), role({ here: true, meter }).text(), role({}).exists()]).toEqual([
-      "Grok live · reasoning model in background", "Grok live · reasoning model in background", false]);
+      "Reasoning model in background", "Reasoning model in background", false]);
   });
 
   it("counts down an unused session's last minute in place of the meter, with Keep open", async () => {
@@ -53,15 +53,15 @@ describe("RealtimeToggle", () => {
     expect(wrapper.emitted("start")).toBeUndefined();
   });
 
-  it("shows how full Grok's context is while live, in amber past three quarters", () => {
+  it("shows how full the real-time model's context is, in amber past three quarters", () => {
     const meter = (contextTokens: number) =>
       mountWith({ here: true, meter: { contextTokens, contextLimitTokens: 128_000, minutes: 4.2, costUsd: 0.34 } });
 
     expect([meter(23_400), meter(104_000)].map((w) => ({
       text: w.find(".numbers").text(), warn: w.find(".meter").classes("warn"),
     }))).toEqual([
-      { text: "Context ≈ 23k / 128k tokens4.2 min · $0.34", warn: false },
-      { text: "Context ≈ 104k / 128k tokens4.2 min · $0.34", warn: true },
+      { text: "Context ≈ 23k / 128k4.2 min · $0.34", warn: false },
+      { text: "Context ≈ 104k / 128k4.2 min · $0.34", warn: true },
     ]);
   });
 });

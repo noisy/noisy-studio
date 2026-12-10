@@ -9,8 +9,8 @@
 // you hold). A mute left over from Auto shows in the same slot as "Mic
 // muted" and a click unmutes, so it is never a dead end.
 //
-// A live session with Grok (2026-12-09) takes the mic through its own
-// stream: the slot reads "Live session" in cyan - a mode, not a mute - and
+// A real-time session (2026-12-09) takes the mic through its own
+// stream: the slot reads "⚡ Real-time" in cyan - a mode, not a mute - and
 // the meter keeps moving, because the mic is still heard. A click mutes the
 // mic for the session too.
 //
@@ -53,11 +53,11 @@ const talkKey = computed(() => {
   const chords = { ...(props.status?.hotkeys?.stored ?? {}), ...(props.status?.hotkeys?.bindings ?? {}) };
   return chordLabel(chords.toggle || chords.hold || props.status?.ptt_toggle_key);
 });
-const micLabel = computed(() => ({ offline: "Mic offline", muted: "Mic muted", live: "⚡ Live session", mute: "Mute mic", talk: "Hold to talk", held: "◉ On air" })[slot.value]);
+const micLabel = computed(() => ({ offline: "Mic offline", muted: "Mic muted", live: "⚡ Real-time", mute: "Mute mic", talk: "Hold to talk", held: "◉ On air" })[slot.value]);
 const micHint = computed(() => ({
   offline: "Waiting for the voice service",
   muted: "Microphone muted - click to unmute",
-  live: "A live voice session with Grok has the microphone - click to mute it",
+  live: "Real-time has the microphone (a fast voice model fronts the conversation) - click to mute it",
   mute: "Listening - click to pause",
   talk: "Hold here, or hold Space",
   held: toggleKey.value ? `Live - ${toggleKey.value} or tap here to end` : "Release to send",

@@ -8,8 +8,8 @@ const meta: Meta<typeof RealtimeToggle> = {
   render: (args) => ({
     components: { RealtimeToggle },
     setup: () => ({ args }),
-    // A railbox in the conversation frame's rail.
-    template: `<main class="hud" style="width:300px;max-width:100%;padding:24px"><section class="railbox"><div class="railtitle">Live voice</div><RealtimeToggle v-bind="args" /></section></main>`,
+    // A railbox in the conversation frame's rail, at the rail's width today (218 px).
+    template: `<main class="hud" style="width:218px;max-width:100%;padding:24px;box-sizing:content-box"><section class="railbox"><div class="railtitle">Real-time</div><RealtimeToggle v-bind="args" /></section></main>`,
   }),
 };
 export default meta;
@@ -20,7 +20,7 @@ const METER = { contextTokens: 23_400, contextLimitTokens: 128_000, minutes: 4.2
 export const Idle: StoryObj<typeof RealtimeToggle> = { args: { here: false, disabled: false } };
 
 /** This conversation's session hears the mic: the plate is lit, the button ends it, and
- * the meter shows how full the model's context is (an estimate: Grok reports no usage). */
+ * the meter shows how full the model's context is (an estimate: the provider reports no usage). */
 export const LiveHere: StoryObj<typeof RealtimeToggle> = { args: { here: true, disabled: false, meter: METER } };
 
 /** Live for a while: past 75% the meter turns amber - the start is about to be forgotten. */

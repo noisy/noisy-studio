@@ -550,7 +550,7 @@ function changeAudio({id,value}: AudioChange) {
                 />
               </section>
               <section v-if="realtime.available.value" class="railbox">
-                <div class="railtitle">Live voice</div>
+                <div class="railtitle">Real-time</div>
                 <RealtimeToggle :here="realtime.here.value" :parked="realtime.parked.value" :meter="realtime.meter.value" :closing-in="realtime.closingIn.value" :disabled="offline"
                   @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" />
               </section>

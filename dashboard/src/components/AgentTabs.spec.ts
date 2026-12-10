@@ -83,24 +83,24 @@ describe("AgentTabs", () => {
     expect(b.find(".eq").exists()).toBe(true);
   });
 
-  it("marks the conversation Grok is live on as working in the background, not muted", () => {
+  it("marks the conversation in real-time as working in the background, not muted", () => {
     const wrapper = mount(AgentTabs, {
       props: { agents, active: "id-a", viewed: "id-a", speaking: [], thinking: ["id-a"], live: "id-a" },
     });
 
     const a = wrapper.findAll("button.tab")[0];
     expect([a.find(".livebolt").classes(), a.find(".mutespk").exists(), a.attributes("title")]).toEqual([
-      ["livebolt", "think"], false, "noisy-studio-stabilization · Receiving your speech · In background · Grok answers live"]);
+      ["livebolt", "think"], false, "noisy-studio-stabilization · Receiving your speech · In background · real-time answers"]);
   });
 
-  it("dims a parked live session's bolt and turns it amber in its last minute", () => {
+  it("dims a parked real-time session's bolt and turns it amber in its last minute", () => {
     const wrapper = mount(AgentTabs, {
       props: { agents, active: "id-a", viewed: "id-a", speaking: [], live: "id-a", parkedLive: ["id-b"], closingLive: ["id-b"] },
     });
 
     const [a, b] = wrapper.findAll("button.tab");
     expect([a.get(".livebolt").classes(), b.get(".livebolt").classes(), b.attributes("title")]).toEqual([
-      ["livebolt"], ["livebolt", "parked", "closing"], "personal · Live session parked · closes soon"]);
+      ["livebolt"], ["livebolt", "parked", "closing"], "personal · Real-time parked · closes soon"]);
   });
 
   it("mute always wins and carries its own dimmed count", () => {
