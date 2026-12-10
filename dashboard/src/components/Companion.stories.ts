@@ -286,3 +286,16 @@ export const RecordingCard: Story = { args: { mode: 'user', feed: [conversationC
 export const TranscribingCard: Story = { args: { mode: 'idle', feed: [conversationCard(voiceMessageStates.Transcribing)] } };
 export const LivePartialCard: Story = { args: { mode: 'idle', feed: [conversationCard(voiceMessageStates.LivePartial)] } };
 export const AwaitingAgentCard: Story = { args: { feed: [conversationCard(voiceMessageStates.AwaitingAgent)] } };
+
+/** During real-time: what the real-time model sends the reasoning model (here the middle
+ * message) is not conversation, so the compact thread leaves it out - the dashboard log shows
+ * it as an event row. Only your question and the answer appear. */
+export const DuringRealTime: Story = {
+  args: {
+    ...base, mode: "idle", feed: [
+      { id: 1, role: "user", text: "Jak idą testy?" },
+      { id: 2, role: "user", text: "[REAL-TIME MODEL] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. Real-time model przekazuje w jego imieniu: «Jak idą testy?»." },
+      { id: 3, role: "claude", text: "Wszystkie przechodzą." },
+    ],
+  },
+};

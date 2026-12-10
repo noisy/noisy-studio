@@ -2,6 +2,7 @@
 /** Compact conversation surface shared by the desktop window and browser companion. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Bubble from "./Bubble.vue";
+import { parseRealtimeRelay } from "./realtimeRelay";
 import VoiceAvatar from "./VoiceAvatar.vue";
 import type { AvatarSetId } from "../avatars/catalog";
 import { conversationLabel } from "../conversationLabel";
@@ -305,9 +306,12 @@ watch(
  * then the busy line, then what is still waiting its turn. The zones come
  * from machines/chat.ts - the widget must not invent its own rules about
  * what "delivered" means, which is exactly what it did before. */
-const history = computed(() => props.feed.filter((m) => m.zone !== "pending" && !m.inFlight));
-const composingMessages = computed(() => props.feed.filter((m) => m.inFlight));
-const pendingMessages = computed(() => props.feed.filter((m) => m.zone === "pending"));
+// What the real-time model sends the reasoning model is not conversation: the
+// dashboard log shows it as event rows; the compact widget leaves it out.
+const conversation = computed(() => props.feed.filter((m) => !(m.role === "user" && parseRealtimeRelay(m.text ?? ""))));
+const history = computed(() => conversation.value.filter((m) => m.zone !== "pending" && !m.inFlight));
+const composingMessages = computed(() => conversation.value.filter((m) => m.inFlight));
+const pendingMessages = computed(() => conversation.value.filter((m) => m.zone === "pending"));
 /** Room for two; the rest become a count, so a queue cannot fill a widget. */
 const WAITING_SHOWN = 2;
 const waitingShown = computed(() => pendingMessages.value.slice(0, WAITING_SHOWN));

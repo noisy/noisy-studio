@@ -69,4 +69,14 @@ describe('Companion desktop drag region', () => {
   it('excludes the thread container itself', () => {
     expect(appRegionRules.some(s => /\.thread\s*$/.test(s))).toBe(true);
   });
+  it('leaves what the real-time model sent the reasoning model out of the compact thread',()=>{
+    const feed=[
+      {id:1,role:'user',text:'Jak idą testy?',zone:'done'},
+      {id:2,role:'user',text:'[REAL-TIME MODEL] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. Real-time model przekazuje w jego imieniu: «Jak idą testy?».',zone:'done'},
+      {id:3,role:'claude',text:'Wszystkie przechodzą.',zone:'done'},
+    ];
+    const wrapper=mount(Companion,{props:{feed} as unknown as Record<string,never>});
+    expect(wrapper.findAll('.msgs .txt').map(t=>t.text())).toEqual(['Jak idą testy?','Wszystkie przechodzą.']);
+    wrapper.unmount();
+  });
 });
