@@ -309,6 +309,11 @@ watch(
 // What the real-time model sends the reasoning model is not conversation: the
 // dashboard log shows it as event rows; the compact widget leaves it out.
 const conversation = computed(() => props.feed.filter((m) => !(m.role === "user" && parseRealtimeRelay(m.text ?? ""))));
+// The desktop widget's own Hide (the shell exposes it through widget-preload.js;
+// a browser has none): the same as "Hide widget" in the menu bar icon's menu.
+const shell = (window as unknown as { noisyShell?: { hideWidget?: () => void } }).noisyShell;
+const canHide = computed(() => props.draggable && typeof shell?.hideWidget === "function");
+const hideWidget = () => shell?.hideWidget?.();
 const history = computed(() => conversation.value.filter((m) => m.zone !== "pending" && !m.inFlight));
 const composingMessages = computed(() => conversation.value.filter((m) => m.inFlight));
 const pendingMessages = computed(() => conversation.value.filter((m) => m.zone === "pending"));
@@ -399,6 +404,7 @@ watch(
         Drag to move
       </span>
       <strong :title="sessionName">{{ sessionName }}</strong><span class="companion-state" :class="{ warning: offline || muted || voiceMuted }" role="status">{{ stateLabel }}</span>
+      <button v-if="canHide" type="button" class="hide-widget" aria-label="Hide widget" title="Hide the widget - show it again from the menu bar icon" @click="hideWidget">–</button>
     </header>
     <!-- Left rail: the user's indicator. Lights up while they talk. -->
     <div class="rail left" :class="{ active: mode === 'user' }">
@@ -558,6 +564,13 @@ body.companion-transparent button { cursor:pointer; }
    the title says "select me", which is the opposite of what it does. */
 .drag-strip, .drag-strip * { cursor:grab; }
 .drag-strip:active, .drag-strip:active * { cursor:grabbing; }
+/* Hide, at the bar's right end - the mirror of the drag handle on the left. It
+   shows with the bar (on hover, in the transparent widget) and is a hole in
+   the drag region, or the click would start a drag. */
+.hide-widget { flex:none; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--muted); font:15px/1 var(--sans); -webkit-app-region:no-drag; }
+.drag-strip .hide-widget { cursor:pointer; }
+.hide-widget:hover { color:var(--ink); border-color:var(--line-strong); background:var(--surface-hover); }
+.hide-widget:focus-visible { outline:2px solid var(--cyan); outline-offset:1px; }
 /* Text inside the bar must not become a selection target - a click that
    starts selecting is a click that does not drag. */
 .drag-strip strong, .drag-strip .drag-hint, .drag-strip .companion-state {

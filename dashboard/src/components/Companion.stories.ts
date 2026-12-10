@@ -299,3 +299,17 @@ export const DuringRealTime: Story = {
     ],
   },
 };
+
+/** The desktop widget's bar: drag on the left, Hide (–) on the right, as the tray's "Hide
+ * widget". The button exists only when the desktop shell provides it; here a stand-in does. */
+export const DesktopBarWithHide: Story = {
+  args: { ...base, mode: "idle", draggable: true, feed: FEED },
+  render: (args) => ({
+    components: { Companion },
+    setup() {
+      (window as unknown as { noisyShell?: object }).noisyShell = { hideWidget: () => console.info("hide widget") };
+      return { args };
+    },
+    template: `<div style="width:420px"><Companion v-bind="args" /></div>`,
+  }),
+};

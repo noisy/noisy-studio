@@ -79,4 +79,16 @@ describe('Companion desktop drag region', () => {
     expect(wrapper.findAll('.msgs .txt').map(t=>t.text())).toEqual(['Jak idą testy?','Wszystkie przechodzą.']);
     wrapper.unmount();
   });
+  it('offers Hide on the desktop widget bar only when the shell provides it',async()=>{
+    const hideWidget=vi.fn();
+    vi.stubGlobal('noisyShell',{hideWidget});
+    const desktop=mount(Companion,{props:{draggable:true}});
+    await desktop.get('.hide-widget').trigger('click');
+    vi.stubGlobal('noisyShell',undefined);
+    const browser=mount(Companion,{props:{draggable:true}});
+
+    expect([hideWidget.mock.calls.length,browser.find('.hide-widget').exists()]).toEqual([1,false]);
+    desktop.unmount(); browser.unmount();
+  });
 });
+

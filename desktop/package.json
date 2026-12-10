@@ -37,6 +37,8 @@
       "external-links.js",
       "dictation-overlay.js",
       "widget-visibility.js",
+      "widget-preload.js",
+      "zoom.js",
       "package.json",
       "build/tray*.png",
       "icons.js",

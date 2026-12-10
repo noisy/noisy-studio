@@ -9,7 +9,7 @@
  * Deliberately thin. If Electron turns out to be the wrong choice, the
  * thing being replaced should be this file, not an application.
  */
-const { app, BrowserWindow, Tray, Menu, globalShortcut, nativeImage, screen, dialog } = require("electron");
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, nativeImage, screen, dialog } = require("electron");
 const { installExternalLinks } = require("./external-links");
 const path = require("node:path");
 const { loadDesktopIcons } = require("./icons");
@@ -263,7 +263,7 @@ function createWindow() {
     // Show only once it has painted - a transparent window that appears
     // before its content does flashes as a black rectangle.
     show: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, "widget-preload.js") },
   });
 
   // "screen-saver" rather than "floating": the lower levels lose to
@@ -585,6 +585,13 @@ app.whenReady().then(async () => {
       : `Noisy Studio - no daemon found (expected :${OWN_PORT})`,
   );
   buildTray();
+  // The widget's own Hide button (widget-preload.js): the same as "Hide widget"
+  // in the tray menu. Only the widget window may ask. Registered once ready.
+  ipcMain.on("widget:hide", (event) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+    widget.hide();
+    buildTray();
+  });
 
   // A keyboard escape hatch: a click-through window cannot be clicked to
   // turn click-through off again.
