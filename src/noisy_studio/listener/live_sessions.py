@@ -123,13 +123,19 @@ def _without_relay_wrapping(text: str) -> str:
 
 class ConversationBridge:
     """The reasoning model as the real-time model sees it: forwarded
-    questions land in the conversation like the user's own words."""
+    questions land in the conversation like the user's own words. One per
+    session: its first question also says that whole files can be handed over
+    (brief_realtime) - once, not with every question."""
 
     def __init__(self, state: ListenerState, agent: str, provider_name: str) -> None:
         self._state, self._agent, self._provider_name = state, agent, provider_name
+        self._hinted = False
 
     def ask(self, question: str) -> bool:
         relay = prompts.REASONING_RELAY.format(question=question)
+        if not self._hinted:
+            relay += prompts.FIRST_RELAY_BRIEF_HINT
+            self._hinted = True
         send_to_conversation(self._state, self._agent, relay)
         self._state.add_event("realtime", f"forwarded to the reasoning model: {question[:120]}")
         return True

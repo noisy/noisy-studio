@@ -597,6 +597,19 @@ def test_a_brief_without_a_session_is_kept_for_the_next_one(daemon):
     assert (delivered, "notatki o module" in _connected(provider).config.seed) == (False, True)
 
 
+def test_the_first_forwarded_question_of_a_session_says_files_can_be_briefed_and_only_the_first(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+
+    session.on_event(ToolCall("c1", prompts.ASK_TOOL_NAME, {"question": "Jak działa parkowanie?"}))
+    session.on_event(ToolCall("c2", prompts.ASK_TOOL_NAME, {"question": "A wznawianie?"}))
+
+    first, second = [u["text"] for u in state.utterances("mri")[-2:]]
+    assert (["brief_realtime" in first, "brief_realtime" in second], seed_text(state.utterances("mri"))) == (
+        [True, False], "Krzysztof: Jak działa parkowanie?\nKrzysztof: A wznawianie?")
+
+
 def test_the_real_time_model_asking_for_context_asks_the_reasoning_model_for_a_brief(daemon):
     manager, state, provider, _speakers = daemon
     manager.start("mri")

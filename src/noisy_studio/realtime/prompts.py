@@ -107,6 +107,14 @@ REASONING_RELAY = (
     "i odpowiedz przez speak: konkretnie, z faktami, do około sześciu zdań. Real-time model przekaże to "
     "Krzysztofowi i będzie z nim o tym dalej rozmawiał."
 )
+# Added to the first question each session forwards, once: the reasoning model
+# may not know it can hand the real-time model whole files, so the talk keeps
+# coming back with one question at a time (Krzysztof, 2026-12-10).
+FIRST_RELAY_BRIEF_HINT = (
+    " Jeśli rozmowa będzie krążyć wokół tego tematu, a masz narzędzie brief_realtime, przekaż nim "
+    "real-time modelowi potrzebne pliki albo dokumentację (bez speak) - wtedy odpowie sam, zamiast pytać "
+    "cię o każdy szczegół."
+)
 SEED_SPEAKERS = {"user": "Krzysztof", "claude": "Reasoning model"}
 SEED_LIVE_SPEAKER = "Real-time model"  # its own earlier replies, recorded in the conversation
 
