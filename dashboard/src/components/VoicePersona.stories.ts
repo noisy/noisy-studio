@@ -65,7 +65,7 @@ export const AtRailWidths: Story = {
         <aside class="convo-rail" :style="{ width: rail.width + 'px', height: RAIL_HEIGHT_PX + 'px' }">
           <section class="railbox"><VoicePersona :voice="rail.voice" :muted="rail.muted" :character="rail.character"
             @toggle-mute="rail.muted = !rail.muted" @change="rail.voice = $event" @character-change="Object.assign(rail.character, $event)" /></section>
-          <section class="railbox"><div class="railtitle">Real-time</div><RealtimeToggle :here="false" :disabled="false" /></section>
+          <section class="railbox"><RealtimeToggle :here="false" :disabled="false" /></section>
         </aside>
       </figure>
     </main>`,

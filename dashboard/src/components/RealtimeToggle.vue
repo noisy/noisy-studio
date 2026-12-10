@@ -91,7 +91,7 @@ const countdown = computed(() => {
           <span :title="`${meter.minutes.toFixed(1)} min · $${meter.costUsd.toFixed(2)}`"><span class="minutes">{{ meter.minutes.toFixed(1) }}</span><span class="unit"> min</span> · ${{ meter.costUsd.toFixed(2) }}</span>
         </div>
       </div>
-      <p v-else-if="!here" class="note">Fast replies from a real-time model; the reasoning model is asked when needed.</p>
+      <p v-else-if="!here" class="note">Answers in about a second; the reasoning model is asked when needed.</p>
     </div>
   </div>
 </template>

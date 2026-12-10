@@ -16,7 +16,7 @@ Design and provider research:
 
 ## Using it
 
-- **Start:** the conversation's rail, Real-time, ⚡ Start real-time. The
+- **Start:** the conversation's rail, ⚡ Start real-time (the block under the voice; it has no title - the button names it). The
   session takes the microphone and the conversation's voice. Use a headset:
   there is no echo cancellation.
 - **Where you hear it:** the Mac's default output, like every other reply. If

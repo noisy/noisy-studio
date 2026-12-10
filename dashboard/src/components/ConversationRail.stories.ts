@@ -66,8 +66,7 @@ export const Live: StoryObj<typeof ConversationRail> = {
         <ConversationRail :key="remount">
           <section class="railbox"><VoicePersona :voice="persona.voice" :muted="persona.muted" :character="persona.character"
             @toggle-mute="persona.muted = !persona.muted" @change="persona.voice = $event" @character-change="Object.assign(persona.character, $event)" /></section>
-          <section class="railbox"><div class="railtitle">Real-time</div>
-            <RealtimeToggle :here="live" :meter="live ? meter : null" :disabled="false" @start="live = true" @stop="live = false" /></section>
+          <section class="railbox"><RealtimeToggle :here="live" :meter="live ? meter : null" :disabled="false" @start="live = true" @stop="live = false" /></section>
           <RailSettings :status="status" :devices="DEVICES" :cues-enabled="cues" @change="change" />
           <section class="railbox rail-history"><div class="railtitle">Turn history</div><TurnHistory :utterances="FEED" /></section>
         </ConversationRail>
