@@ -98,6 +98,9 @@ class FakeSpeaker:
     def flush(self):
         pass
 
+    def follow_default_output(self):
+        return False
+
     def close(self):
         self.closed = True
 
@@ -198,6 +201,22 @@ def test_stopping_hands_the_mic_back_and_closes_the_provider_and_speaker(daemon)
     manager.stop()
 
     assert (state.realtime_agent, session.calls[-1], speakers[0].closed, manager.stats()) == ("", ("close",), True, None)
+
+
+@pytest.mark.parametrize(("follow", "note"), [
+    (lambda: True, "real-time voice moved to the Mac's new default output"),
+    (lambda: (_ for _ in ()).throw(RuntimeError("Error opening RawOutputStream")),
+     "real-time voice stayed on its output: Error opening RawOutputStream"),
+])
+def test_the_voice_follows_the_macs_default_output_and_a_device_that_will_not_open_ends_nothing(daemon, follow, note):
+    manager, state, provider, speakers = daemon
+    manager.start("mri")
+    _connected(provider)
+    speakers[0].follow_default_output = follow
+
+    manager.tick()
+
+    assert (note in [event["detail"] for event in state.events_since(0)], manager.agents) == (True, ["mri"])
 
 
 def test_a_session_the_provider_closed_is_cleaned_up_with_the_ended_cue(daemon):

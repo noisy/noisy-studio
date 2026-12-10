@@ -500,6 +500,7 @@ class LiveSessions:
                 self._follow_the_language(live)
                 self._follow_the_persona(live)
                 self._follow_the_end_silence(live)
+                self._follow_the_output(live)
                 live.session.pump()
                 self._deliver_talk_at_a_pause(live, now)
         owner = state.realtime_agent
@@ -518,6 +519,15 @@ class LiveSessions:
             self._give_mic_to(selected)
         elif (not has_session or state.voice_muted) and owner:
             self._release_mic()
+
+    def _follow_the_output(self, live: _Live) -> None:
+        """The Mac's default output changed (another headset, Teams sharing a
+        screen with sound): the session's voice moves too, as every reply does."""
+        try:
+            if live.speaker.follow_default_output():
+                self._require_state().add_event("realtime", "real-time voice moved to the Mac's new default output")
+        except Exception as error:  # noqa: BLE001 - a device that will not open keeps the old one playing
+            self._require_state().add_event("realtime", f"real-time voice stayed on its output: {error}")
 
     def _follow_the_language(self, live: _Live) -> None:
         """Settings > Language changed: no restart, the open session follows."""

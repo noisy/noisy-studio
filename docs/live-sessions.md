@@ -19,6 +19,9 @@ Design and provider research:
 - **Start:** the conversation's rail, Real-time, ⚡ Start real-time. The
   session takes the microphone and the conversation's voice. Use a headset:
   there is no echo cancellation.
+- **Where you hear it:** the Mac's default output, like every other reply. If
+  the default changes during a session (another headset, or Teams sharing a
+  screen with sound), the voice moves there within a second.
 - **Several conversations:** each can have its own session. The mic follows the
   selected conversation: its session listens, the others wait **parked**.
   - A parked session neither listens nor speaks.
@@ -109,7 +112,9 @@ read "Real-time idle" and "Reasoning model".
   conversation's speech (`state.relay_to_live_session`). Its ticker moves the
   mic, warns, closes and batches.
 - `src/noisy_studio/listener/live_speaker.py`: its own output stream, outside
-  the echo-muting playback queue, so the user can interrupt.
+  the echo-muting playback queue, so the user can interrupt. It follows the
+  Mac's default output (`default_output.py` reads it from CoreAudio: PortAudio
+  only learns it when it initializes).
 - HTTP:
   - `POST /realtime {agent, on}` starts or wakes a session, or ends it (no
     agent: all).
