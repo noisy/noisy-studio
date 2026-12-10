@@ -52,6 +52,11 @@ RESPOND_RETRY_SECONDS = 2.5
 # means the network stalled: drop the oldest rather than grow without end
 # and replay stale speech later.
 AUDIO_BACKLOG_CHUNKS = 50
+# Input captions while the user speaks: grok-voice-3.0 streams cumulative
+# `input_audio_transcription.updated` events (~1 per second) only with this
+# transcription model set (probed 2026-12-10); without it the text arrives
+# when the turn ends.
+TRANSCRIPTION_MODEL = "grok-transcribe"
 REASONING_EFFORT = "none"  # first audio ~0.9 s; "high" adds ~0.2 s (measured)
 SEED_PREFIX = "Kontekst rozmowy, którą znasz (nie odpowiadaj na to, po prostu pamiętaj):\n\n"
 
@@ -96,6 +101,11 @@ class GrokProvider:
         return GrokSession(self._connect_socket(), config, on_event, self._respond_retry_seconds)
 
 
+def _transcription(language: str) -> dict:
+    hint = {"language_hint": language} if language and language != "auto" else {}
+    return {"model": TRANSCRIPTION_MODEL, **hint}
+
+
 def _turn_detection(listening: bool) -> dict | None:
     return {"type": "server_vad"} if listening else None
 
@@ -121,7 +131,8 @@ class GrokSession:
             "reasoning": {"effort": REASONING_EFFORT},
             "tools": [{"type": "function", "name": tool.name, "description": tool.description,
                        "parameters": tool.parameters} for tool in config.tools],
-            "audio": {"input": {"format": {"type": "audio/pcm", "rate": INPUT_RATE}},
+            "audio": {"input": {"format": {"type": "audio/pcm", "rate": INPUT_RATE},
+                                "transcription": _transcription(config.language)},
                       "output": {"format": {"type": "audio/pcm", "rate": OUTPUT_RATE}, "speed": config.speed}},
         }})
         if config.seed:
@@ -166,13 +177,19 @@ class GrokSession:
     def set_listening(self, on: bool) -> None:
         self._send({"type": "session.update", "session": {"turn_detection": _turn_detection(on)}})
 
-    def update(self, *, voice: str | None = None, speed: float | None = None) -> None:
+    def update(self, *, voice: str | None = None, speed: float | None = None,
+               language: str | None = None) -> None:
         session: dict = {}
         if voice:
             self._voice = voice
             session["voice"] = voice
+        audio: dict = {}
         if speed:
-            session["audio"] = {"output": {"format": {"type": "audio/pcm", "rate": OUTPUT_RATE}, "speed": speed}}
+            audio["output"] = {"format": {"type": "audio/pcm", "rate": OUTPUT_RATE}, "speed": speed}
+        if language is not None:  # documented as changeable mid-session
+            audio["input"] = {"format": {"type": "audio/pcm", "rate": INPUT_RATE}, "transcription": _transcription(language)}
+        if audio:
+            session["audio"] = audio
         if session:
             self._send({"type": "session.update", "session": session})
 
@@ -236,8 +253,12 @@ class GrokSession:
             yield SpeechStarted()
         elif kind == "input_audio_buffer.speech_stopped":
             yield SpeechStopped()
-        elif kind == "conversation.item.input_audio_transcription.completed":
-            yield UserTranscript(ev.get("transcript", ""))
+        elif kind in ("conversation.item.input_audio_transcription.updated",
+                      "conversation.item.input_audio_transcription.completed"):
+            # Both are cumulative and both repeat while the user speaks; the
+            # turn is over once its speech has stopped (LiveSession decides).
+            yield UserTranscript(ev.get("transcript", ""), ev.get("item_id", ""),
+                                 final=kind.endswith(".completed"))
         elif kind == "response.created":
             tag = ((ev.get("response") or {}).get("metadata") or {}).get("tag")
             with self._lock:

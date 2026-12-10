@@ -95,8 +95,8 @@ class FakeRecorder:
     def __init__(self):
         self.records = []
 
-    def heard(self, text):
-        self.records.append(("heard", text))
+    def hearing(self, key, text, final):
+        self.records.append(("heard" if final else "hearing", text))
 
     def said(self, text):
         self.records.append(("said", text))
@@ -416,3 +416,28 @@ def test_leaving_mid_reply_cancels_it_records_what_played_and_voices_the_answer_
             contexts[-2:], voiced) == (
         True, 1, ("cut", 1, "jeden dwa …"),
         [("context", f"{prompts.ANSWER_LABEL} Odpowiedź reasoning modelu."), ("respond", "answer-2")], [])
+
+
+
+def test_the_users_turn_is_captioned_as_they_speak_and_final_once_they_stop(recorded):
+    session, _speaker, recorder = recorded
+
+    session.on_event(SpeechStarted())
+    session.on_event(UserTranscript("Opisz mi", "item-1", final=False))
+    session.on_event(UserTranscript("Opisz mi dokładnie", "item-1", final=True))  # Grok repeats "completed" mid-turn
+    session.on_event(SpeechStopped())
+    session.on_event(UserTranscript("Opisz mi dokładnie, jak działa parkowanie.", "item-1", final=True))
+
+    assert recorder.records == [
+        ("hearing", "Opisz mi"), ("hearing", "Opisz mi dokładnie"), ("heard", "Opisz mi dokładnie, jak działa parkowanie.")]
+
+
+def test_a_turn_still_captioned_when_the_reply_starts_is_closed_as_heard(recorded):
+    session, _speaker, recorder = recorded
+
+    session.on_event(SpeechStarted())
+    session.on_event(UserTranscript("Jak idzie", "item-1", final=False))
+    session.on_event(SpeechStopped())
+    session.on_event(ReplyStarted())
+
+    assert recorder.records == [("hearing", "Jak idzie"), ("heard", "Jak idzie")]

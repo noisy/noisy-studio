@@ -90,8 +90,9 @@ class ReasoningModel(Protocol):
 class Recorder(Protocol):
     """Where the exchanges with the real-time model are written down."""
 
-    def heard(self, text: str) -> None:
-        """What the user said to the real-time model."""
+    def hearing(self, key: str, text: str, final: bool) -> None:
+        """What the user is saying to the real-time model: the turn `key` so
+        far (live captions), or all of it once `final`."""
 
     def said(self, text: str) -> int:
         """A reply of the real-time model, still playing; returns its record's id."""
@@ -104,7 +105,7 @@ class Recorder(Protocol):
 
 
 class _NoRecord:
-    def heard(self, text: str) -> None:
+    def hearing(self, key: str, text: str, final: bool) -> None:
         pass
 
     def said(self, text: str) -> int:
@@ -157,6 +158,10 @@ class LiveSession:
         self._voicing: _Answer | None = None  # requested, not started yet
         self._speaking_answer: _Answer | None = None  # the answer the running reply voices
         self._reply: _Reply | None = None
+        # The user's turns being captioned: key -> text so far, until final.
+        self._turn_text: dict[str, str] = {}
+        self._open_turns: set[str] = set()
+        self._turns = 0
         self._clock = clock
         self._note = note  # something the user should be able to find in the event log
         self._lock = threading.RLock()
@@ -223,6 +228,12 @@ class LiveSession:
             if self._provider is not None:
                 self._provider.set_listening(True)
         self.pump()
+
+    def set_language(self, language: str) -> None:
+        """Settings > Language changed: transcribe the user in it from now on."""
+        with self._lock:
+            if self._provider is not None and not self.closed:
+                self._provider.update(language=language)
 
     def keep_open(self) -> None:
         """The user asked to keep it: the idle limit starts over."""
@@ -318,6 +329,7 @@ class LiveSession:
             if reply is not None and reply.record_id and not reply.settled:
                 self._recorder.finished(reply.record_id)  # no card is left "playing"
                 reply.settled = True
+            self._close_open_turns()  # nor one "transcribing"
             self._pending.clear()
             self._voicing = None
         for answer in unvoiced:
@@ -330,6 +342,7 @@ class LiveSession:
         with self._lock:
             match event:
                 case SpeechStarted():
+                    self._close_open_turns()  # a new turn: earlier captions are done
                     self._user_speaking = True
                     self.last_activity = self._clock()
                     self._note_interruption()
@@ -342,6 +355,7 @@ class LiveSession:
                     if not self.parked:  # a reply's tail after parking is not heard by anyone
                         self._speaker.play(pcm)
                 case ReplyStarted():
+                    self._close_open_turns()
                     self._reply_active = True
                     self._requested_at = None
                     self._speaking_answer, self._voicing = self._voicing, None
@@ -356,10 +370,8 @@ class LiveSession:
                     self._reply_ended_at = self._clock()
                     if usage is not None:
                         self._reported_tokens = usage.input_tokens + usage.output_tokens
-                case UserTranscript(text=text):
-                    self.context_chars += len(text)
-                    if text.strip():
-                        self._recorder.heard(text.strip())
+                case UserTranscript(text=text, item_id=item_id, final=final):
+                    self._caption(text.strip(), item_id, final)
                 case AssistantTranscript(text=text):
                     self.context_chars += len(text)
                     self._record_reply(text.strip())
@@ -368,6 +380,28 @@ class LiveSession:
                 case Closed():
                     self.closed = True
         self.pump()
+
+    def _caption(self, text: str, item_id: str, final: bool) -> None:
+        """A turn's transcript so far. The provider may call it final more than
+        once while the user still speaks; it is final once they have stopped."""
+        if not text:
+            return
+        if not item_id:
+            self._turns += 1
+            item_id = f"turn-{self._turns}"
+        final = final and not self._user_speaking
+        self.context_chars += len(text) - len(self._turn_text.get(item_id, ""))
+        self._turn_text[item_id] = text
+        self._recorder.hearing(item_id, text, final)
+        if final:
+            self._open_turns.discard(item_id)
+        else:
+            self._open_turns.add(item_id)
+
+    def _close_open_turns(self) -> None:
+        for key in sorted(self._open_turns):
+            self._recorder.hearing(key, self._turn_text[key], True)
+        self._open_turns.clear()
 
     def _note_interruption(self) -> None:
         reply = self._reply

@@ -24,6 +24,7 @@ from noisy_studio.realtime.events import (
     ReplyDone,
     ReplyStarted,
     SpeechStarted,
+    SpeechStopped,
     ToolCall,
     UserTranscript,
 )
@@ -56,8 +57,8 @@ class FakeProviderSession:
     def cancel(self):
         self.calls.append(("cancel",))
 
-    def update(self, *, voice=None, speed=None):
-        self.calls.append(("update", voice, speed))
+    def update(self, *, voice=None, speed=None, language=None):
+        self.calls.append(("update", voice, speed, language))
 
     def close(self):
         self.calls.append(("close",))
@@ -523,3 +524,25 @@ def test_no_session_starts_while_no_microphone_is_open():
 
     assert (speakers, manager.agents, any("no microphone is open" in e["detail"] for e in state.events_since(0))) == (
         [], [], True)
+
+
+
+def test_captions_update_one_record_and_the_session_follows_the_settings_language(daemon):
+    manager, state, provider, _speakers = daemon
+    state.set_language("pl")
+    manager.start("mri")
+    session = _connected(provider)
+    session.on_event(SpeechStarted())
+    session.on_event(UserTranscript("Opisz", "item-1", final=False))
+    session.on_event(UserTranscript("Opisz mi parkowanie.", "item-1", final=False))
+    caption = [(u["status"], u["text"]) for u in state.utterances("mri") if u.get("live")]
+    session.on_event(SpeechStopped())
+    session.on_event(UserTranscript("Opisz mi parkowanie.", "item-1", final=True))
+
+    state.set_language("en")
+    manager.tick()
+
+    assert (session.config.language, caption, [(u["status"], u["text"]) for u in state.utterances("mri") if u.get("live")],
+            [call for call in session.calls if call[0] == "update"]) == (
+        "pl", [("transcribing (live)…", "Opisz mi parkowanie.")],
+        [("delivered — to the live session", "Opisz mi parkowanie.")], [("update", None, None, "en")])

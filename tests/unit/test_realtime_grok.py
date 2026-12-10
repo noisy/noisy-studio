@@ -61,7 +61,7 @@ def wait_until(predicate, timeout=2.0):
 
 
 CONFIG = SessionConfig(instructions="Be brief.", voice="altair", speed=1.1, seed="Krzysztof: hej",
-                       tools=(prompts.ASK_TOOL,))
+                       tools=(prompts.ASK_TOOL,), language="pl")
 
 
 @pytest.fixture
@@ -101,7 +101,7 @@ def test_server_events_arrive_as_normalized_events(grok):
 
     assert wait_until(lambda: len(events) == 9)
     assert events == [
-        SpeechStarted(), SpeechStopped(), UserTranscript("Czy testy przechodzą?"), ReplyStarted("answer-1"),
+        SpeechStarted(), SpeechStopped(), UserTranscript("Czy testy przechodzą?", "", final=True), ReplyStarted("answer-1"),
         AssistantAudio(b"\x01\x02"), AssistantTranscript("Pytam."),
         ToolCall("c1", prompts.ASK_TOOL_NAME, {"question": "Czy testy przechodzą?"}), ReplyDone("answer-1"),
         ProviderError('{"message": "boom"}'),
@@ -204,3 +204,18 @@ def test_the_socket_ending_closes_the_session():
     socket.close()
 
     assert wait_until(lambda: events) and events == [Closed("closed")]
+
+
+
+def test_captions_stream_with_the_settings_language_and_follow_a_change(grok):
+    session, socket, events = grok
+
+    socket.push(type="conversation.item.input_audio_transcription.updated", item_id="i1", transcript="Opisz")
+    session.update(language="en")
+
+    assert wait_until(lambda: events and len(socket.sent) >= 3)
+    setup_transcription = socket.sent[0]["session"]["audio"]["input"]["transcription"]
+    changed = socket.sent[2]["session"]["audio"]["input"]["transcription"]
+    assert (events[0], setup_transcription, changed) == (
+        UserTranscript("Opisz", "i1", final=False), {"model": "grok-transcribe", "language_hint": "pl"},
+        {"model": "grok-transcribe", "language_hint": "en"})

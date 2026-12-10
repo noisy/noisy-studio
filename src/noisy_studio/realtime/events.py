@@ -18,10 +18,14 @@ class SpeechStopped:
 
 @dataclass(frozen=True)
 class UserTranscript:
-    """The provider's transcript of a user turn. A separate recognizer:
-    close to, not exactly, what the model heard."""
+    """The provider's transcript of a user turn - the whole turn so far, not a
+    delta. A separate recognizer: close to, not exactly, what the model heard.
+    Several may arrive per turn (`item_id`) while the user speaks; `final` once
+    the provider has finished the turn."""
 
     text: str
+    item_id: str = ""
+    final: bool = True
 
 
 @dataclass(frozen=True)

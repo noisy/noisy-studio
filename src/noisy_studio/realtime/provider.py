@@ -42,6 +42,7 @@ class SessionConfig:
     voice: str
     speed: float = 1.0
     seed: str = ""  # what the model should know at the start; never answered
+    language: str = ""  # the user's language for transcription ("" = let the provider detect)
     tools: tuple[ToolSpec, ...] = field(default_factory=tuple)
 
 
@@ -66,8 +67,10 @@ class ProviderSession(Protocol):
     def set_listening(self, on: bool) -> None:
         """Server-side speech detection on (owns the mic) or off (parked)."""
 
-    def update(self, *, voice: str | None = None, speed: float | None = None) -> None:
-        """Change how it speaks from the next reply on."""
+    def update(self, *, voice: str | None = None, speed: float | None = None,
+               language: str | None = None) -> None:
+        """Change how it speaks from the next reply on, or (language) how it
+        transcribes the user; "" clears the language hint."""
 
     def close(self) -> None: ...
 

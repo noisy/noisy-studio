@@ -91,6 +91,12 @@ def seed_text(utterances: list[dict]) -> str:
     return "\n".join(reversed(lines))[-SEED_MAX_CHARS:]
 
 
+def _language_hint(state: ListenerState) -> str:
+    """Settings > Language, for the provider's transcription ("" when auto)."""
+    language = state.language or ""
+    return "" if language == "auto" else language
+
+
 def _without_relay_wrapping(text: str) -> str:
     """A forwarded question seeds as the question itself; a batch of live talk
     sent to the reasoning model is already in the seed line by line."""
@@ -119,6 +125,7 @@ class ConversationRecorder:
     dashboard and remembered by the next session, never delivered to the
     reasoning model by itself (that costs it a turn; see "at pauses")."""
 
+    HEARING_STATUS = "transcribing (live)…"  # the dashboard's live caption
     HEARD_STATUS = "delivered — to the live session"
     # A reply is "playing" until its audio has played: a settled card never
     # changes status again, and a reply can still be cut short.
@@ -130,10 +137,20 @@ class ConversationRecorder:
                  on_record: Callable[[str], None] = lambda _line: None) -> None:
         self._state, self._agent, self._speaker_label, self._voice = state, agent, speaker_label, voice
         self._on_record = on_record
+        self._turn_records: dict[str, int] = {}  # a turn's key -> its record, while it may change
+        self._finished_turns: set[str] = set()
 
-    def heard(self, text: str) -> None:
-        self._state.create_utterance("user", self.HEARD_STATUS, text=text, agent=self._agent, live=True)
-        self._on_record(f"{USER_LINE_PREFIX}{text}")
+    def hearing(self, key: str, text: str, final: bool) -> None:
+        status = self.HEARD_STATUS if final else self.HEARING_STATUS
+        record = self._turn_records.get(key)
+        if record is None:
+            record = self._state.create_utterance("user", status, text=text, agent=self._agent, live=True)
+            self._turn_records[key] = record
+        else:
+            self._state.update_utterance(record, text=text, status=status)
+        if final and key not in self._finished_turns:
+            self._finished_turns.add(key)
+            self._on_record(f"{USER_LINE_PREFIX}{text}")
 
     def said(self, text: str) -> int:
         self._on_record(f"{prompts.SEED_LIVE_SPEAKER}: {text}")
@@ -157,6 +174,7 @@ class _Live:
     unsent_audio: bytearray = field(default_factory=bytearray)
     undelivered_talk: list[str] = field(default_factory=list)  # for "at pauses"
     warned_for: float | None = None  # the last_activity a closing warning was given for
+    language: str = ""  # the transcription language it was given (Settings > Language)
 
 
 class LiveSessions:
@@ -236,7 +254,9 @@ class LiveSessions:
         if self._state is not None and closing:
             for live in closing:
                 self._state.end_realtime_route(live.agent)
-                self._state.add_event("realtime", f"live session {reason} ({live.agent})")
+                late = getattr(live.speaker, "underflows", 0)
+                audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
+                self._state.add_event("realtime", f"live session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
 
     def keep_open(self, agent: str) -> None:
@@ -323,7 +343,7 @@ class LiveSessions:
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
                               voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS),
                               unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
-        live = _Live(agent, provider, session, speaker)
+        live = _Live(agent, provider, session, speaker, language=_language_hint(state))
         with self._lock:
             self._sessions[agent] = live
         self._publish_live_agents()
@@ -374,6 +394,7 @@ class LiveSessions:
         return SessionConfig(
             instructions=prompts.instructions(label),
             voice=voice or FALLBACK_VOICE,
+            language=_language_hint(state),
             speed=min(max(speed, SPEED_RANGE[0]), SPEED_RANGE[1]),
             seed=seed_text(state.utterances(agent)),
             tools=(prompts.ASK_TOOL,),
@@ -415,6 +436,7 @@ class LiveSessions:
             else:
                 if idle >= idle_limit - CLOSE_WARNING_SECONDS:
                     self._warn_before_closing(live)
+                self._follow_the_language(live)
                 live.session.pump()
                 self._deliver_talk_at_a_pause(live, now)
         owner = state.realtime_agent
@@ -433,6 +455,13 @@ class LiveSessions:
             self._give_mic_to(selected)
         elif (not has_session or state.voice_muted) and owner:
             self._release_mic()
+
+    def _follow_the_language(self, live: _Live) -> None:
+        """Settings > Language changed: no restart, the open session follows."""
+        language = _language_hint(self._require_state())
+        if language != live.language:
+            live.language = language
+            live.session.set_language(language)
 
     def _warn_before_closing(self, live: _Live) -> None:
         """Once per idle stretch: a soft chime on the headset and a note."""
