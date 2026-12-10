@@ -57,3 +57,13 @@ export const AtNarrowestRail: StoryObj<typeof RealtimeToggle> = {
     </main>`,
   }),
 };
+
+/** Click the meter: what fills the real-time model's window - instructions, the history it
+ * started from, each brief by title (Forget takes one back), and the talk since. */
+export const ContextBreakdown: StoryObj<typeof RealtimeToggle> = {
+  args: { here: true, disabled: false, meter: { contextTokens: 9_000, contextLimitTokens: 128_000, minutes: 3, costUsd: 0.24, parts: [
+    { kind: "instructions", tokens: 900 }, { kind: "history", tokens: 2_100 },
+    { kind: "brief", id: "brief_1", title: "Prawy panel - integracja real-time", tokens: 1_600 },
+    { kind: "brief", id: "brief_2", title: "Hooki i wybudzanie", tokens: 1_000 }, { kind: "talk", tokens: 3_400 },
+  ] } },
+};

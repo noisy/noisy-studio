@@ -39,7 +39,7 @@ describe("useRealtimeFront", () => {
     const front = useRealtimeFront(statusWith({ realtime_sessions: { a1: session("a1", "live", 12) } }), ref("a1"));
 
     expect([front.meter.value, front.closingIn.value]).toEqual([
-      { contextTokens: 4_000, contextLimitTokens: 128_000, minutes: 1, costUsd: 0.08 }, 12]);
+      { contextTokens: 4_000, contextLimitTokens: 128_000, minutes: 1, costUsd: 0.08, parts: [] }, 12]);
   });
 
   it("is not offered by a build that cannot run it", () => {

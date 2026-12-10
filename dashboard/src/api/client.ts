@@ -154,6 +154,11 @@ export function setRealtime(agent: string, on: boolean): Promise<void> {
   return post("/realtime", { agent, on });
 }
 
+/** Take a brief back out of the conversation's real-time context (and its next sessions'). */
+export function forgetRealtimeContext(agent: string, id: string): Promise<void> {
+  return post("/realtime/context/forget", { agent, id });
+}
+
 /** "Keep open": an unused live session about to close starts its time over. */
 export function keepRealtime(agent: string): Promise<void> {
   return post("/realtime/keep", { agent });

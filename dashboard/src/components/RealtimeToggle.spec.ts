@@ -65,3 +65,22 @@ describe("RealtimeToggle", () => {
     ]);
   });
 });
+
+describe("what fills the window", () => {
+  const meter = { contextTokens: 9_000, contextLimitTokens: 128_000, minutes: 3, costUsd: 0.24, parts: [
+    { kind: "instructions", tokens: 900 }, { kind: "history", tokens: 2_100 },
+    { kind: "brief", id: "brief_1", title: "Prawy panel - integracja", tokens: 1_600 }, { kind: "talk", tokens: 4_400 },
+  ] } as const;
+
+  it("opens from the meter and forgets a brief by its id", async () => {
+    const wrapper = mount(RealtimeToggle, { props: { here: true, disabled: false, meter: { ...meter, parts: [...meter.parts] } } });
+    await wrapper.get("button.meter").trigger("click");
+    const rows = wrapper.findAll(".parts li").map((row) => [row.get(".part-name").text(), row.get(".part-size").text()]);
+    await wrapper.get(".parts .forget").trigger("click");
+
+    expect([rows, wrapper.emitted("forget")]).toEqual([[
+      ["Instructions and character", "900"], ["Conversation it started from", "2.1k"],
+      ["Prawy panel - integracja", "1.6k"], ["Talk since", "4.4k"]], [["brief_1"]]]);
+  });
+});
+

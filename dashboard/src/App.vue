@@ -551,7 +551,7 @@ function changeAudio({id,value}: AudioChange) {
               </section>
               <section v-if="realtime.available.value" class="railbox">
                 <RealtimeToggle :here="realtime.here.value" :parked="realtime.parked.value" :meter="realtime.meter.value" :closing-in="realtime.closingIn.value" :disabled="offline"
-                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" />
+                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" @forget="(id) => realtime.forget(id).catch(swallow)" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
               <RailSettings :status="status" :devices="devices" :cues-enabled="cuesEnabled" @change="changeAudio" @refresh-devices="loadDevices" />

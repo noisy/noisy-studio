@@ -238,6 +238,16 @@ export interface RealtimeSessionReport {
   cost_usd?: number;
   /** Seconds until an unused session closes, once inside the warning minute; else null. */
   closing_in?: number | null;
+  /** What the window holds: instructions, starting history, each brief by title, the talk since. */
+  context_parts?: RealtimeContextPart[];
+}
+
+export interface RealtimeContextPart {
+  kind: "instructions" | "history" | "brief" | "talk";
+  tokens: number;
+  /** A brief's id (to forget it) and title. */
+  id?: string;
+  title?: string;
 }
 
 export interface SettingsPatch {

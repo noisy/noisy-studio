@@ -1,12 +1,14 @@
 import { computed, type Ref } from "vue";
-import { keepRealtime, setRealtime } from "../api/client";
-import type { DaemonStatus, RealtimeSessionReport } from "../types";
+import { forgetRealtimeContext, keepRealtime, setRealtime } from "../api/client";
+import type { DaemonStatus, RealtimeContextPart, RealtimeSessionReport } from "../types";
 
 export interface RealtimeMeter {
   contextTokens: number;
   contextLimitTokens: number;
   minutes: number;
   costUsd: number;
+  /** What fills the window, for the breakdown under the meter. */
+  parts?: RealtimeContextPart[];
 }
 
 const sessionsIn = (status: DaemonStatus | null) => Object.values(status?.realtime_sessions ?? {});
@@ -32,6 +34,7 @@ export function useRealtimeFront(status: Ref<DaemonStatus | null>, viewedAgent: 
       contextLimitTokens: session.context_limit_tokens,
       minutes: session.minutes ?? 0,
       costUsd: session.cost_usd ?? 0,
+      parts: session.context_parts ?? [],
     };
   });
   /** The conversation whose session hears the mic ("" when none): its row
@@ -42,5 +45,6 @@ export function useRealtimeFront(status: Ref<DaemonStatus | null>, viewedAgent: 
   const start = () => (viewedAgent.value ? setRealtime(viewedAgent.value, true) : Promise.resolve());
   const stop = () => (viewedAgent.value ? setRealtime(viewedAgent.value, false) : Promise.resolve());
   const keep = () => (viewedAgent.value ? keepRealtime(viewedAgent.value) : Promise.resolve());
-  return { agent, here, parked, closingIn, available, meter, parkedAgents, closingAgents, start, stop, keep };
+  const forget = (id: string) => (viewedAgent.value ? forgetRealtimeContext(viewedAgent.value, id) : Promise.resolve());
+  return { agent, here, parked, closingIn, available, meter, parkedAgents, closingAgents, start, stop, keep, forget };
 }
