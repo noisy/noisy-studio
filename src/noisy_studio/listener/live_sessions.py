@@ -32,6 +32,7 @@ from noisy_studio.realtime import prompts
 from noisy_studio.realtime.audio import CLOSED_TONES_HZ, chime_pcm, resample_pcm16
 from noisy_studio.realtime.grok import GrokProvider
 from noisy_studio.realtime.provider import RealtimeProvider, SessionConfig
+from noisy_studio.realtime.budget import BRIEF_CONFIRM_SHARE, LARGE_BRIEF_TOKENS
 from noisy_studio.realtime.session import CHARS_PER_TOKEN, LiveSession
 
 TICK_SECONDS = 0.1
@@ -64,12 +65,10 @@ FALLBACK_VOICE = "eve"
 # is kept (newest first) up to this much, so the next session starts with it.
 BRIEF_KEEP_CHARS = 200_000
 SESSION_ENDED_NOTE_KEY = "realtime-ended"
-# Briefing is a budget decision, not a paste (Krzysztof, 2026-12-10): a brief
-# this large, or one that takes the session past this share of its window, is
-# refused unless the reasoning model confirms it (large=True). Every answer
-# reports what the window holds, so the model can plan what to hand over.
-LARGE_BRIEF_TOKENS = 20_000
-BRIEF_CONFIRM_SHARE = 0.5
+# A brief over LARGE_BRIEF_TOKENS, or one that takes the session past
+# BRIEF_CONFIRM_SHARE of its window, is refused unless the reasoning model
+# confirms it (large=True); every answer reports what the window holds. The
+# numbers live in realtime/budget.py, shared with the tool's description.
 # A reasoning-model answer its real-time session never voiced: back to catch-up.
 UNVOICED_STATUS = "unheard — real-time ended before voicing it"
 

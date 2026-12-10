@@ -16,6 +16,8 @@ import time
 import httpx
 from mcp.server.fastmcp import FastMCP
 
+from noisy_studio.realtime import budget
+
 
 LISTENER_PORT_ENV_VAR = "NOISY_STUDIO_LISTENER_PORT"
 # speak blocks until the daemon has waited out the user's turn, rendered
@@ -193,42 +195,47 @@ async def announce(text: str, agent_id: str | None = None) -> str:
     return "Announcement queued; playing in the background."
 
 
-@mcp.tool()
+# The description is built from realtime/budget.py, so the window and the
+# thresholds it states are the ones the daemon enforces and the dashboard shows.
+BRIEF_REALTIME_DESCRIPTION = f"""Give your conversation's real-time session context - quietly.
+
+A real-time session puts a fast voice model in front of you: it answers
+the user in about a second and asks you for anything that needs the
+code. Brief it with what it should know to talk fluently - file
+contents, module docs, decisions, notes. It remembers this and never
+answers it aloud. Brief again whenever the talk moves to new ground, or
+when it asks you for context (a "[REAL-TIME MODEL]" message naming a
+topic): answer such a request with this tool, not with speak.
+
+Plan the budget. Its window (~{budget.thousands(budget.CONTEXT_LIMIT_TOKENS)} tokens) also holds its instructions,
+the conversation so far and everything said aloud from now on; once full
+it silently forgets the start. Every answer of this tool says how much
+the window holds, so:
+- Brief the part the talk is about: the functions, the section, the
+  decision - not the whole file when a part will do, never a tree.
+- Start small and add as the talk moves; several small briefs beat one
+  big one you may not need.
+- Prefer a short summary with paths over raw code the voice model will
+  not read out anyway; paste code only where details matter.
+- Keep briefs together well under {round(budget.BRIEF_CONFIRM_SHARE * 100)}% of the window, leaving room for
+  the talk itself.
+A brief over ~{budget.thousands(budget.LARGE_BRIEF_TOKENS)} tokens (~{budget.thousands(budget.LARGE_BRIEF_CHARS)} characters), or one that would take the
+window past {round(budget.BRIEF_CONFIRM_SHARE * 100)}%, is refused unless you pass large=True - decide that
+all of it is really needed before you do.
+
+The context is kept for your conversation, so a real-time session
+started later begins with it.
+
+Args:
+    text: The context, as plain text (paste file contents with their paths).
+    large: True only to send a brief that is deliberately large (see above).
+    agent_id: Integration-supplied conversation identity. Leave unset.
+"""
+
+
+@mcp.tool(description=BRIEF_REALTIME_DESCRIPTION)
 async def brief_realtime(text: str, large: bool = False, agent_id: str | None = None) -> str:
-    """Give your conversation's real-time session context - quietly.
-
-    A real-time session puts a fast voice model in front of you: it answers
-    the user in about a second and asks you for anything that needs the
-    code. Brief it with what it should know to talk fluently - file
-    contents, module docs, decisions, notes. It remembers this and never
-    answers it aloud. Brief again whenever the talk moves to new ground, or
-    when it asks you for context (a "[REAL-TIME MODEL]" message naming a
-    topic): answer such a request with this tool, not with speak.
-
-    Plan the budget. Its window (~128k tokens) also holds its instructions,
-    the conversation so far and everything said aloud from now on; once full
-    it silently forgets the start. Every answer of this tool says how much
-    the window holds, so:
-    - Brief the part the talk is about: the functions, the section, the
-      decision - not the whole file when a part will do, never a tree.
-    - Start small and add as the talk moves; several small briefs beat one
-      big one you may not need.
-    - Prefer a short summary with paths over raw code the voice model will
-      not read out anyway; paste code only where details matter.
-    - Keep briefs together well under half the window, leaving room for
-      the talk itself.
-    A brief over ~20k tokens (~60k characters), or one that would take the
-    window past half, is refused unless you pass large=True - decide that
-    all of it is really needed before you do.
-
-    The context is kept for your conversation, so a real-time session
-    started later begins with it.
-
-    Args:
-        text: The context, as plain text (paste file contents with their paths).
-        large: True only to send a brief that is deliberately large (see above).
-        agent_id: Integration-supplied conversation identity. Leave unset.
-    """
+    """Brief the conversation's real-time session; see BRIEF_REALTIME_DESCRIPTION."""
     error = await _identity_error(agent_id)
     if error:
         return error

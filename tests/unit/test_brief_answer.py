@@ -24,3 +24,17 @@ from noisy_studio.server import _brief_answer
 ])
 def test_the_answer_says_what_happened_and_how_full_the_window_is(data, answer):
     assert _brief_answer(data) == answer
+
+
+def test_the_tool_states_the_budget_the_daemon_enforces():
+    import asyncio
+
+    from noisy_studio import server
+    from noisy_studio.realtime import budget
+
+    tools = asyncio.run(server.mcp.list_tools())
+    description = next(tool for tool in tools if tool.name == "brief_realtime").description
+
+    assert [f"~{budget.thousands(budget.CONTEXT_LIMIT_TOKENS)} tokens" in description,
+            f"~{budget.thousands(budget.LARGE_BRIEF_TOKENS)} tokens" in description,
+            f"past {round(budget.BRIEF_CONFIRM_SHARE * 100)}%" in description] == [True, True, True]
