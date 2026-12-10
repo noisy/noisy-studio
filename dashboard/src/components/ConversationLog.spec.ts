@@ -233,7 +233,7 @@ it("explains trimmed history instead of showing the new-conversation empty state
 });
 
 it("says when each message was said relative to now, with the full date on hover", () => {
-  const said = Math.floor(Date.now() / 1000) - 5 * 60;
+  const said = Math.floor(Date.now() / 1000) - 5 * 60 - 30; // mid-minute: the shared clock may have read the time a moment earlier
   const wrapper = mount(ConversationLog, { props: { utterances: [{ ...utterance(1, "user"), started_at: said }, { ...utterance(2, "claude"), started_at: said }] } });
 
   expect(wrapper.findAll(".tm").map((t) => [t.text(), t.attributes("title")])).toEqual([["5 min ago", fullDateTime(said)], ["5 min ago", fullDateTime(said)]]);

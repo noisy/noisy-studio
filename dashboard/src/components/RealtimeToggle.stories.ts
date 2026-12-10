@@ -44,3 +44,16 @@ export const ParkedClosingSoon: StoryObj<typeof RealtimeToggle> = {
 
 /** The voice service is offline: nothing to start. */
 export const Offline: StoryObj<typeof RealtimeToggle> = { args: { here: false, disabled: true } };
+
+/** The narrowest rail (180 px: 159 px of content): the meter's minutes read "61.5m" and the
+ * parked line gives way so End stays - nothing leaves the fixed slot. */
+export const AtNarrowestRail: StoryObj<typeof RealtimeToggle> = {
+  render: () => ({
+    components: { RealtimeToggle },
+    setup: () => ({ full: { contextTokens: 104_000, contextLimitTokens: 128_000, minutes: 61.5, costUsd: 4.92 } }),
+    template: `<main class="hud" style="height:auto;flex-direction:row;gap:24px;padding:24px">
+      <section class="railbox" style="width:159px"><div class="railtitle">Real-time</div><RealtimeToggle :here="true" :disabled="false" :meter="full" /></section>
+      <section class="railbox" style="width:159px"><div class="railtitle">Real-time</div><RealtimeToggle :here="true" :parked="true" :disabled="false" /></section>
+    </main>`,
+  }),
+};

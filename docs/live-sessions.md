@@ -40,6 +40,9 @@ Design and provider research:
 
 ## Settings (Settings > Audio)
 
+Both can also sit in the conversation rail's Settings (⚙ Choose…), where they
+read "Real-time idle" and "Reasoning model".
+
 | Setting | Default | What it does |
 |---|---|---|
 | Real-time closes after | 10 min unused | An unused session closes, because each open one bills. A minute before, a soft two-tone chime plays on the headset and the box shows "Closes in 0:42 unless used · Keep open". Talking, being answered, switching to it or Keep open start the time over. Range 1-60 min (`realtime_idle_minutes`). |
