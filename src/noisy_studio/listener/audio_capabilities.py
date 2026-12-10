@@ -16,5 +16,5 @@ def audio_capabilities() -> dict:
         'version': 1,
         **directions,
         'turn_detection': {'owner': 'application', 'modes': ['auto', 'ptt']},
-        'end_silence': {'owner': 'application', 'minimum_ms': 0, 'maximum_ms': 10000, 'modes': ['auto']},
+        'end_silence': {'owner': 'application', 'minimum_ms': 500, 'maximum_ms': 10000, 'modes': ['auto']},
     }

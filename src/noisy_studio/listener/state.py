@@ -94,7 +94,10 @@ def hash_pick(seed: str, pool: tuple[str, ...]) -> str:
 DEFAULT_SPEED = 1.0
 MIN_SPEED, MAX_SPEED = 0.7, 1.5
 DEFAULT_END_SILENCE_MS = 2000
-MIN_END_SILENCE_MS, MAX_END_SILENCE_MS = 0, 10000
+# Not below half a second: zero (and anything near it) ended an Auto turn at
+# every pause between words, chopping speech into one-word messages. A saved
+# lower value is raised when it is restored.
+MIN_END_SILENCE_MS, MAX_END_SILENCE_MS = 500, 10000
 # An agent with NO sign of life for this long is shown OFFLINE — never
 # deleted (#11). The flip back to online is immediate on the next
 # heartbeat, and a brief hiccup must not bounce a tab out of the active

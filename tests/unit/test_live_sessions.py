@@ -636,4 +636,4 @@ def test_end_silence_from_settings_reaches_new_and_open_sessions_never_below_the
     manager.tick()
 
     assert (session.config.end_silence_ms, [call for call in session.calls if call[0] == "end_silence"]) == (
-        4000, [("end_silence", 300)])
+        4000, [("end_silence", 500)])

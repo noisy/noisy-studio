@@ -34,7 +34,7 @@ describe('AudioControls',()=>{
   it('keeps end silence editable during push to talk and says when it applies',async()=>{
     const w=mount(AudioControls,{props:{status:{detection_mode:'ptt'} as DaemonStatus}});
     const row=()=>w.findAll('.audio-row').find(r=>r.text().includes('End silence'))!;
-    expect(row().findAll('option').map(o=>o.attributes('value'))).toEqual(['0','500','1000','1500','2000','3000','4000','5000','6000','7000','8000','9000','10000']);
+    expect(row().findAll('option').map(o=>o.attributes('value'))).toEqual(['500','1000','1500','2000','3000','4000','5000','6000','7000','8000','9000','10000']);
     expect(row().get('select').attributes('disabled')).toBeUndefined();
     expect(w.text()).toContain('Applies only when Turn detection is Auto or in a real-time session.');
     await row().get('select').setValue('10000');

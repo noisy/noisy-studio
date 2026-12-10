@@ -841,3 +841,10 @@ def test_restart_during_explicit_replay_preserves_prior_dismissal():
     restored.load_history(state.snapshot_history())
 
     assert restored.utterances()[0]["status"] == "skipped — dismissed by you"
+
+
+@pytest.mark.parametrize(("asked", "kept"), [(0, 500), (300, 500), (500, 500), (2000, 2000), (60000, 10000)])
+def test_end_silence_stays_between_half_a_second_and_ten_seconds(asked, kept):
+    # Zero ended an Auto turn at every pause between words (one-word messages);
+    # a saved value that low is raised the same way when it is restored.
+    assert ListenerState().set_end_silence_ms(asked) == kept
