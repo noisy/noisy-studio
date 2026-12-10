@@ -101,10 +101,13 @@ export function useAudioCues(
   // The hum means "the system can hear you", not "you are talking": in
   // push-to-talk (hold or toggle) it starts the moment the lease opens,
   // before any word is spoken; in auto mode arming and recording coincide,
-  // so it tracks the recording flag there. Muted always wins.
+  // so it tracks the recording flag there. A real-time session listens all
+  // the time it holds the mic, so the hum runs for as long - like a
+  // recording light (Krzysztof, 2026-12-10). Muted always wins.
   const micArmed = () => {
     const s = status.value;
     if (!s || s.muted) return false;
+    if (s.realtime_agent) return true;
     if (s.detection_mode === "ptt") return s.ptt_held || s.recording;
     return s.recording;
   };

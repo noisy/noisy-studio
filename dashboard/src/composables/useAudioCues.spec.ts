@@ -90,3 +90,22 @@ describe("useAudioCues on tab switch", () => {
     expect(playCue).not.toHaveBeenCalled();
   });
 });
+
+describe("the listening hum during a real-time session", () => {
+  it("runs for as long as a real-time session holds the mic, not only while speech is heard", async () => {
+    const { startRecordingHum, stopRecordingHum } = await import("./cueSounds");
+    vi.mocked(startRecordingHum).mockClear();
+    vi.mocked(stopRecordingHum).mockClear();
+    localStorage.clear();
+    const status = ref<DaemonStatus | null>({ muted: false, recording: false, detection_mode: "auto", realtime_agent: "" } as DaemonStatus);
+    useAudioCues(ref([]), status, ref(0), ref("alpha"));
+
+    status.value = { ...status.value!, realtime_agent: "alpha" };
+    await nextTick();
+    const startedWithoutSpeech = vi.mocked(startRecordingHum).mock.calls.length;
+    status.value = { ...status.value!, realtime_agent: "" };
+    await nextTick();
+
+    expect([startedWithoutSpeech, vi.mocked(stopRecordingHum).mock.calls.length > 0]).toEqual([1, true]);
+  });
+});
