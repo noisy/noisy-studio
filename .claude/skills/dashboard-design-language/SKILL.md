@@ -230,6 +230,16 @@ size (the 77px-avatar lesson).
   `.railbox`, `.railtitle` are taken too. Scoped CSS does not protect
   you - equal specificity, so source order decides. Grep the stylesheet
   before naming a class.
+- **Check overlays in the app's Chromium, not only in Chrome.** The desktop
+  app is Electron 32 (Chromium 128); headless Chrome here is much newer.
+  In Chromium 128 a size container (`container-type`) is its own stacking
+  context, so a popup inside one stays under the blocks that follow it -
+  the voice list sat under Settings in the app while every Chrome probe
+  passed (2026-12-11). A block whose popups must cover later blocks gets
+  `position: relative` plus a positive `z-index`. To check, run the
+  probe in Electron itself: `desktop/node_modules/.bin/electron <script>`
+  with an offscreen `BrowserWindow` that loads the story, evaluates
+  `elementFromPoint` over the open popup and saves `capturePage()`.
 - Shrink an avatar with `zoom` on its wrapper, never by forcing the
   `img` size: `VoiceAvatar` crops a sprite sheet and an `img` resized by
   CSS shows the wrong cell (an empty brown square).
