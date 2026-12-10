@@ -152,7 +152,7 @@ const countdown = computed(() => {
 .realtime .meter.warn .fill { background:var(--amber); }
 .realtime .numbers { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
 /* One line in the fixed slot at any rail width: below 230 px the word "Context" goes (its title keeps it). */
-.realtime { container-type:inline-size; position:relative; }
+.realtime { container-type:inline-size; position:relative; z-index:2; } /* its breakdown covers the blocks below (see VoicePersona) */
 /* The meter is a button now (it opens what fills the window); it still looks like the meter. */
 .realtime button.meter { display:block; width:100%; padding:0; border:0; border-radius:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .realtime button.meter:focus-visible { outline:2px solid var(--cyan); outline-offset:3px; border-radius:4px; }

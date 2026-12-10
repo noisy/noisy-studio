@@ -114,7 +114,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .save-feedback { margin:0; font:12px var(--sans); color:var(--ink); }
-.persona { position:relative; display:flex; flex-direction:column; gap:12px; container:persona / inline-size; }
+/* z-index: its popups (voice list, Character) must cover the blocks below. A
+   size container is its own stacking context in Electron's Chromium (128, not
+   in newer ones), so without it the Settings block painted over the open list
+   (2026-12-11). */
+.persona { position:relative; z-index:3; display:flex; flex-direction:column; gap:12px; container:persona / inline-size; }
 
 /* Narrow (the default): portrait beside stacked actions, voice picker below. */
 .frame {
