@@ -8,8 +8,8 @@ const meta: Meta<typeof RealtimeToggle> = {
   render: (args) => ({
     components: { RealtimeToggle },
     setup: () => ({ args }),
-    // A railbox in the conversation frame's rail, at the rail's width today (218 px).
-    template: `<main class="hud" style="width:218px;max-width:100%;padding:24px;box-sizing:content-box"><section class="railbox"><div class="railtitle">Real-time</div><RealtimeToggle v-bind="args" /></section></main>`,
+    // A railbox in the conversation's rail at its default width (260 px: 239 px of content).
+    template: `<main class="hud" style="width:239px;height:auto;max-width:100%;padding:24px;box-sizing:content-box"><section class="railbox"><div class="railtitle">Real-time</div><RealtimeToggle v-bind="args" /></section></main>`,
   }),
 };
 export default meta;

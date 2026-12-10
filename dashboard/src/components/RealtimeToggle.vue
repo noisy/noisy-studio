@@ -71,7 +71,7 @@ const countdown = computed(() => {
     <div class="info">
       <p v-if="here && !parked" class="role" title="Real-time answers; the reasoning model works in the background">Reasoning model in background</p>
       <p v-else-if="parked" class="role parked">
-        Parked - answers wait here.
+        <span class="role-text" title="Parked - answers wait here">Parked - answers wait here.</span>
         <button class="linkbtn" :disabled="disabled" @click="$emit('stop')">End</button>
       </p>
       <div v-if="here && closingIn != null" class="closing" title="Unused sessions close to stop billing; using it starts the time over">
@@ -88,7 +88,7 @@ const countdown = computed(() => {
         <div class="bar"><div class="fill" :style="{ width: `${share * 100}%` }" /></div>
         <div class="numbers">
           <span :title="`Context ≈ ${thousands(meter.contextTokens)} of ${thousands(meter.contextLimitTokens)} tokens`"><span class="wide">Context </span>≈ {{ thousands(meter.contextTokens) }} / {{ thousands(meter.contextLimitTokens) }}</span>
-          <span>{{ meter.minutes.toFixed(1) }} min · ${{ meter.costUsd.toFixed(2) }}</span>
+          <span :title="`${meter.minutes.toFixed(1)} min · $${meter.costUsd.toFixed(2)}`"><span class="minutes">{{ meter.minutes.toFixed(1) }}</span><span class="unit"> min</span> · ${{ meter.costUsd.toFixed(2) }}</span>
         </div>
       </div>
       <p v-else-if="!here" class="note">Fast replies from a real-time model; the reasoning model is asked when needed.</p>
@@ -105,7 +105,8 @@ const countdown = computed(() => {
 .realtime .info { height:var(--info-h); margin-top:8px; }
 .realtime .note { margin:0; font-size:11px; color:var(--muted); }
 .realtime .role { margin:0 0 6px; overflow:hidden; font-size:11px; color:var(--cyan); white-space:nowrap; text-overflow:ellipsis; } /* one line: the info slot is fixed */
-.realtime .role.parked { color:var(--muted); }
+.realtime .role.parked { display:flex; gap:6px; color:var(--muted); } /* the text gives way, End stays */
+.realtime .role-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .realtime .linkbtn { padding:0; border:0; background:none; font:inherit; color:var(--cyan); cursor:pointer; text-decoration:underline; }
 .realtime .linkbtn:disabled { opacity:.45; cursor:not-allowed; }
 /* Amber = degraded but working: still open, closing soon unless used. */
@@ -118,5 +119,7 @@ const countdown = computed(() => {
 /* One line in the fixed slot at any rail width: below 230 px the word "Context" goes (its title keeps it). */
 .realtime { container-type:inline-size; }
 @container (max-width: 229px) { .realtime .numbers .wide { display:none; } }
+/* ...and below 180 px (the narrowest rail) minutes shorten to "61.5m"; the title keeps "min". */
+@container (max-width: 179px) { .realtime .numbers .unit { display:none; } .realtime .numbers .minutes::after { content:"m"; } }
 .realtime .meter.warn .numbers span:first-child { color:var(--amber); }
 </style>
