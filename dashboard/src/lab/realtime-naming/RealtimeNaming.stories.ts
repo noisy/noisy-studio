@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
 import RealtimeNaming from "./RealtimeNaming.vue";
+import RealtimeNamingApp from "./RealtimeNamingApp.vue";
 import "../../styles/dashboard.css";
 
 /** Naming and switching a real-time session: three proposals on one
@@ -32,5 +33,14 @@ export const AllThree: StoryObj<typeof RealtimeNaming> = {
     template: `<main class="hud" style="padding:24px;display:grid;gap:28px">
       <div v-for="v in ['A','B','C']" :key="v"><h3 style="margin:0 0 8px;font:600 14px var(--sans);color:var(--ink)">Variant {{ v }}</h3><RealtimeNaming :variant="v" /></div>
     </main>`,
+  }),
+};
+
+/** The whole product: the conversation list, the header, the conversation and
+ *  its rail. Click another conversation to switch; pick A / B / C at the top. */
+export const InTheApp: StoryObj<typeof RealtimeNaming> = {
+  render: () => ({
+    components: { RealtimeNamingApp },
+    template: `<main class="hud" style="padding:24px"><RealtimeNamingApp /></main>`,
   }),
 };

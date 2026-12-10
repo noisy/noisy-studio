@@ -7,8 +7,18 @@
  *      picker the left column had until 5425282, moved here
  *   5. Turn history, always at the very bottom
  * and the rail's width is adjustable from its left edge, like the left
- * column (drag; double-click resets). Throwaway: the pick goes into App's
- * rail and this board is deleted. */
+ * column (drag; double-click resets).
+ *
+ * Responsive by the rail's own width (container queries), three layouts:
+ *   - full    >= 300 px: as above;
+ *   - compact 220-299 px: a smaller portrait beside icon-size actions;
+ *     each setting's label sits above its control;
+ *   - minimal  < 220 px: portrait above the actions; Tasks and Settings
+ *     fold to their title (click to open); turn history keeps its bar only.
+ * Today's rail is a fixed 218 px (180 px below a 1100 px window) - i.e.
+ * minimal; the proposed default is 260 px (compact), draggable 180-460.
+ * The presets below the board jump to each layout. Throwaway: the pick goes
+ * into App's rail and this board is deleted. */
 import { computed, ref } from "vue";
 import ConversationLog from "../../components/ConversationLog.vue";
 import RealtimeToggle from "../../components/RealtimeToggle.vue";
@@ -17,10 +27,17 @@ import VoicePersona from "../../components/VoicePersona.vue";
 import { AUDIO_CONTROL_IDS, audioControls, type AudioControlId } from "../../components/audioControls";
 import type { DaemonStatus, Utterance } from "../../types";
 
-const RAIL_DEFAULT_PX = 320;
-const RAIL_RANGE_PX = [220, 460] as const;
+const RAIL_DEFAULT_PX = 260;
+const RAIL_RANGE_PX = [180, 460] as const;
+// The layouts' thresholds - the same numbers as the @container rules below.
+const COMPACT_BELOW_PX = 300;
+const MINIMAL_BELOW_PX = 220;
+const PRESETS = [{ label: "Full", px: 340 }, { label: "Compact", px: 260 }, { label: "Minimal", px: 200 }];
 
 const railWidth = ref(RAIL_DEFAULT_PX);
+const layout = computed(() => railWidth.value < MINIMAL_BELOW_PX ? "minimal" : railWidth.value < COMPACT_BELOW_PX ? "compact" : "full");
+const open = ref<Record<string, boolean>>({});
+const folded = (section: string) => layout.value === "minimal" && !open.value[section];
 function startDrag(event: PointerEvent) {
   const handle = event.currentTarget as HTMLElement;
   const startX = event.clientX;
@@ -76,7 +93,7 @@ const feed: Utterance[] = [
       <div class="log"><ConversationLog :utterances="feed" /></div>
       <div class="resizer" role="separator" aria-label="Resize the rail" title="Drag to resize the rail; double-click resets"
         @pointerdown="startDrag" @dblclick="railWidth = RAIL_DEFAULT_PX"><i /></div>
-      <aside class="convo-rail rail">
+      <aside class="convo-rail rail" :style="{ width: railWidth + 'px' }">
         <section class="railbox"><VoicePersona voice="lux" :character="{ voice: 'lux', speed: 1, humor: 20, honesty: 60, verbosity: 40, talkative: 40 } as any" /></section>
         <section class="railbox">
           <div class="railtitle">Real-time</div>
@@ -84,15 +101,15 @@ const feed: Utterance[] = [
             :disabled="false" @start="live = true" @stop="live = false" />
         </section>
         <section class="railbox">
-          <div class="railtitle">Tasks</div>
-          <p class="note">2 in progress · Review the rail layout · Real-time naming</p>
+          <div class="railtitle fold" @click="open.tasks = !open.tasks">Tasks <span v-if="layout === 'minimal'" class="count">2 {{ open.tasks ? '▾' : '▸' }}</span></div>
+          <p v-if="!folded('tasks')" class="note">2 in progress · Review the rail layout · Real-time naming</p>
         </section>
         <section class="railbox settings">
-          <div class="railtitle split"><span>Settings</span><button class="choose" :aria-pressed="choosing" @click="choosing = !choosing">⚙ Choose…</button></div>
-          <div v-if="choosing" class="chooser">
+          <div class="railtitle split"><span class="fold" @click="open.settings = !open.settings">Settings <span v-if="layout === 'minimal'" class="count">{{ shown.length }} {{ open.settings ? '▾' : '▸' }}</span></span><button v-if="!folded('settings')" class="choose" :aria-pressed="choosing" @click="choosing = !choosing">⚙ Choose…</button></div>
+          <div v-if="choosing && !folded('settings')" class="chooser">
             <label v-for="c in controls" :key="c.id"><input type="checkbox" :checked="chosen.includes(c.id)" @change="toggleChosen(c.id)"> {{ c.label }}</label>
           </div>
-          <div v-for="c in shown" :key="c.id" class="ctlrow">
+          <div v-for="c in (folded('settings') ? [] : shown)" :key="c.id" class="ctlrow">
             <span class="lbl" :title="c.help">{{ c.label }}</span>
             <span v-if="c.buttons" class="seg">
               <button v-for="o in c.options" :key="o.value" :class="{ on: c.value === o.value }" @click="change(c.id, o.value)">{{ o.label }}</button>
@@ -101,13 +118,17 @@ const feed: Utterance[] = [
               <option v-for="o in c.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
           </div>
-          <p v-if="!shown.length" class="note">Nothing chosen - every control stays in Settings › Audio.</p>
+          <p v-if="!shown.length && !folded('settings')" class="note">Nothing chosen - every control stays in Settings › Audio.</p>
         </section>
         <section class="railbox history">
           <div class="railtitle">Turn history</div>
           <TurnHistory :utterances="feed" />
         </section>
       </aside>
+    </div>
+    <div class="presets">
+      <span>Rail {{ railWidth }} px · {{ layout }}</span>
+      <button v-for="p in PRESETS" :key="p.label" :class="{ on: layout === p.label.toLowerCase() }" @click="railWidth = p.px">{{ p.label }}</button>
     </div>
   </div>
 </template>
@@ -119,7 +140,7 @@ const feed: Utterance[] = [
 .resizer { display: flex; align-items: center; justify-content: center; cursor: col-resize; }
 .resizer i { width: 2px; height: 56px; border-radius: 2px; background: var(--line-strong); }
 .resizer:hover i { background: var(--cyan); }
-.rail { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-left: 10px; }
+.rail { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-left: 10px; container: rail / inline-size; }
 .history { margin-top: auto; } /* always at the very bottom */
 .railtitle.split { display: flex; justify-content: space-between; align-items: center; }
 .choose { padding: 0; font: 11px var(--sans); color: var(--cyan); background: none; border: 0; cursor: pointer; }
@@ -133,4 +154,27 @@ select { max-width: 55%; font: 12px var(--sans); color: var(--ink); background: 
 .seg button.on { color: var(--ink); background: var(--surface-hover); border-color: var(--cyan); }
 .seg button:first-child { border-radius: 5px 0 0 5px; } .seg button:last-child { margin-left: -1px; border-radius: 0 5px 5px 0; }
 .note { margin: 0; font-size: 11px; color: var(--muted); }
+.fold { cursor: pointer; }
+.count { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--amber); }
+.presets { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.presets button { padding: 3px 10px; font: 600 12px var(--sans); color: var(--muted); background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer; }
+.presets button.on { color: var(--ink); border-color: var(--cyan); background: var(--surface-hover); }
+
+/* Compact: a smaller portrait beside icon-size actions; labels above controls. */
+@container rail (max-width: 299px) {
+  .rail :deep(.frame) { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+  .rail :deep(.portrait img), .rail :deep(.portrait canvas), .rail :deep(.portrait > *) { width: 64px !important; height: 64px !important; }
+  .rail :deep(.mutebtn), .rail :deep(.character-button) { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+  .ctlrow { flex-direction: column; align-items: stretch; gap: 4px; text-align: left; }
+  .ctlrow .lbl { white-space: normal; }
+  .ctlrow select { max-width: 100%; }
+  .ctlrow .seg { align-self: flex-start; }
+}
+/* Minimal: portrait above the actions; Tasks and Settings fold to titles. */
+@container rail (max-width: 219px) {
+  .rail :deep(.frame) { grid-template-columns: minmax(0, 1fr); }
+  .rail :deep(.portrait img), .rail :deep(.portrait canvas), .rail :deep(.portrait > *) { width: 48px !important; height: 48px !important; }
+  .rail :deep(.identity-actions) { flex-direction: row; }
+  .history :deep(.legend), .history :deep(.meta) { display: none; }
+}
 </style>
