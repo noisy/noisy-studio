@@ -176,6 +176,10 @@ class ListenerState:
         # waiters (the playback gate) block on a condition instead of polling.
         self._turn_cond = threading.Condition(self._lock)
         self._transcripts: list[Transcript] = []
+        # Notes for an agent that ride along at the end of the next message
+        # it receives - never a message (or a wake) of their own; keyed, so the
+        # one who left a note can take it back. Not on the user's card.
+        self._next_message_notes: dict[str, dict[str, str]] = {}
         # Multi-agent: registered agents by name, and which one is active.
         # Transcripts are only delivered to the active agent (see drain).
         self._agents: dict[str, float] = {}  # name -> last-seen time
@@ -1167,9 +1171,13 @@ class ListenerState:
                         break
             if not addressee:
                 addressee = self._active_agent or ""
+            delivered = text
+            if addressee and not text.startswith("[REAL-TIME"):
+                notes = self._next_message_notes.pop(addressee, {})
+                delivered = "\n\n".join([text, *notes.values()])
             self._transcripts.append(
                 Transcript(
-                    text=text,
+                    text=delivered,
                     timestamp=now,
                     utterance_id=utterance_id,
                     addressee=addressee,
@@ -1204,7 +1212,17 @@ class ListenerState:
             )
 
         # Provider calls may perform I/O. Never hold the audio/state lock across them.
-        self.submit_speech(Speech(utterance_id, addressee, text, now))
+        self.submit_speech(Speech(utterance_id, addressee, delivered, now))
+
+    def note_for_next_message(self, agent: str, key: str, note: str) -> None:
+        """Append `note` to the next message `agent` receives (not shown on the
+        user's card, never sent on its own)."""
+        with self._lock:
+            self._next_message_notes.setdefault(agent, {})[key] = note
+
+    def take_back_note(self, agent: str, key: str) -> None:
+        with self._lock:
+            self._next_message_notes.get(agent, {}).pop(key, None)
 
     def dictation_pending(self, session: int) -> bool:
         """Words of this dictation session not yet in the app: still being

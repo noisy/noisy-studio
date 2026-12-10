@@ -125,6 +125,13 @@ FIRST_RELAY_BRIEF_HINT = (
     "real-time modelowi potrzebne pliki albo dokumentację (bez speak) - wtedy odpowie sam, zamiast pytać "
     "cię o każdy szczegół."
 )
+# Rides along at the end of the first message after a session ends (never a
+# message of its own, so no extra turn): the reasoning model otherwise only
+# guesses the session is over from the missing wrapper (Krzysztof, 2026-12-10).
+SESSION_ENDED_NOTE = (
+    "[REAL-TIME MODEL] Sesja real-time zakończyła się o {at} ({reason}). Krzysztof mówi znowu "
+    "bezpośrednio do ciebie, a twoje odpowiedzi przez speak słyszy zwykłym głosem."
+)
 SEED_SPEAKERS = {"user": "Krzysztof", "claude": "Reasoning model"}
 SEED_LIVE_SPEAKER = "Real-time model"  # its own earlier replies, recorded in the conversation
 

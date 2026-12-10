@@ -685,3 +685,34 @@ def test_real_time_end_silence_reaches_new_and_open_sessions_zero_included_and_a
 
     assert (session.config.end_silence_ms, [call for call in session.calls if call[0] == "end_silence"]) == (
         4000, [("end_silence", 0)])
+
+
+def _say(state, agent, text):
+    card = state.create_utterance("user", "transcribing", agent=agent)
+    state.add_transcript(text, card)
+    delivered = [t["text"] for t in state.snapshot_transcripts() if t.get("utterance_id") == card]
+    return delivered[-1], next(u for u in state.utterances(agent) if u["id"] == card)["text"]
+
+
+def test_the_first_message_after_a_session_ends_tells_the_reasoning_model_it_ended_off_the_card(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    _connected(provider)
+    manager.stop("mri", reason="closed after 10 min without use")
+
+    (first, card), (second, _) = _say(state, "mri", "Jak idą testy?"), _say(state, "mri", "A teraz?")
+
+    assert (first.startswith("Jak idą testy?\n\n[REAL-TIME MODEL] Sesja real-time zakończyła się o "),
+            "(closed after 10 min without use)" in first, card, second) == (True, True, "Jak idą testy?", "A teraz?")
+
+
+def test_a_session_started_again_before_anything_was_said_takes_the_note_back(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    _connected(provider)
+    manager.stop("mri")
+    manager.start("mri")
+
+    delivered, _card = _say(state, "mri", "Jak idą testy?")
+
+    assert delivered == "Jak idą testy?"

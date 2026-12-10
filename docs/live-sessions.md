@@ -69,6 +69,7 @@ read "Real-time idle" and "Reasoning model".
   reply, the reply is cancelled and its unheard tail is dropped. The record is
   cut to what played. An answer it was voicing is voiced again, in full, when
   you come back.
+- **The reasoning model learns a session ended:** the first message you send after a session ends carries a note at its end ("the real-time session ended at 20:51 (reason)"). It is never a message of its own, so it costs no extra turn, and it is not shown on your card. Starting the session again before you say anything takes the note back.
 - **Sessions ending by themselves:** a session can end on its own: unused, at
   the cap, or closed by the provider. Before its speaker closes, a low
   two-tone cue plays on the headset, so you know the mic went back to normal

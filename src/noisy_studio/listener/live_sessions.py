@@ -63,6 +63,7 @@ FALLBACK_VOICE = "eve"
 # Context the reasoning model briefed a conversation's real-time session with
 # is kept (newest first) up to this much, so the next session starts with it.
 BRIEF_KEEP_CHARS = 200_000
+SESSION_ENDED_NOTE_KEY = "realtime-ended"
 # Briefing is a budget decision, not a paste (Krzysztof, 2026-12-10): a brief
 # this large, or one that takes the session past this share of its window, is
 # refused unless the reasoning model confirms it (large=True). Every answer
@@ -277,6 +278,7 @@ class LiveSessions:
             except Exception as error:  # e.g. no output device while the audio system recovers
                 state.add_event("realtime", f"real-time session could not start: {error}")
                 raise
+        state.take_back_note(agent, SESSION_ENDED_NOTE_KEY)  # back before anything was said
         state.set_active_agent(agent)  # the mic follows the conversation
         self._give_mic_to(agent)
 
@@ -298,6 +300,8 @@ class LiveSessions:
                 live.speaker.close()
         if self._state is not None and closing:
             for live in closing:
+                self._state.note_for_next_message(live.agent, SESSION_ENDED_NOTE_KEY, prompts.SESSION_ENDED_NOTE.format(
+                    at=time.strftime("%H:%M"), reason=reason))
                 self._state.end_realtime_route(live.agent)
                 late = getattr(live.speaker, "underflows", 0)
                 audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
