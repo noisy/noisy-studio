@@ -11,11 +11,12 @@
  *
  * Responsive by the rail's own width (container queries), three layouts:
  *   - full    >= 300 px: as above;
- *   - compact 220-299 px: a smaller portrait beside smaller actions;
- *     a narrower label column beside each setting;
- *   - minimal  < 220 px: portrait above the actions; Tasks and Settings
- *     fold to their title (click to open) and a setting's label sits above
- *     its control; turn history keeps its bar only.
+ *   - compact 220-299 px: a narrower label column beside each setting;
+ *   - minimal  < 220 px: Tasks and Settings fold to their title (click to
+ *     open) and a setting's label sits above its control; turn history
+ *     keeps its bar only.
+ * The voice block at the top lays itself out by its own width
+ * (VoicePersona: wide from 300 px of its own, narrow below).
  * Class names here avoid .ctlrow/.lbl: the .hud stylesheet already owns
  * them (an 82 px centred label), which broke the first version.
  * Today's rail is a fixed 218 px (180 px below a 1100 px window) - i.e.
@@ -161,18 +162,12 @@ const feed: Utterance[] = [
 .presets button { padding: 3px 10px; font: 600 12px var(--sans); color: var(--muted); background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer; }
 .presets button.on { color: var(--ink); border-color: var(--cyan); background: var(--surface-hover); }
 
-/* Compact: a smaller portrait beside smaller actions; a narrower label column. */
+/* Compact: a narrower label column. */
 @container rail (max-width: 299px) {
-  .rail :deep(.frame) { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
-  .rail :deep(.portrait) { zoom: calc(64 / 96); } /* the 96 px avatar at 64 px; resizing its img would crop the sprite sheet */
-  .rail :deep(.mutebtn), .rail :deep(.character-button) { min-height: 30px; padding: 4px 8px; font-size: 12px; }
   .setting { --setting-label: 72px; }
 }
-/* Minimal: portrait above the actions; Tasks and Settings fold to titles. */
+/* Minimal: Tasks and Settings fold to titles. */
 @container rail (max-width: 219px) {
-  .rail :deep(.frame) { grid-template-columns: minmax(0, 1fr); }
-  .rail :deep(.portrait) { zoom: calc(48 / 96); }
-  .rail :deep(.identity-actions) { flex-direction: row; }
   .history :deep(.counts), .history :deep(.elapsed) { display: none; }
   .setting { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
