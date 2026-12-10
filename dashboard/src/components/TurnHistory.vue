@@ -62,7 +62,7 @@ const elapsed = computed(() => {
 </template>
 
 <style scoped>
-.turn-history { display: grid; gap: 12px; font-family: var(--sans); }
+.turn-history { display: grid; gap: 12px; font-family: var(--sans); container-type: inline-size; }
 .summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
 .total { color: var(--muted); font-size: 13px; }
 .total strong { color: var(--ink); font-size: 22px; font-weight: 600; margin-right: 3px; font-variant-numeric: tabular-nums; }
@@ -77,4 +77,6 @@ dd { color: var(--ink); font-variant-numeric: tabular-nums; }
 dt i { width: 6px; height: 6px; border-radius: 2px; }
 .you { background: var(--amber); }
 .agent { background: var(--violet); }
+/* The minimal rail (under 199 px of its own): the count and the bar only. */
+@container (max-width: 198px) { .elapsed, .counts { display: none; } }
 </style>

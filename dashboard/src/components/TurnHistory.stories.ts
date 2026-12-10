@@ -4,7 +4,7 @@ import type { Utterance } from "../types";
 
 const meta: Meta<typeof TurnHistory> = {
   title: "Dashboard/TurnHistory", component: TurnHistory, parameters: { layout: "centered" },
-  decorators: [() => ({ template: '<div style="width:220px;padding:16px;background:var(--panel);border-radius:12px"><story /></div>' })],
+  decorators: [() => ({ template: '<div style="width:240px;padding:16px;background:var(--panel);border-radius:12px"><story /></div>' })],
 };
 export default meta;
 type Story = StoryObj<typeof TurnHistory>;
@@ -16,3 +16,9 @@ export const Mixed: Story = { args: { utterances: turns(4) } };
 export const Empty: Story = { args: { utterances: [] } };
 export const OneTurn: Story = { args: { utterances: turns(1) } };
 export const LongSession: Story = { args: { utterances: turns(64) } };
+
+/** The minimal rail: the turn count and the bar; elapsed time and the You/Agent split give way. */
+export const MinimalRail: Story = {
+  args: { utterances: turns(12) },
+  decorators: [() => ({ template: '<div style="width:168px"><story /></div>' })],
+};
