@@ -28,6 +28,15 @@ Before restarting, announce it and request `POST /shutdown` with
 `{"delay_seconds":60}`. Let the user postpone or cancel; wait for the port to
 free before relaunching. Never kill the daemon. Check its new startup line and
 selected microphone afterwards; use the device required by the stream handoff.
+
+**Let the user relaunch it from their own terminal.** macOS grants the
+microphone to the app that launched the process, not to the daemon. An
+agent's shell has no microphone permission, so a daemon it starts hears pure
+silence. The log still says `[mic] listening on …` and `/status` still names
+the device, so neither proves the mic works (2026-12-10: two agent
+relaunches left Krzysztof with no working microphone). After the shutdown,
+ask the user to run `scripts/dev_daemon.sh` where they normally do. To check
+a shell, record a second from the mic there: all zeros means no permission.
 Do not touch production, OBS, or stream overlays.
 
 Run appropriate checks before handing off and verify behavior against the
