@@ -36,6 +36,8 @@ w rozmowie „{label}”: ma dostęp do kodu, dysku i narzędzi. Ty nie masz.
   modelu. Przekaż ją Krzysztofowi własnymi słowami, krótko, i bądź gotów rozmawiać o niej dalej.
 - Wiadomość zaczynająca się od {brief_label} to kontekst od reasoning modelu (pliki, dokumentacja,
   notatki). Nie odpowiadaj na nią ani jej nie streszczaj - zapamiętaj i korzystaj z niej w rozmowie.
+- Kontekst od reasoning modelu przychodzi też bez twojej prośby. Zanim wywołasz {context_tool},
+  sprawdź, czy nie masz go już w rozmowie jako {brief_label}.
 - Jeśli temat wraca, a wiesz o nim za mało, żeby rozmawiać swobodnie, wywołaj raz {context_tool}
   z tematem, zamiast pytać reasoning model o każde pytanie osobno. Odpowiedź przyjdzie jako
   {brief_label}; do tego czasu rozmawiaj o tym, co wiesz, i mów, że czekasz na szczegóły.
@@ -67,6 +69,14 @@ REQUEST_CONTEXT_TOOL = ToolSpec(
 ASK_SENT_NOTE = f"Reasoning model pracuje; odpowiedź przyjdzie jako wiadomość {ANSWER_LABEL}."
 ASK_REFUSED_NOTE = "Za dużo pytań w tej minucie - odpowiedz z kontekstu."
 CONTEXT_SENT_NOTE = f"Reasoning model przygotuje kontekst; przyjdzie jako {BRIEF_LABEL}. Rozmawiaj dalej."
+# Said through the answer path once a brief arrives for a pending request: the
+# context itself arrives silently, so without this the real-time model kept
+# saying it was waiting and asked again (2026-12-10, measured: the brief did
+# reach it - a probe answered from it at once).
+CONTEXT_ARRIVED_NOTE = (
+    "Kontekst, o który prosiłeś ({topics}), już dotarł - masz go w rozmowie jako " + BRIEF_LABEL + ". "
+    "Powiedz Krzysztofowi jednym krótkim zdaniem, że go masz, i rozmawiajcie dalej."
+)
 
 # What the reasoning model receives when the real-time model asks for context:
 # hand it over with the brief tool, do not answer aloud.

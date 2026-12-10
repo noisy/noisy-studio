@@ -184,6 +184,7 @@ class LiveSession:
         self._tags = 0
         self.closed = False
         self.parked = False  # not the mic's: hears nothing, says nothing, keeps answers
+        self._awaited_context: list[str] = []  # topics it asked context for, not yet briefed
         self.started_at = clock()
         self.last_activity = self.started_at  # speech either way, or an answer to pass on
         self.context_chars = 0
@@ -239,13 +240,19 @@ class LiveSession:
 
     def brief(self, text: str) -> bool:
         """Context from the reasoning model (files, docs, notes): remembered,
-        never answered. False while not connected - the seed carries it then."""
+        never answered. False while not connected - the seed carries it then.
+        If the real-time model asked for context, it is also told it arrived:
+        the brief itself is silent, so it would keep waiting."""
         with self._lock:
             if self._provider is None or self.closed:
                 return False
             self.context_chars += len(text)
             self._add_context(f"{prompts.BRIEF_LABEL}\n{text}")
-            return True
+            answered, self._awaited_context = self._awaited_context, []
+        if answered:
+            topics = ", ".join(f"«{topic}»" for topic in answered)
+            self.deliver(prompts.CONTEXT_ARRIVED_NOTE.format(topics=topics))
+        return True
 
     def set_instructions(self, instructions: str) -> None:
         """The conversation's character or voice changed: new rules from now on."""
@@ -502,6 +509,8 @@ class LiveSession:
             self._asks.append(now)
             sent = self._reasoning.ask(question) if asking else self._reasoning.request_context(question)
             note = prompts.ASK_SENT_NOTE if asking else prompts.CONTEXT_SENT_NOTE
+            if sent and not asking:
+                self._awaited_context.append(question)
             result = {"status": "sent", "note": note} if sent else {"status": "failed"}
         output = json.dumps(result, ensure_ascii=False)
         self.context_chars += len(question) + len(output)

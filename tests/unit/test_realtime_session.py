@@ -220,6 +220,31 @@ def test_a_forwarded_question_reaches_the_reasoning_model_and_the_model_hears_it
     assert (reasoning.questions, provider.calls) == (["Czy testy przechodzą?"], [("tool_result", "c1", "sent")])
 
 
+def test_a_brief_for_context_it_asked_for_also_tells_it_the_context_arrived_once(live):
+    session, provider, _speaker, _reasoning, clock = live
+    session.on_event(ToolCall("c1", prompts.REQUEST_CONTEXT_TOOL_NAME, {"topic": "panel boczny"}))
+
+    session.brief("# docs/rail.md ...")
+    clock.now += 5
+    session.pump()
+    session.brief("# kolejny plik")  # unasked: silent
+    clock.now += 5
+    session.pump()
+
+    arrived = [call for call in provider.calls if call[0] == "context" and "już dotarł" in call[1]]
+    assert (len(arrived), "«panel boczny»" in arrived[0][1]) == (1, True)
+
+
+def test_a_brief_nobody_asked_for_stays_silent(live):
+    session, provider, _speaker, _reasoning, clock = live
+
+    session.brief("# docs/rail.md ...")
+    clock.now += 5
+    session.pump()
+
+    assert [call[0] for call in provider.calls] == ["context"]
+
+
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
