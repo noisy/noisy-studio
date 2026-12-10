@@ -25,8 +25,9 @@ const props = defineProps<{
 defineEmits<{ change: [voice: string]; "toggle-mute": []; characterChange: [patch: Partial<Character>] }>();
 
 // Geometry. The narrow portrait is the full one zoomed (resizing the img would
-// crop the avatar's sprite sheet). The wide switch is WIDE_FROM_PX in the
-// container query; CSS cannot read a variable there.
+// crop the avatar's sprite sheet). The wide layout starts at 300 px of the
+// block's own width - a literal in the container query below, because CSS
+// cannot read a variable there.
 const PORTRAIT_PX = 96;
 const NARROW_PORTRAIT_PX = 64;
 const POPOVER_GAP_PX = 6;
@@ -139,8 +140,8 @@ onBeforeUnmount(() => {
 .character-popover { position:absolute; top:calc(100% + var(--popover-gap)); left:0; right:0; z-index:25; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:12px; border:1px solid var(--line-strong); border-radius:8px; background:var(--panel-solid, #071626); box-shadow:0 12px 28px #0006; }
 button:focus-visible { outline:2px solid var(--brand-accent); outline-offset:2px; }
 
-/* Wide (WIDE_FROM_PX): the full portrait; Mute | Character fill the height
-   the voice picker leaves beside it. */
+/* Wide, from 300 px of the block's own width (rail 321 px): the full portrait;
+   Mute | Character fill the height the voice picker leaves beside it. */
 @container persona (min-width: 300px) {
   .frame {
     grid-template-columns:var(--portrait) minmax(0,1fr); grid-template-rows:1fr auto;
