@@ -29,7 +29,7 @@ Design and provider research:
     back to it.
   - Selecting a conversation without a session gives the mic back to normal
     transcription.
-- **End:** ■ End real-time ends the viewed conversation's session.
+- **End:** ⚡ End real-time (the lit cyan plate shows the session is on) ends the viewed conversation's session.
 - **Mute mic** silences the session's input too.
 - **Mute all agents** pauses every real-time session (they wait parked) until you
   unmute.

@@ -10,7 +10,7 @@ describe("RealtimeToggle", () => {
   it.each([
     { name: "starts real-time", props: {}, label: "⚡ Start real-time", emits: "start" },
     { name: "wakes its parked session", props: { here: true, parked: true }, label: "⚡ Resume real-time", emits: "start" },
-    { name: "ends the session it is in", props: { here: true }, label: "■ End real-time", emits: "stop" },
+    { name: "ends the session it is in", props: { here: true }, label: "⚡ End real-time", emits: "stop" },
   ])("$name", async ({ props, label, emits }) => {
     const wrapper = mountWith(props);
 

@@ -562,7 +562,7 @@ const capture = useKeyCapture((name, result) => {
 
 /* Status glyphs, one slot. */
 .dot { width:6px; height:6px; border-radius:50%; }
-.think { background:var(--violet); }
+.dot.think { background:var(--violet); } /* only the dot: the real-time bolt also carries .think and must stay a glyph, not a filled square */
 .eq { height:12px; display:flex; gap:2px; align-items:center; }
 .eq i { width:2px; height:9px; background:var(--green); animation:eq 1s ease-in-out infinite; }
 .eq i:nth-child(2) { height:13px; animation-delay:.2s; }

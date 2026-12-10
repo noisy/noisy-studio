@@ -52,7 +52,7 @@ const countdown = computed(() => {
       title="End real-time for this conversation: the microphone and its voice come back to Noisy Studio"
       @click="$emit('stop')"
     >
-      ■ End real-time
+      ⚡ End real-time
     </button>
     <button
       v-else

@@ -62,8 +62,11 @@ session (it does not flip any mute), the mic slot reads "⚡ Real-time" in
 cyan with the meter still moving, the conversation's row wears a cyan bolt
 (violet while its reasoning model works) and reads "In background ·
 real-time answers", and the rail's Real-time box says "Reasoning model in
-background". Buttons name the mode ("⚡ Start real-time", "■ End
-real-time"); the UI never names the provider. Red appears only if the user really mutes. The
+background". Buttons name the mode ("⚡ Start real-time", "⚡ End
+real-time" - the bolt, never a stop square: on a lit cyan plate a "■"
+read as a stop sign); the UI never names the provider. A class shared
+by several glyphs (`.think`) must not paint a background: it filled the
+row's real-time bolt into a violet square (2026-12-10). Red appears only if the user really mutes. The
 other conversations wait as unheard while a session talks, but nobody muted
 them: their rows show the amber count of messages waiting, never the red
 mute glyph (they are not in `silenced_agents`). Several sessions may be open (one
