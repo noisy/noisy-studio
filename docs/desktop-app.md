@@ -97,3 +97,7 @@ What this still does not cover: anything after the first window (rendering,
 audio devices, permissions). Those need the daemon's own test suite and
 Storybook, not a launch check.
 
+
+## Zoom
+
+The dashboard window zooms like a web page: Cmd+= (or Cmd++) larger, Cmd+- smaller, Cmd+0 actual size, in steps from 67% to 200%, remembered per window profile. It scales the dashboard document itself (`dashboard/src/composables/uiZoom.ts`), not the Electron window: Chromium zooms per origin, so the menu zoom roles would also resize the widget and the dictation bubble, which keep their fixed size. In a browser the browser's own zoom applies instead.
