@@ -202,8 +202,8 @@ async def brief_realtime(text: str, large: bool = False, agent_id: str | None = 
     code. Brief it with what it should know to talk fluently - file
     contents, module docs, decisions, notes. It remembers this and never
     answers it aloud. Brief again whenever the talk moves to new ground, or
-    when it asks you for context (a "[REAL-TIME MODEL] ... prosi o kontekst"
-    message): answer such a request with this tool, not with speak.
+    when it asks you for context (a "[REAL-TIME MODEL]" message naming a
+    topic): answer such a request with this tool, not with speak.
 
     Plan the budget. Its window (~128k tokens) also holds its instructions,
     the conversation so far and everything said aloud from now on; once full
