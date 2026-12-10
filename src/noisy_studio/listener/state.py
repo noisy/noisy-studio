@@ -49,6 +49,12 @@ REALTIME_IDLE_MINUTES_RANGE = (1, 60)
 REALTIME_DELIVERY_OFF = "off"  # only questions the real-time model forwards
 REALTIME_DELIVERY_PAUSES = "pauses"  # also the talk itself, in batches at pauses
 REALTIME_DELIVERY_MODES = (REALTIME_DELIVERY_OFF, REALTIME_DELIVERY_PAUSES)
+# How long the real-time model waits after you stop before it answers: the
+# provider's end-of-speech silence (Grok: silence_duration_ms, default 500 -
+# undocumented but honoured, probed 2026-12-10: 300 ms -> reply ~1.0 s after
+# speech, 1500 ms -> ~2.1 s).
+REALTIME_END_SILENCE_MS_DEFAULT = 500
+REALTIME_END_SILENCE_MS_RANGE = (200, 3000)
 # On the segmented dials values land on 20-point stops, so the defaults sit
 # on a stop too (50 fell between ticks). Sensible starting persona rather than
 # everything mid-scale: a little humour, fairly frank, fairly brief, moderately
@@ -204,6 +210,7 @@ class ListenerState:
         # their speech goes to their session, never to the speakers.
         self._live_agents: frozenset[str] = frozenset()
         self._realtime_idle_minutes = REALTIME_IDLE_MINUTES_DEFAULT
+        self._realtime_end_silence_ms = REALTIME_END_SILENCE_MS_DEFAULT
         self._realtime_delivery = REALTIME_DELIVERY_OFF
         self._listening_mode = ADHD
         # Cuts the clip on the speakers. The daemon wires in the player;
@@ -1512,6 +1519,17 @@ class ListenerState:
         with self._lock:
             self._realtime_idle_minutes = max(low, min(high, int(minutes)))
             return self._realtime_idle_minutes
+
+    @property
+    def realtime_end_silence_ms(self) -> int:
+        with self._lock:
+            return self._realtime_end_silence_ms
+
+    def set_realtime_end_silence_ms(self, value: int) -> int:
+        low, high = REALTIME_END_SILENCE_MS_RANGE
+        with self._lock:
+            self._realtime_end_silence_ms = max(low, min(high, int(value)))
+            return self._realtime_end_silence_ms
 
     @property
     def realtime_delivery(self) -> str:

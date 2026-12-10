@@ -172,6 +172,8 @@ export interface DaemonStatus {
   realtime_idle_minutes?: number;
   /** Settings: whether the reasoning model reads the live talk. */
   realtime_delivery?: RealtimeDelivery;
+  /** Settings: silence (ms) that ends your turn in a real-time session. */
+  realtime_end_silence_ms?: number;
   active_agent: string | null;
   /** Daemon package version, for the footer skew check. */
   version?: string;
@@ -256,6 +258,7 @@ export interface SettingsPatch {
   language?: string;
   realtime_idle_minutes?: number;
   realtime_delivery?: RealtimeDelivery;
+  realtime_end_silence_ms?: number;
 }
 
 export interface InputDevice {

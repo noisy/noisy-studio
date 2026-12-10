@@ -57,9 +57,11 @@ class FakeProviderSession:
     def cancel(self):
         self.calls.append(("cancel",))
 
-    def update(self, *, voice=None, speed=None, language=None, instructions=None):
+    def update(self, *, voice=None, speed=None, language=None, instructions=None, end_silence_ms=None):
         if instructions:
             self.calls.append(("instructions", instructions))
+        elif end_silence_ms:
+            self.calls.append(("end_silence", end_silence_ms))
         else:
             self.calls.append(("update", voice, speed, language))
 
@@ -602,3 +604,17 @@ def test_the_session_starts_with_the_conversations_character_and_voice_and_follo
     assert ("humor 80" in first, "Eve (żeńskim)" in first, first.index("Zasady nadrzędne") < first.index("## Rola"),
             "humor 10" in updates[0][1], "Rex (męskim)" in updates[0][1], updates[1][:2]) == (
         True, True, True, True, True, ("update", "rex"))
+
+
+
+def test_the_reply_delay_setting_reaches_new_and_open_sessions(daemon):
+    manager, state, provider, _speakers = daemon
+    state.set_realtime_end_silence_ms(800)
+    manager.start("mri")
+    session = _connected(provider)
+
+    state.set_realtime_end_silence_ms(300)
+    manager.tick()
+
+    assert (session.config.end_silence_ms, [call for call in session.calls if call[0] == "end_silence"]) == (
+        800, [("end_silence", 300)])

@@ -184,6 +184,7 @@ class _Live:
     warned_for: float | None = None  # the last_activity a closing warning was given for
     language: str = ""  # the transcription language it was given (Settings > Language)
     persona: str = ""  # the master rules it was given (character, voice)
+    end_silence_ms: int = 0  # Settings: silence that ends the user's turn
     voice: str = ""
     speed: float = 1.0
 
@@ -373,6 +374,7 @@ class LiveSessions:
                               unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
         live = _Live(agent, provider, session, speaker, language=_language_hint(state))
         live.persona, live.voice, live.speed = self._persona(agent)
+        live.end_silence_ms = state.realtime_end_silence_ms
         with self._lock:
             self._sessions[agent] = live
         self._publish_live_agents()
@@ -441,6 +443,7 @@ class LiveSessions:
             instructions=self._instructions(agent, persona),
             voice=voice,
             language=_language_hint(state),
+            end_silence_ms=state.realtime_end_silence_ms,
             speed=speed,
             seed=seed[-SEED_MAX_CHARS:],
             tools=(prompts.ASK_TOOL, prompts.REQUEST_CONTEXT_TOOL),
@@ -484,6 +487,7 @@ class LiveSessions:
                     self._warn_before_closing(live)
                 self._follow_the_language(live)
                 self._follow_the_persona(live)
+                self._follow_the_end_silence(live)
                 live.session.pump()
                 self._deliver_talk_at_a_pause(live, now)
         owner = state.realtime_agent
@@ -509,6 +513,12 @@ class LiveSessions:
         if language != live.language:
             live.language = language
             live.session.set_language(language)
+
+    def _follow_the_end_silence(self, live: _Live) -> None:
+        end_silence_ms = self._require_state().realtime_end_silence_ms
+        if end_silence_ms != live.end_silence_ms:
+            live.end_silence_ms = end_silence_ms
+            live.session.set_end_silence(end_silence_ms)
 
     def _follow_the_persona(self, live: _Live) -> None:
         """Character sliders or voice changed in Noisy Studio: the open

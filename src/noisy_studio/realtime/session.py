@@ -258,6 +258,11 @@ class LiveSession:
             if self._provider is not None and not self.closed:
                 self._provider.update(voice=voice, speed=speed)
 
+    def set_end_silence(self, end_silence_ms: int) -> None:
+        with self._lock:
+            if self._provider is not None and not self.closed:
+                self._provider.update(end_silence_ms=end_silence_ms)
+
     def set_language(self, language: str) -> None:
         """Settings > Language changed: transcribe the user in it from now on."""
         with self._lock:

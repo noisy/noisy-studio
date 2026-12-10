@@ -421,6 +421,7 @@ def save_settings(state: ListenerState) -> None:
                     "listening_mode": state.listening_mode,
                     "realtime_idle_minutes": state.realtime_idle_minutes,
                     "realtime_delivery": state.realtime_delivery,
+                    "realtime_end_silence_ms": state.realtime_end_silence_ms,
                     # The user's conscious pick — a restart must not re-run
                     # the first-to-register race and reroute their speech.
                     "active_agent": state.active_agent,
@@ -650,6 +651,7 @@ def status_payload(state: ListenerState) -> dict:
                             "realtime_sessions": live_sessions.MANAGER.sessions(),
                             "realtime_idle_minutes": state.realtime_idle_minutes,
                             "realtime_delivery": state.realtime_delivery,
+                            "realtime_end_silence_ms": state.realtime_end_silence_ms,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             "active_agent": state.active_agent,
@@ -1171,6 +1173,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         result["realtime_idle_minutes"] = state.set_realtime_idle_minutes(body["realtime_idle_minutes"])
                     except (ValueError, TypeError, OverflowError):
                         self._respond({"error": "realtime_idle_minutes must be a number"}, status=400)
+                        return
+                if "realtime_end_silence_ms" in body:
+                    try:
+                        result["realtime_end_silence_ms"] = state.set_realtime_end_silence_ms(body["realtime_end_silence_ms"])
+                    except (ValueError, TypeError, OverflowError):
+                        self._respond({"error": "realtime_end_silence_ms must be a number"}, status=400)
                         return
                 if "realtime_delivery" in body:
                     result["realtime_delivery"] = state.set_realtime_delivery(str(body["realtime_delivery"]))

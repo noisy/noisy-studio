@@ -31,6 +31,12 @@ describe('AudioControls',()=>{
     await delivery.findAll('button')[1].trigger('click');
     expect(w.emitted('change')).toEqual([[{id:'liveIdle',value:'30'}],[{id:'liveDelivery',value:'pauses'}]]);
   });
+  it('sets how long a pause ends your turn in a real-time session',async()=>{
+    const w=mount(AudioControls,{props:{status:{realtime_end_silence_ms:500} as DaemonStatus}});
+    const row=w.findAll('.audio-row').find(r=>r.text().includes('Real-time replies after'))!;
+    await row.get('select').setValue('300');
+    expect(w.emitted('change')).toEqual([[{id:'liveSilence',value:'300'}]]);
+  });
   it('keeps end silence editable during push to talk and says when it applies',async()=>{
     const w=mount(AudioControls,{props:{status:{detection_mode:'ptt'} as DaemonStatus}});
     const row=()=>w.findAll('.audio-row').find(r=>r.text().includes('End silence'))!;

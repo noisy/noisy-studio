@@ -106,8 +106,11 @@ def _transcription(language: str) -> dict:
     return {"model": TRANSCRIPTION_MODEL, **hint}
 
 
-def _turn_detection(listening: bool) -> dict | None:
-    return {"type": "server_vad"} if listening else None
+def _turn_detection(listening: bool, end_silence_ms: int = 0) -> dict | None:
+    if not listening:
+        return None
+    # silence_duration_ms is not in the docs but is honoured (probed 2026-12-10).
+    return {"type": "server_vad", **({"silence_duration_ms": end_silence_ms} if end_silence_ms else {})}
 
 
 class GrokSession:
@@ -116,6 +119,8 @@ class GrokSession:
         self._socket = socket
         self._on_event = on_event
         self._voice = config.voice
+        self._end_silence_ms = config.end_silence_ms
+        self._listening = True
         self._retry_seconds = respond_retry_seconds
         self._outbox: queue.Queue[str | None] = queue.Queue()
         self._audio_chunks = 0
@@ -127,7 +132,7 @@ class GrokSession:
         self._send({"type": "session.update", "session": {
             "instructions": config.instructions,
             "voice": config.voice,
-            "turn_detection": _turn_detection(True),
+            "turn_detection": _turn_detection(True, config.end_silence_ms),
             "reasoning": {"effort": REASONING_EFFORT},
             "tools": [{"type": "function", "name": tool.name, "description": tool.description,
                        "parameters": tool.parameters} for tool in config.tools],
@@ -175,13 +180,19 @@ class GrokSession:
         self._send({"type": "response.cancel"})
 
     def set_listening(self, on: bool) -> None:
-        self._send({"type": "session.update", "session": {"turn_detection": _turn_detection(on)}})
+        self._listening = on
+        self._send({"type": "session.update", "session": {"turn_detection": _turn_detection(on, self._end_silence_ms)}})
 
     def update(self, *, voice: str | None = None, speed: float | None = None,
-               language: str | None = None, instructions: str | None = None) -> None:
+               language: str | None = None, instructions: str | None = None,
+               end_silence_ms: int | None = None) -> None:
         session: dict = {}
         if instructions:
             session["instructions"] = instructions
+        if end_silence_ms:
+            self._end_silence_ms = end_silence_ms
+            if self._listening:  # a parked session takes it when it listens again
+                session["turn_detection"] = _turn_detection(True, end_silence_ms)
         if voice:
             self._voice = voice
             session["voice"] = voice

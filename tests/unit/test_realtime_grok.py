@@ -219,3 +219,22 @@ def test_captions_stream_with_the_settings_language_and_follow_a_change(grok):
     assert (events[0], setup_transcription, changed) == (
         UserTranscript("Opisz", "i1", final=False), {"model": "grok-transcribe", "language_hint": "pl"},
         {"model": "grok-transcribe", "language_hint": "en"})
+
+
+
+def test_the_reply_delay_is_set_at_start_and_changed_in_place_or_on_return_from_parking():
+    socket = ScriptedSocket()
+    config = SessionConfig(instructions="", voice="eve", end_silence_ms=800)
+    session = GrokProvider(lambda: socket).connect(config, lambda _event: None)
+
+    session.update(end_silence_ms=300)       # listening: applied at once
+    session.set_listening(False)
+    session.update(end_silence_ms=1200)      # parked: kept for later
+    session.set_listening(True)
+
+    assert wait_until(lambda: len(socket.sent) >= 4)
+    detections = [event["session"].get("turn_detection", "absent") for event in socket.sent if event["type"] == "session.update"]
+    session.close()
+    assert detections == [
+        {"type": "server_vad", "silence_duration_ms": 800}, {"type": "server_vad", "silence_duration_ms": 300},
+        None, {"type": "server_vad", "silence_duration_ms": 1200}]
