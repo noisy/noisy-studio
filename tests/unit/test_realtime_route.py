@@ -169,7 +169,8 @@ def test_the_dashboard_switch_drives_the_live_sessions(monkeypatch, body, expect
 
 
 
-BRIEFED = {"delivered": True, "refused": False, "tokens": 1, "context_tokens": 900, "limit_tokens": 128_000}
+BRIEFED = {"delivered": True, "refused": False, "tokens": 1, "context_tokens": 900, "limit_tokens": 128_000,
+           "id": "brief_1", "title": "plik"}
 
 
 @pytest.mark.parametrize(
@@ -184,7 +185,7 @@ def test_the_reasoning_model_briefs_its_session_over_http(monkeypatch, body, exp
     class BriefManager(FakeManager):
         large = None
 
-        def brief(self, agent, text, large=False):
+        def brief(self, agent, text, large=False, title=""):
             self.large = large
             return BriefResult(**BRIEFED)
 
@@ -205,3 +206,20 @@ def test_the_brief_tool_gets_the_conversations_identity_from_the_hook():
     assert [bool(IDENTITY_TOOLS.match(name)) for name in (
         "mcp__noisy-studio__brief_realtime", "mcp__plugin_noisy-studio_noisy-studio__brief_realtime",
         "mcp__noisy-studio__shell")] == [True, True, False]
+
+
+def test_the_dashboard_forgets_a_brief_over_http(monkeypatch):
+    class ForgetManager(FakeManager):
+        def forget(self, agent, brief_id):
+            return (agent, brief_id) == ("mri", "brief_1")
+
+    monkeypatch.setattr(live_sessions, "MANAGER", ForgetManager())
+    server = http_api.start_http_api(ListenerState(), 0)
+    try:
+        answers = [_post(server.server_address[1], "/realtime/context/forget", body)
+                   for body in ({"agent": "mri", "id": "brief_1"}, {"agent": "mri"})]
+    finally:
+        server.shutdown()
+
+    assert [(status, answer if status == 200 else None) for status, answer in answers] == [
+        (200, {"forgotten": True}), (400, None)]

@@ -51,8 +51,12 @@ class ProviderSession(Protocol):
     def send_audio(self, pcm: bytes) -> None:
         """Microphone audio at `Capabilities.input_rate`. Queues; never blocks."""
 
-    def add_context(self, text: str) -> None:
-        """Make text known to the model without asking for a reply."""
+    def add_context(self, text: str, item_id: str | None = None) -> None:
+        """Make text known to the model without asking for a reply. With an
+        `item_id`, it can be taken back later (remove_context)."""
+
+    def remove_context(self, item_id: str) -> None:
+        """Take back context added with this id: the model no longer has it."""
 
     def respond(self, tag: str) -> None:
         """Ask for a reply now; ReplyStarted(tag) reports that it began.

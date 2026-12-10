@@ -155,8 +155,13 @@ class GrokSession:
         self._outbox.put(json.dumps({"type": "input_audio_buffer.append",
                                      "audio": base64.b64encode(pcm).decode()}))
 
-    def add_context(self, text: str) -> None:
-        self._item("user", text)
+    def add_context(self, text: str, item_id: str | None = None) -> None:
+        self._item("user", text, item_id)
+
+    def remove_context(self, item_id: str) -> None:
+        # Probed 2026-12-10: the server answers conversation.item.deleted and
+        # the model no longer knows what the item said.
+        self._send({"type": "conversation.item.delete", "item_id": item_id})
 
     def respond(self, tag: str) -> None:
         with self._lock:
@@ -221,8 +226,9 @@ class GrokSession:
     def _send(self, event: dict) -> None:
         self._outbox.put(json.dumps(event))
 
-    def _item(self, role: str, text: str) -> None:
+    def _item(self, role: str, text: str, item_id: str | None = None) -> None:
         self._send({"type": "conversation.item.create", "item": {
+            **({"id": item_id} if item_id else {}),
             "type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}})
 
     def _request_reply(self, tag: str) -> None:

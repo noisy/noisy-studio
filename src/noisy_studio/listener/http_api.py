@@ -1419,8 +1419,18 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not agent or not text:
                     self._respond({"error": "agent and text required"}, status=400)
                 else:
-                    result = live_sessions.MANAGER.brief(agent, text, large=bool(body.get("large")))
+                    result = live_sessions.MANAGER.brief(agent, text, large=bool(body.get("large")),
+                                                         title=str(body.get("title", "")))
                     self._respond(dataclasses.asdict(result))
+            elif self.path == "/realtime/context/forget":
+                # Take a brief back (the dashboard's Forget): out of the open
+                # session and not given to the next one.
+                body = self._read_json_body()
+                agent, brief_id = str(body.get("agent", "")).strip(), str(body.get("id", "")).strip()
+                if not agent or not brief_id:
+                    self._respond({"error": "agent and id required"}, status=400)
+                else:
+                    self._respond({"forgotten": live_sessions.MANAGER.forget(agent, brief_id)})
             elif self.path == "/realtime/keep":
                 # "Keep open" on a session about to close for being unused.
                 agent = str(self._read_json_body().get("agent", "")).strip()

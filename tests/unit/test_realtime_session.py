@@ -33,8 +33,11 @@ class FakeProviderSession:
     def send_audio(self, pcm):
         self.calls.append(("audio", len(pcm)))
 
-    def add_context(self, text):
+    def add_context(self, text, item_id=None):
         self.calls.append(("context", text))
+
+    def remove_context(self, item_id):
+        self.calls.append(("forget", item_id))
 
     def respond(self, tag):
         self.calls.append(("respond", tag))
@@ -481,3 +484,36 @@ def test_text_put_into_the_models_context_is_not_captioned_as_the_users_words(re
     session.on_event(UserTranscript(f"{injected} Super, dzięki.", "item-2", final=True))  # glued to real speech
 
     assert recorder.records == [("heard", "Super, dzięki.")]
+
+
+def test_forget_context_takes_the_briefs_with_that_title_back_and_it_says_so(live):
+    session, provider, _speaker, _reasoning, _clock = live
+    forgotten = []
+    session._forgotten = forgotten.append
+    session.brief("treść", item_id="b1", title="Prawy panel - integracja")
+    session.brief("treść", item_id="b2", title="Hooki i wybudzanie")
+
+    session.on_event(ToolCall("c1", prompts.FORGET_CONTEXT_TOOL_NAME, {"title": "prawy panel"}))
+
+    assert ([call for call in provider.calls if call[0] in ("forget", "tool_result")], forgotten,
+            [part.get("title") for part in session.context_parts() if part["kind"] == "brief"]) == (
+        [("forget", "b1"), ("tool_result", "c1", "forgotten")], ["b1"], ["Hooki i wybudzanie"])
+
+
+def test_forget_context_with_no_match_lists_what_it_has(live):
+    session, provider, _speaker, _reasoning, _clock = live
+    session.brief("treść", item_id="b1", title="Hooki i wybudzanie")
+
+    session.on_event(ToolCall("c1", prompts.FORGET_CONTEXT_TOOL_NAME, {"title": "panel"}))
+
+    assert [call for call in provider.calls if call[0] in ("forget", "tool_result")] == [("tool_result", "c1", "not_found")]
+
+
+def test_the_window_is_broken_down_into_instructions_history_briefs_and_talk(live):
+    session, _provider, _speaker, _reasoning, _clock = live
+    session.brief("x" * 3_000, item_id="b1", title="Prawy panel")
+
+    parts = session.context_parts()
+
+    assert ([part["kind"] for part in parts], parts[2]["title"], parts[2]["tokens"] >= 1_000) == (
+        ["instructions", "history", "brief", "talk"], "Prawy panel", True)

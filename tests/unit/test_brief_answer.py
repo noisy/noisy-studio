@@ -8,12 +8,16 @@ from noisy_studio.server import _brief_answer
 
 @pytest.mark.parametrize(("data", "answer"), [
     pytest.param(
-        {"delivered": True, "refused": False, "tokens": 1_000, "context_tokens": 5_200, "limit_tokens": 128_000},
-        "Briefed the open real-time session with ~1.0k tokens; it now holds ~5.2k of a ~128k-token window (4% full).",
+        {"delivered": True, "refused": False, "tokens": 1_000, "context_tokens": 5_200, "limit_tokens": 128_000,
+         "title": "Right panel"},
+        "Briefed «Right panel» into the open real-time session: ~1.0k tokens; it now holds ~5.2k of a ~128k-token"
+        " window (4% full).",
         id="delivered"),
     pytest.param(
-        {"delivered": False, "refused": False, "tokens": 2_000, "context_tokens": 2_000, "limit_tokens": None},
-        "No real-time session is open; kept ~2.0k tokens for the next one (it will start with ~2.0k of briefs).",
+        {"delivered": False, "refused": False, "tokens": 2_000, "context_tokens": 2_000, "limit_tokens": None,
+         "title": "Right panel"},
+        "No real-time session is open; kept «Right panel» (~2.0k tokens) for the next one (it will start with ~2.0k"
+        " of briefs).",
         id="kept, window not known yet"),
     pytest.param(
         {"delivered": False, "refused": True, "tokens": 40_000, "context_tokens": 5_000, "limit_tokens": 128_000},

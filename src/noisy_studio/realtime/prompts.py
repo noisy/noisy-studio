@@ -8,6 +8,7 @@ from noisy_studio.realtime.provider import ToolSpec
 
 ASK_TOOL_NAME = "ask_reasoning_model"
 REQUEST_CONTEXT_TOOL_NAME = "request_context"
+FORGET_CONTEXT_TOOL_NAME = "forget_context"
 # Prefixes a block of context the reasoning model hands over (files, docs,
 # notes): to be remembered, never answered.
 BRIEF_LABEL = "[Kontekst od reasoning modelu - zapamiętaj, nie odpowiadaj]"
@@ -38,6 +39,8 @@ w rozmowie „{label}”: ma dostęp do kodu, dysku i narzędzi. Ty nie masz.
   notatki). Nie odpowiadaj na nią ani jej nie streszczaj - zapamiętaj i korzystaj z niej w rozmowie.
 - Kontekst od reasoning modelu przychodzi też bez twojej prośby. Zanim wywołasz {context_tool},
   sprawdź, czy nie masz go już w rozmowie jako {brief_label}.
+- Każdy kontekst ma tytuł w etykiecie («…»). Gdy Krzysztof prosi, żebyś coś zapomniał, wywołaj
+  {forget_tool} z tytułem tego kontekstu - po nim naprawdę go nie masz.
 - Jeśli temat wraca, a wiesz o nim za mało, żeby rozmawiać swobodnie, wywołaj raz {context_tool}
   z tematem, zamiast pytać reasoning model o każde pytanie osobno. Odpowiedź przyjdzie jako
   {brief_label}; do tego czasu rozmawiaj o tym, co wiesz, i mów, że czekasz na szczegóły.
@@ -63,6 +66,15 @@ REQUEST_CONTEXT_TOOL = ToolSpec(
     parameters={"type": "object", "properties": {
         "topic": {"type": "string", "description": "O czym potrzebujesz wiedzieć więcej, po polsku, konkretnie."}},
         "required": ["topic"]},
+)
+
+FORGET_CONTEXT_TOOL = ToolSpec(
+    name=FORGET_CONTEXT_TOOL_NAME,
+    description="Zapomnij kontekst od reasoning modelu, gdy Krzysztof o to prosi. Podaj jego tytuł (z etykiety «…») "
+                "albo słowo z tytułu. Po wywołaniu naprawdę tego nie masz - powiedz krótko, co zapomniałeś.",
+    parameters={"type": "object", "properties": {
+        "title": {"type": "string", "description": "Tytuł kontekstu albo jego fragment."}},
+        "required": ["title"]},
 )
 
 # What the tool call returns to the real-time model.
@@ -107,7 +119,8 @@ def persona(character: dict, voice: str, gender: str) -> str:
 
 def instructions(label: str, persona_block: str = "") -> str:
     return INSTRUCTIONS.format(persona=persona_block, label=label, tool=ASK_TOOL_NAME, answer_label=ANSWER_LABEL,
-                               brief_label=BRIEF_LABEL, context_tool=REQUEST_CONTEXT_TOOL_NAME).lstrip()
+                               brief_label=BRIEF_LABEL, context_tool=REQUEST_CONTEXT_TOOL_NAME,
+                               forget_tool=FORGET_CONTEXT_TOOL_NAME).lstrip()
 
 
 # What the reasoning model receives when the real-time model forwards a question.

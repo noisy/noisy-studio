@@ -151,7 +151,8 @@ class LiveSession:
                  note: Callable[[str], None] = lambda _message: None,
                  recorder: Recorder | None = None,
                  voiced: Callable[[int], None] = lambda _ref: None,
-                 unvoiced: Callable[[int], None] = lambda _ref: None) -> None:
+                 unvoiced: Callable[[int], None] = lambda _ref: None,
+                 forgotten: Callable[[str], None] = lambda _item_id: None) -> None:
         self._speaker = speaker
         self._reasoning = reasoning
         self._recorder = recorder or _NoRecord()
@@ -159,6 +160,7 @@ class LiveSession:
         # go back to the daemon, so they wait for catch-up instead of vanishing.
         self._unvoiced = unvoiced
         self._voiced = voiced  # the answer's reply was spoken through: it is the user's now
+        self._forgotten = forgotten  # a brief the real-time model forgot (forget_context): not kept either
         self._voicing: _Answer | None = None  # requested, not started yet
         self._speaking_answer: _Answer | None = None  # the answer the running reply voices
         self._reply: _Reply | None = None
@@ -188,6 +190,9 @@ class LiveSession:
         self.started_at = clock()
         self.last_activity = self.started_at  # speech either way, or an answer to pass on
         self.context_chars = 0
+        self._instruction_chars = 0
+        self._history_chars = 0
+        self._briefs: dict[str, tuple[str, int]] = {}  # item id -> (title, characters), in order
         self._reported_tokens: int | None = None
 
     def start(self, provider: RealtimeProvider, config: SessionConfig) -> None:
@@ -198,6 +203,7 @@ class LiveSession:
                 session.close()
                 return
             self._provider = session
+            self._instruction_chars, self._history_chars = len(config.instructions), len(config.seed)
             self.context_chars += len(config.instructions) + len(config.seed)
             if self.parked:
                 session.set_listening(False)
@@ -238,21 +244,49 @@ class LiveSession:
                 self._provider.set_listening(True)
         self.pump()
 
-    def brief(self, text: str) -> bool:
+    def brief(self, text: str, item_id: str | None = None, title: str = "") -> bool:
         """Context from the reasoning model (files, docs, notes): remembered,
-        never answered. False while not connected - the seed carries it then.
-        If the real-time model asked for context, it is also told it arrived:
-        the brief itself is silent, so it would keep waiting."""
+        never answered. False while not connected - the manager briefs it on
+        connect then. With an id it can be forgotten (forget). If the real-time
+        model asked for context, it is also told it arrived: the brief itself
+        is silent, so it would keep waiting."""
+        labelled = f"{prompts.BRIEF_LABEL} «{title}»\n{text}" if title else f"{prompts.BRIEF_LABEL}\n{text}"
         with self._lock:
             if self._provider is None or self.closed:
                 return False
-            self.context_chars += len(text)
-            self._add_context(f"{prompts.BRIEF_LABEL}\n{text}")
+            self.context_chars += len(labelled)
+            self._injected.append(labelled)
+            self._provider.add_context(labelled, item_id)
+            if item_id:
+                self._briefs[item_id] = (title, len(labelled))
             answered, self._awaited_context = self._awaited_context, []
         if answered:
             topics = ", ".join(f"«{topic}»" for topic in answered)
             self.deliver(prompts.CONTEXT_ARRIVED_NOTE.format(topics=topics))
         return True
+
+    def forget(self, item_id: str) -> bool:
+        """Take a brief back out of the model's context. True when it had it."""
+        with self._lock:
+            known = self._briefs.pop(item_id, None)
+            if known is None or self._provider is None or self.closed:
+                return False
+            self._provider.remove_context(item_id)
+            self.context_chars = max(0, self.context_chars - known[1])
+            return True
+
+    def context_parts(self) -> list[dict]:
+        """What the window holds, for the dashboard: instructions, the history it
+        started from, each brief by title, and the talk since (the rest)."""
+        with self._lock:
+            briefs = [{"kind": "brief", "id": item_id, "title": title, "tokens": round(chars / CHARS_PER_TOKEN)}
+                      for item_id, (title, chars) in self._briefs.items()]
+            known = self._instruction_chars + self._history_chars + sum(chars for _t, chars in self._briefs.values())
+            talk = max(0, self.context_chars - known)
+            return [{"kind": "instructions", "tokens": round(self._instruction_chars / CHARS_PER_TOKEN)},
+                    {"kind": "history", "tokens": round(self._history_chars / CHARS_PER_TOKEN)},
+                    *briefs,
+                    {"kind": "talk", "tokens": round(talk / CHARS_PER_TOKEN)}]
 
     def set_instructions(self, instructions: str) -> None:
         """The conversation's character or voice changed: new rules from now on."""
@@ -452,6 +486,24 @@ class LiveSession:
         else:
             self._open_turns.add(item_id)
 
+    def _forget_by_title(self, call: ToolCall) -> None:
+        """forget_context: every brief whose title contains the words asked for."""
+        wanted = str(call.arguments.get("title", "")).strip().casefold()
+        matches = [item_id for item_id, (title, _chars) in self._briefs.items() if wanted and wanted in title.casefold()]
+        titles = [self._briefs[item_id][0] for item_id in matches]
+        for item_id in matches:
+            self.forget(item_id)
+            self._forgotten(item_id)
+        if titles:
+            self._note(f"real-time model forgot: {', '.join(titles)}")
+            result = {"status": "forgotten", "titles": titles}
+        else:
+            result = {"status": "not_found", "available": [title for title, _chars in self._briefs.values()]}
+        output = json.dumps(result, ensure_ascii=False)
+        if self._provider is not None:
+            self._provider.tool_result(call.call_id, output)
+        self._pending.append(_Answer(None))  # it says what it forgot (or could not find)
+
     def _close_open_turns(self) -> None:
         for key in sorted(self._open_turns):
             self._recorder.hearing(key, self._turn_text[key], True)
@@ -496,6 +548,9 @@ class LiveSession:
             reply.settled = True
 
     def _answer_tool(self, call: ToolCall) -> None:
+        if call.name == prompts.FORGET_CONTEXT_TOOL_NAME:
+            self._forget_by_title(call)
+            return
         asking = call.name == prompts.ASK_TOOL_NAME
         question = str(call.arguments.get("question" if asking else "topic", "")).strip()
         now = self._clock()

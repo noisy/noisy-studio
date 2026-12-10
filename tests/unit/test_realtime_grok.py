@@ -153,6 +153,18 @@ def test_context_goes_in_as_a_user_item_and_a_tool_result_asks_for_no_reply(grok
         ("user", "[Od reasoning modelu] Zielone."), ("function_call_output", "c1"), [])
 
 
+def test_a_brief_goes_in_with_its_own_id_and_can_be_taken_back(grok):
+    session, socket, _events = grok
+
+    session.add_context("[Kontekst] plik", item_id="brief_1")
+    session.remove_context("brief_1")
+
+    assert wait_until(lambda: len(socket.sent) >= 4)
+    added, deleted = socket.sent[2:4]
+    assert ((added["type"], added["item"]["id"]), deleted) == (
+        ("conversation.item.create", "brief_1"), {"type": "conversation.item.delete", "item_id": "brief_1"})
+
+
 def test_a_tool_result_waits_for_the_reply_that_called_the_tool_to_end(grok):
     session, socket, events = grok
     socket.push(type="response.created", response={})

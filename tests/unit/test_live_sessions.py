@@ -42,8 +42,11 @@ class FakeProviderSession:
     def send_audio(self, pcm):
         self.audio.append(pcm)
 
-    def add_context(self, text):
+    def add_context(self, text, item_id=None):
         self.calls.append(("context", text))
+
+    def remove_context(self, item_id):
+        self.calls.append(("forget", item_id))
 
     def respond(self, tag):
         self.calls.append(("respond", tag))
@@ -151,7 +154,7 @@ def test_starting_hands_the_mic_over_at_once_and_seeds_the_model_with_the_conver
             [tool.name for tool in config.tools]) == (
         "mri", state.character("mri").get("voice") or "eve", True,
         "Krzysztof: Czy testy przechodzą?\nReasoning model: Tak, wszystkie.",
-        [prompts.ASK_TOOL_NAME, prompts.REQUEST_CONTEXT_TOOL_NAME])
+        [prompts.ASK_TOOL_NAME, prompts.REQUEST_CONTEXT_TOOL_NAME, prompts.FORGET_CONTEXT_TOOL_NAME])
 
 
 def test_mic_frames_go_out_in_100_ms_pieces_at_the_providers_rate(daemon):
@@ -579,13 +582,14 @@ def test_a_brief_reaches_the_open_session_quietly_and_starts_the_next_one(daemon
     manager.start("mri")
     session = _connected(provider)
 
-    delivered = manager.brief("mri", "# realtime/session.py\nclass LiveSession: ...").delivered
+    delivered = manager.brief("mri", "# realtime/session.py\nclass LiveSession: ...", title="session.py").delivered
     manager.stop("mri")
     manager.start("mri")
-    next_seed = provider.sessions[-1].config.seed if wait_until(lambda: len(provider.sessions) == 2) else ""
+    assert wait_until(lambda: len(provider.sessions) == 2 and provider.sessions[-1].calls)
 
-    assert (delivered, session.calls[-2:], "class LiveSession" in next_seed) == (
-        True, [("context", f"{prompts.BRIEF_LABEL}\n# realtime/session.py\nclass LiveSession: ..."), ("close",)], True)
+    labelled = f"{prompts.BRIEF_LABEL} «session.py»\n# realtime/session.py\nclass LiveSession: ..."
+    assert (delivered, session.calls[-2:], provider.sessions[-1].calls[0]) == (
+        True, [("context", labelled), ("close",)], ("context", labelled))
 
 
 def test_a_brief_without_a_session_is_kept_for_the_next_one(daemon):
@@ -593,8 +597,10 @@ def test_a_brief_without_a_session_is_kept_for_the_next_one(daemon):
 
     delivered = manager.brief("mri", "notatki o module").delivered
     manager.start("mri")
+    session = _connected(provider)
+    assert wait_until(lambda: session.calls)
 
-    assert (delivered, "notatki o module" in _connected(provider).config.seed) == (False, True)
+    assert (delivered, session.calls[0]) == (False, ("context", f"{prompts.BRIEF_LABEL} «notatki o module»\nnotatki o module"))
 
 
 def _window(provider, tokens):
@@ -716,3 +722,31 @@ def test_a_session_started_again_before_anything_was_said_takes_the_note_back(da
     delivered, _card = _say(state, "mri", "Jak idą testy?")
 
     assert delivered == "Jak idą testy?"
+
+
+def test_a_forgotten_brief_leaves_the_open_session_and_the_next_one(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+    result = manager.brief("mri", "# docs/rail.md ...", title="Prawy panel")
+
+    forgot = manager.forget("mri", result.id)
+    manager.stop("mri")
+    manager.start("mri")
+    assert wait_until(lambda: len(provider.sessions) == 2)
+    time.sleep(0.05)
+
+    assert (forgot, ("forget", result.id) in session.calls, manager.briefs("mri"),
+            [call for call in provider.sessions[-1].calls if call[0] == "context"]) == (True, True, [], [])
+
+
+def test_the_session_report_lists_the_briefs_in_its_window_by_title(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    _connected(provider)
+    manager.brief("mri", "x" * 3_000, title="Prawy panel")
+
+    parts = manager.sessions()["mri"]["context_parts"]
+
+    assert [(part["kind"], part.get("title")) for part in parts] == [
+        ("instructions", None), ("history", None), ("brief", "Prawy panel"), ("talk", None)]

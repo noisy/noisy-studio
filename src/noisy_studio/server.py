@@ -230,15 +230,19 @@ all of it is really needed before you do.
 The context is kept for your conversation, so a real-time session
 started later begins with it.
 
+Give each brief a short title (what it is about): the real-time model sees it,
+the dashboard lists the window's briefs by it, and either can forget one.
+
 Args:
     text: The context, as plain text (paste file contents with their paths).
+    title: A few words on what it is, e.g. "Right panel - real-time integration".
     large: True only to send a brief that is deliberately large (see above).
     agent_id: Integration-supplied conversation identity. Leave unset.
 """
 
 
 @mcp.tool(description=BRIEF_REALTIME_DESCRIPTION)
-async def brief_realtime(text: str, large: bool = False, agent_id: str | None = None) -> str:
+async def brief_realtime(text: str, title: str = "", large: bool = False, agent_id: str | None = None) -> str:
     """Brief the conversation's real-time session; see BRIEF_REALTIME_DESCRIPTION."""
     error = await _identity_error(agent_id)
     if error:
@@ -247,7 +251,7 @@ async def brief_realtime(text: str, large: bool = False, agent_id: str | None = 
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(f"http://127.0.0.1:{port}/realtime/context",
-                                         json={"agent": agent_id.strip(), "text": text, "large": large})
+                                         json={"agent": agent_id.strip(), "text": text, "title": title, "large": large})
             data = response.json()
     except (httpx.HTTPError, ValueError):
         return "The voice daemon is not reachable; nothing was briefed."
@@ -270,9 +274,11 @@ def _brief_answer(data: dict) -> str:
         return (f"Not briefed: this is ~{_thousands(tokens)} tokens{share}; the window holds ~{_thousands(held)}"
                 f"{window}. Keep only what the talk needs (the relevant part, a summary with paths), or send it"
                 f" again with large=True if all of it is really needed.")
+    named = f" «{data['title']}»" if data.get("title") else ""
     if data.get("delivered"):
-        return f"Briefed the open real-time session with ~{_thousands(tokens)} tokens; it now holds ~{_thousands(held)}{window}."
-    return (f"No real-time session is open; kept ~{_thousands(tokens)} tokens for the next one"
+        return (f"Briefed{named} into the open real-time session: ~{_thousands(tokens)} tokens; it now holds"
+                f" ~{_thousands(held)}{window}.")
+    return (f"No real-time session is open; kept{named} (~{_thousands(tokens)} tokens) for the next one"
             f" (it will start with ~{_thousands(held)} of briefs{window}).")
 
 

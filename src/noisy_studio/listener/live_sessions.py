@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -202,6 +203,26 @@ class BriefResult:
     tokens: int  # this brief, estimated
     context_tokens: int  # what the window holds now
     limit_tokens: int | None  # the window's size, once a session has told it
+    id: str = ""  # to forget it later
+    title: str = ""
+
+
+@dataclass(frozen=True)
+class Brief:
+    """Context the reasoning model handed a conversation's real-time sessions:
+    each one its own item in the model's conversation, so it can be forgotten."""
+    id: str
+    title: str
+    text: str
+
+
+BRIEF_TITLE_CHARS = 60
+
+
+def brief_title(text: str) -> str:
+    """A title for a brief that came without one: its first line, unmarked."""
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "Context")
+    return first.lstrip("#*-> ").strip()[:BRIEF_TITLE_CHARS] or "Context"
 
 
 @dataclass
@@ -229,7 +250,7 @@ class LiveSessions:
         self._clock = clock
         self._lock = threading.Lock()
         self._sessions: dict[str, _Live] = {}
-        self._briefs: dict[str, list[str]] = {}  # per conversation, newest last
+        self._briefs: dict[str, list[Brief]] = {}  # per conversation, newest last
         self._context_limit_tokens: int | None = None  # the window, learnt from the last session opened
         self._state: ListenerState | None = None
 
@@ -307,7 +328,7 @@ class LiveSessions:
                 self._state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
 
-    def brief(self, agent: str, text: str, large: bool = False) -> BriefResult:
+    def brief(self, agent: str, text: str, large: bool = False, title: str = "") -> BriefResult:
         """The reasoning model hands its real-time session context (files,
         docs, notes) - quietly. Kept for the conversation, so a session
         started later begins with it. A large brief, or one that fills more
@@ -318,25 +339,56 @@ class LiveSessions:
         if too_big and not large:
             self._require_state().add_event("realtime", f"brief of ~{tokens:,} tokens refused until confirmed ({agent})")
             return BriefResult(delivered=False, refused=True, tokens=tokens, context_tokens=held, limit_tokens=limit)
+        kept = Brief(id=f"brief_{uuid.uuid4().hex[:12]}", title=title.strip()[:BRIEF_TITLE_CHARS] or brief_title(text),
+                     text=text)
+        dropped: list[Brief] = []
         with self._lock:
             briefs = self._briefs.setdefault(agent, [])
-            briefs.append(text)
-            while len(briefs) > 1 and sum(map(len, briefs)) > BRIEF_KEEP_CHARS:
-                briefs.pop(0)
+            briefs.append(kept)
+            while len(briefs) > 1 and sum(len(b.text) for b in briefs) > BRIEF_KEEP_CHARS:
+                dropped.append(briefs.pop(0))
             live = self._sessions.get(agent)
-        delivered = live is not None and live.session.brief(text)
+        for old in dropped:  # the oldest give way, in the open session too
+            if live is not None:
+                live.session.forget(old.id)
+        delivered = live is not None and live.session.brief(text, item_id=kept.id, title=kept.title)
         self._require_state().add_event(
-            "realtime", f"briefed with {len(text):,} characters of context ({agent})"
+            "realtime", f"briefed «{kept.title}» with {len(text):,} characters of context ({agent})"
             + ("" if delivered else " - kept for its next real-time session"))
         held, limit = self._context_held(agent)
-        return BriefResult(delivered=delivered, refused=False, tokens=tokens, context_tokens=held, limit_tokens=limit)
+        return BriefResult(delivered=delivered, refused=False, tokens=tokens, context_tokens=held, limit_tokens=limit,
+                           id=kept.id, title=kept.title)
+
+    def forget(self, agent: str, brief_id: str) -> bool:
+        """Take a brief back: out of the open session's context, and not given
+        to the next one. True when the conversation had it."""
+        with self._lock:
+            live = self._sessions.get(agent)
+        dropped = self._drop_brief(agent, brief_id)
+        forgotten = live is not None and live.session.forget(brief_id)
+        if dropped or forgotten:
+            self._require_state().add_event("realtime", f"brief {brief_id} forgotten ({agent})")
+        return dropped or forgotten
+
+    def briefs(self, agent: str) -> list[dict]:
+        """The context kept for a conversation (what its next session starts with)."""
+        with self._lock:
+            return [{"id": b.id, "title": b.title, "tokens": round(len(b.text) / CHARS_PER_TOKEN)}
+                    for b in self._briefs.get(agent, [])]
+
+    def _drop_brief(self, agent: str, brief_id: str) -> bool:
+        with self._lock:
+            briefs = self._briefs.get(agent, [])
+            kept = [b for b in briefs if b.id != brief_id]
+            self._briefs[agent] = kept
+            return len(kept) != len(briefs)
 
     def _context_held(self, agent: str) -> tuple[int, int | None]:
         """What the conversation's real-time window holds (the open session's
         count, else the kept briefs a new session would start with) and its size."""
         with self._lock:
             live = self._sessions.get(agent)
-            kept = sum(map(len, self._briefs.get(agent, [])))
+            kept = sum(len(b.text) for b in self._briefs.get(agent, []))
             limit = self._context_limit_tokens
         if live is not None:
             return live.session.context_tokens, live.provider.capabilities.context_limit_tokens
@@ -403,6 +455,7 @@ class LiveSessions:
                 "minutes": round(minutes, 2),
                 "cost_usd": round(minutes * capabilities.usd_per_open_minute, 3),
                 "closing_in": round(max(0.0, closes_in)) if closes_in <= CLOSE_WARNING_SECONDS else None,
+                "context_parts": live.session.context_parts(),
             }
         return report
 
@@ -426,7 +479,8 @@ class LiveSessions:
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
                               voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS),
-                              unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
+                              unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS),
+                              forgotten=lambda item_id: self._drop_brief(agent, item_id))
         live = _Live(agent, provider, session, speaker, language=_language_hint(state))
         live.persona, live.voice, live.speed = self._persona(agent)
         live.end_silence_ms = _end_silence(state)
@@ -489,11 +543,9 @@ class LiveSessions:
     def _config(self, agent: str) -> SessionConfig:
         state = self._require_state()
         persona, voice, speed = self._persona(agent)
-        with self._lock:
-            briefs = "\n\n".join(self._briefs.get(agent, []))
-        conversation = seed_text(state.utterances(agent))
-        seed = (f"## Kontekst od reasoning modelu\n{briefs}\n\n## Rozmowa\n{conversation}" if briefs
-                else conversation)
+        # Briefs are not in the seed: each goes in as its own item on connect,
+        # so it can be forgotten later (_connect).
+        seed = seed_text(state.utterances(agent))
         return SessionConfig(
             instructions=self._instructions(agent, persona),
             voice=voice,
@@ -501,12 +553,16 @@ class LiveSessions:
             end_silence_ms=_end_silence(state),
             speed=speed,
             seed=seed[-SEED_MAX_CHARS:],
-            tools=(prompts.ASK_TOOL, prompts.REQUEST_CONTEXT_TOOL),
+            tools=(prompts.ASK_TOOL, prompts.REQUEST_CONTEXT_TOOL, prompts.FORGET_CONTEXT_TOOL),
         )
 
     def _connect(self, live: _Live) -> None:
         try:
             live.session.start(live.provider, self._config(live.agent))
+            with self._lock:
+                kept = list(self._briefs.get(live.agent, []))
+            for brief in kept:
+                live.session.brief(brief.text, item_id=brief.id, title=brief.title)
         except Exception as error:  # noqa: BLE001 - any failure ends this start, visibly
             self._require_state().add_event("realtime", f"real-time session could not start: {error}")
             self.stop(live.agent, reason="failed")
