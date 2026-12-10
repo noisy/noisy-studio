@@ -21,6 +21,8 @@ import SpeechSettings from "./components/SpeechSettings.vue";
 import HudPanel from "./components/HudPanel.vue";
 import HeaderVoiceControls from "./components/HeaderVoiceControls.vue";
 import TurnHistory from "./components/TurnHistory.vue";
+import ConversationRail from "./components/ConversationRail.vue";
+import RailSettings from "./components/RailSettings.vue";
 import AudioControls from "./components/AudioControls.vue";
 import type { AudioChange } from "./components/audioControls";
 import { useAgentActivity } from "./composables/useAgentActivity";
@@ -502,10 +504,8 @@ function changeAudio({id,value}: AudioChange) {
           <p v-else-if="noTabs" class="conversation-connection convo-empty" role="status">
             No open conversations. Start or resume a Claude Code or Codex session and its tab appears here.
           </p>
-          <!-- Everything below the tabs is THIS conversation: the log on
-               the left, and the conversation-scoped rail (voice avatar,
-               character, turn timeline) inside the same frame on the
-               right. Global widgets live in the left column instead. -->
+          <!-- Everything below the tabs is THIS conversation: the log, and
+               beside it the rail (ConversationRail). -->
           <div v-if="!noTabs" class="convo-body">
             <div class="convo-main">
               <!-- Catch-up spans the bubbles column only, like telemetry —
@@ -533,7 +533,7 @@ function changeAudio({id,value}: AudioChange) {
                 :tts-chars="status?.usage.tts_chars ?? 0"
               />
             </div>
-            <aside class="convo-rail">
+            <ConversationRail>
               <section class="railbox">
                 <VoicePersona
                   :key="viewedAgent ?? 'none'"
@@ -555,12 +555,12 @@ function changeAudio({id,value}: AudioChange) {
                   @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
-              <section class="railbox">
+              <RailSettings :status="status" :devices="devices" :cues-enabled="cuesEnabled" @change="changeAudio" @refresh-devices="loadDevices" />
+              <section class="railbox rail-history">
                 <div class="railtitle">Turn history</div>
-                <TurnHistory :utterances="utterances"
-                :history-trimmed="(status?.history_trimmed?.[viewedAgent ?? ''] ?? 0) > 0" />
+                <TurnHistory :utterances="utterances" />
               </section>
-            </aside>
+            </ConversationRail>
           </div>
         </HudPanel>
       </div>

@@ -35,7 +35,13 @@
 .hud .recipient { color:var(--cyan); font-size:11px; padding:5px 9px; background:var(--bg1); border-radius:6px; max-width:40%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; }
 .hud .convo-body { display:flex; flex:1; min-height:0; gap:24px; }
 .hud .convo-main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; }
-.hud .convo-rail { width:218px; flex:none; border-left:1px solid var(--line); padding-left:20px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+/* The rail (ConversationRail): the shell takes the user's width, short of the log's minimum;
+   the aside scrolls; its edge handle sits on the shell, outside the scroll clip. */
+.hud .rail-shell { position:relative; flex:none; display:flex; min-height:0; width:var(--rail-width, 260px); max-width:max(var(--rail-min, 180px), calc(100% - var(--log-min, 384px))); }
+.hud .rail-resizer { left:-8px; }
+.hud .convo-rail { flex:1; min-width:0; border-left:1px solid var(--line); padding-left:20px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+.hud .convo-rail > * { flex-shrink:0; } /* the rail scrolls; its blocks never squash */
+.hud .convo-rail > .rail-history { margin-top:auto; }
 .hud .railbox { flex:none; padding-bottom:8px; border-bottom:1px solid var(--line); }
 .hud .railbox:last-child { border:0; padding-bottom:0; }
 .hud .railtitle { font-size:13px; font-weight:600; margin-bottom:8px; }
@@ -75,8 +81,8 @@
 .setup-input { min-width:0; flex:1; padding:10px; color:var(--ink); background:var(--bg1); border:1px solid var(--line-strong); border-radius:6px; }
 .setup-error { color:var(--red); margin-top:12px; }
 .setup-checks, .setup-hint { margin-top:16px; }
-@media (max-width:1100px) { .hud .cols { grid-template-columns:var(--left-column-width, 268px) minmax(0,1fr); gap:16px; } .hud .convo-rail { width:180px; padding-left:14px; } .hud .convo-body { gap:16px; } }
-@media (max-width:900px), (max-height:700px) { .hud .convo-body { flex-direction:column; overflow-y:auto; } .hud .convo-main { flex:none; min-height:450px; } .hud .convo-rail { width:100%; overflow:visible; border-left:0; border-top:1px solid var(--line); padding:20px 0 0; } }
+@media (max-width:1100px) { .hud .cols { grid-template-columns:var(--left-column-width, 268px) minmax(0,1fr); gap:16px; } .hud .convo-rail { padding-left:14px; } .hud .convo-body { gap:16px; } }
+@media (max-width:900px), (max-height:700px) { .hud .convo-body { flex-direction:column; overflow-y:auto; } .hud .convo-main { flex:none; min-height:450px; } .hud .rail-shell { width:100%; max-width:none; } .hud .rail-resizer { display:none; } .hud .convo-rail { overflow:visible; border-left:0; border-top:1px solid var(--line); padding:20px 0 0; } }
 @media (max-width:760px) { .hud .column-resizer { display:none; } .hud .cols { display:flex; flex-direction:column; flex:none; } .hud .col-left { overflow:visible; } .hud .convo-panel { min-height:650px; } .hud .convo-body { overflow:visible; } .hud .conversation-heading { align-items:flex-start; } .hud .topbar { gap:8px; } .hud .logo svg { width:32px; } .hud .logo .title { font-size:16px; } .hud .logo .sub { display:none; } }
 @media (max-width:600px) { .hud .conversation-heading { flex-direction:column; } .hud .recipient { max-width:100%; } .hud .topbar { flex-wrap:wrap; } .hud .topbar-logobox { width:100%; justify-content:space-between; gap:8px; } .hud .sysstate { width:100%; flex-wrap:wrap; } .hud .header-action { flex:1; } }
 

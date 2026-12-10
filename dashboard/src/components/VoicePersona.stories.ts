@@ -44,7 +44,7 @@ export const SaveFailed: Story = {
   args: { voice: "leo", error: "Could not save character settings. Try again.", character: { ...CHARACTER, voice: "leo" } },
 };
 
-// The rail's three layouts (Lab/RightRail presets): minimal, compact (the
+// The rail's three layouts (ConversationRail presets): minimal, compact (the
 // default) and full. The block lays itself out by its own width: narrow
 // below 300 px of its own, wide from there.
 const RAIL_WIDTHS_PX = [200, 260, 340];
