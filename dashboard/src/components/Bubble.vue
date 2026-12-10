@@ -13,6 +13,8 @@ const props = withDefaults(
     statusKind: StatusKind;
     statusLabel: string;
     time: string;
+    /** The full date and time, shown on hover (the bubble shows a relative time). */
+    timeTitle?: string;
     cost?: string;
     detail?: string;
     notice?: string;
@@ -97,7 +99,7 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
         @click="$emit('cancel')"
       >✕</button>
       <span v-if="live" class="livebars"><i /><i /><i /><i /><i /></span>
-      <span class="tm">{{ time }}</span>
+      <span class="tm" :title="timeTitle || undefined">{{ time }}</span>
     </div>
     <div v-if="compact" class="compact-label"><span>{{ who || (side === 'left' ? 'You' : 'Agent') }}</span><span v-if="statusLabel && statusKind !== 'done'" class="st" :class="statusKind">{{ statusLabel }}</span></div>
     <div v-if="notice" class="delivery-notice" role="status">{{ notice }}</div>

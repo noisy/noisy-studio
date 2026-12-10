@@ -187,3 +187,17 @@ export const ClaudePaused: StoryObj = {
     template: `<div style="${feedStyle}"><AgentBubble :utterance="u" :playing="true" :paused="true" /></div>`,
   }),
 };
+
+/** When a message was said, relative to now ("just now", "5 min ago", "3 h ago", "2 d ago",
+ * then the date); hover the time for the full date and time. */
+export const WhenSaid: StoryObj = {
+  render: () => ({
+    components: { UserBubble, AgentBubble },
+    setup: () => {
+      const now = Date.now() / 1000;
+      const ages = [20, 5 * 60, 3 * 3600, 2 * 86400, 40 * 86400];
+      return { rows: ages.map((age, i) => utterance({ id: i + 1, role: i % 2 ? "claude" : "user", status: i % 2 ? "played" : "delivered to Claude", started_at: now - age })) };
+    },
+    template: `<div style="${feedStyle}"><template v-for="u in rows" :key="u.id"><UserBubble v-if="u.role === 'user'" :utterance="u" /><AgentBubble v-else :utterance="u" /></template></div>`,
+  }),
+};

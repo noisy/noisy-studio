@@ -4,7 +4,9 @@ import { statusAllows, statusToState } from "../machines/chat";
 import type { Utterance } from "../types";
 import { conversationCard } from "../conversationCard";
 import Bubble from "./Bubble.vue";
-import { formatCost, formatTime } from "./bubbleStatus";
+import { formatCost } from "./bubbleStatus";
+import { fullDateTime, relativeTime } from "./messageTime";
+import { useNow } from "../composables/useNow";
 
 const props = defineProps<{ utterance: Utterance }>();
 defineEmits<{ cancel: [utterance: Utterance] }>();
@@ -23,6 +25,7 @@ const notice = computed(() => {
 const pending = computed(() => !props.utterance.text);
 // Recall is offered exactly where the machine allows it: awaiting pickup.
 const cancelable = computed(() => statusAllows("user", props.utterance.status, "CANCEL"));
+const now = useNow();
 </script>
 
 <template>
@@ -33,7 +36,8 @@ const cancelable = computed(() => statusAllows("user", props.utterance.status, "
     :text="card.text"
     :status-kind="card.statusKind"
     :status-label="card.statusLabel"
-    :time="formatTime(utterance.started_at)"
+    :time="relativeTime(utterance.started_at, now)"
+    :time-title="fullDateTime(utterance.started_at)"
     :cost="formatCost(utterance.cost_usd)"
     :notice="notice"
     :detail="[utterance.detail, notice ? '' : utterance.delivery_detail].filter(Boolean).join(' · ')"

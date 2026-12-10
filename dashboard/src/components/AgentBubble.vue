@@ -3,7 +3,9 @@ import { computed } from "vue";
 import { statusAllows } from "../machines/chat";
 import type { Utterance } from "../types";
 import Bubble from "./Bubble.vue";
-import { formatCost, formatTime, statusChip } from "./bubbleStatus";
+import { formatCost, statusChip } from "./bubbleStatus";
+import { fullDateTime, relativeTime } from "./messageTime";
+import { useNow } from "../composables/useNow";
 
 const props = withDefaults(
   defineProps<{ utterance: Utterance; playing?: boolean; paused?: boolean;
@@ -41,6 +43,7 @@ const accent = computed(() => (fromDaemon.value ? ("cyan" as const) : ("violet" 
 const replayable = computed(
   () => statusAllows("claude", props.utterance.status, "REPLAY") && !!props.utterance.text,
 );
+const now = useNow();
 </script>
 
 <template>
@@ -52,7 +55,8 @@ const replayable = computed(
     :text="utterance.text || 'rendering voice response…'"
     :status-kind="chip.kind"
     :status-label="chip.label"
-    :time="formatTime(utterance.started_at)"
+    :time="relativeTime(utterance.started_at, now)"
+    :time-title="fullDateTime(utterance.started_at)"
     :cost="formatCost(utterance.cost_usd)"
     :detail="utterance.detail"
     :pending="pending"

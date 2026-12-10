@@ -65,10 +65,3 @@ export function replaySpeechText(cardText: string): string {
   const match = cardText.match(/^(?:\[[^\]]+\]\s*)?[„"]?([\s\S]*?)[”"]?$/);
   return (match ? match[1] : cardText).trim();
 }
-
-export function formatTime(epochSeconds: number): string {
-  const d = new Date(epochSeconds * 1000);
-  return [d.getHours(), d.getMinutes(), d.getSeconds()]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
-}

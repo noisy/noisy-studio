@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { Utterance } from "../types";
 import ConversationLog from "./ConversationLog.vue";
+import { fullDateTime } from "./messageTime";
 
 function utterance(id: number, role: "user" | "claude"): Utterance {
   return {
@@ -229,4 +230,11 @@ it("explains trimmed history instead of showing the new-conversation empty state
 
   expect(wrapper.get('[role="note"]').text()).toBe("Older messages are no longer kept. Showing recent history.");
   expect(wrapper.text()).not.toContain("Start a conversation");
+});
+
+it("says when each message was said relative to now, with the full date on hover", () => {
+  const said = Math.floor(Date.now() / 1000) - 5 * 60;
+  const wrapper = mount(ConversationLog, { props: { utterances: [{ ...utterance(1, "user"), started_at: said }, { ...utterance(2, "claude"), started_at: said }] } });
+
+  expect(wrapper.findAll(".tm").map((t) => [t.text(), t.attributes("title")])).toEqual([["5 min ago", fullDateTime(said)], ["5 min ago", fullDateTime(said)]]);
 });
