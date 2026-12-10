@@ -35,14 +35,14 @@ FOCUSED_ELSEWHERE = "focus on another conversation"
 # Grok live (the realtime voice front) owns the mic and relays this
 # conversation's answers itself, so the daemon neither transcribes nor plays
 # them. Not a mute: you still hear the conversation, through Grok.
-HANDED_TO_REALTIME = "voice handed to Grok live"
-# While a live session talks through the headset, the other conversations
+HANDED_TO_REALTIME = "voice handed to real-time"
+# While a real-time session talks through the headset, the other conversations
 # wait as unheard (as in Focus) instead of speaking over it.
-LIVE_SESSION_ELSEWHERE = "a live session has the speaker"
+LIVE_SESSION_ELSEWHERE = "real-time has the speaker"
 # The front refreshes its route every few seconds; one silent for this long is
 # gone (crashed, killed) and the mic and voice come back to the daemon.
 REALTIME_ROUTE_FRESH_SECONDS = 8.0
-# Live sessions (Settings): how long one nobody talks in stays open - each
+# Real-time sessions (Settings): how long one nobody talks in stays open - each
 # bills while open - and whether the reasoning model hears the live talk.
 REALTIME_IDLE_MINUTES_DEFAULT = 10
 REALTIME_IDLE_MINUTES_RANGE = (1, 60)
@@ -193,7 +193,7 @@ class ListenerState:
         # The conversation Grok live fronts, refreshed by its heartbeat.
         self._realtime_route = ""
         self._realtime_route_at = 0.0
-        # Every conversation with a live session, the mic's and parked ones:
+        # Every conversation with a real-time session, the mic's and parked ones:
         # their speech goes to their session, never to the speakers.
         self._live_agents: frozenset[str] = frozenset()
         self._realtime_idle_minutes = REALTIME_IDLE_MINUTES_DEFAULT
@@ -202,8 +202,8 @@ class ListenerState:
         # Cuts the clip on the speakers. The daemon wires in the player;
         # until then (tests, boot) there is nothing to stop.
         self.stop_playback: Callable[[], None] = lambda: None
-        # Hands a conversation's speech to its live session (agent, text,
-        # utterance id) -> taken. The daemon wires in its live sessions; until
+        # Hands a conversation's speech to its real-time session (agent, text,
+        # utterance id) -> taken. The daemon wires in its real-time sessions; until
         # then nothing is.
         self.relay_to_live_session: Callable[[str, str, int], bool] = lambda _agent, _text, _ref: False
         self._claude_speaking = False  # any agent playing audio right now
@@ -898,7 +898,7 @@ class ListenerState:
     ) -> int:
         """`dictation`: the session number of a dictate-anywhere utterance.
         It belongs to no conversation and its transcript is never queued.
-        `live`: said in a live session - the user to the real-time model, or
+        `live`: said in a real-time session - the user to the real-time model, or
         its reply. A record only: complete on arrival, never delivered."""
         if dictation:
             agent = ""
@@ -1545,8 +1545,8 @@ class ListenerState:
     def silenced_agents(self) -> list:
         """Every conversation you do not hear now: muted by hand, or outside
         the focus. `muted_agents` stays the hand-set list. Not silenced: one
-        fronted by a live session (heard through it), and the others while a
-        live session talks - nobody muted them, their speech only waits, and
+        fronted by a real-time session (heard through it), and the others while a
+        real-time session talks - nobody muted them, their speech only waits, and
         the dashboard shows that as messages waiting, not as a red mute."""
         not_muted = (None, HANDED_TO_REALTIME, LIVE_SESSION_ELSEWHERE)
         with self._lock:

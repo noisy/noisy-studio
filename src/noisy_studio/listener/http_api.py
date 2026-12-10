@@ -644,13 +644,13 @@ def status_payload(state: ListenerState) -> dict:
                             "muted_agents": state.muted_agents,
                             "silenced_agents": state.silenced_agents,
                             "listening_mode": state.listening_mode,
-                            # The live session (a real-time model in front
+                            # The real-time session (a real-time model in front
                             # of a conversation): which conversation owns the
                             # mic, and its meter.
                             "realtime_agent": state.realtime_agent,
                             "realtime_available": live_sessions.MANAGER.available,
                             "realtime_stats": live_sessions.MANAGER.stats(),
-                            # Every live session (the mic's and the parked
+                            # Every real-time session (the mic's and the parked
                             # ones) and the Settings that shape them.
                             "realtime_sessions": live_sessions.MANAGER.sessions(),
                             "realtime_idle_minutes": state.realtime_idle_minutes,
@@ -1388,7 +1388,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 else:
                     self._respond({"utterance_id": live_sessions.send_to_conversation(state, agent, text)})
             elif self.path == "/realtime":
-                # Start (or wake) the live session of one conversation, or
+                # Start (or wake) the real-time session of one conversation, or
                 # end it - every session when no conversation is named.
                 body = self._read_json_body()
                 agent = str(body.get("agent", "")).strip()
@@ -1397,14 +1397,14 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     manager.stop(agent or None)
                     self._respond({"realtime_agent": state.realtime_agent})
                 elif not manager.available:
-                    self._respond({"error": "live sessions are not available"}, status=409)
+                    self._respond({"error": "real-time sessions are not available"}, status=409)
                 elif not agent:
                     self._respond({"error": "agent required"}, status=400)
                 else:
                     try:
                         manager.start(agent)
                     except Exception as error:  # noqa: BLE001 - e.g. no output device
-                        self._respond({"error": f"live session could not start: {error}"}, status=500)
+                        self._respond({"error": f"real-time session could not start: {error}"}, status=500)
                     else:
                         self._respond({"realtime_agent": agent})
             elif self.path == "/realtime/keep":

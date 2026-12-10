@@ -10,7 +10,7 @@ CHIME_TONE_SECONDS = 0.16
 CHIME_LEVEL = 0.22  # of full scale: clearly heard, never startling
 
 
-CLOSED_TONES_HZ = (523.0, 392.0)  # lower: "the live session has ended"
+CLOSED_TONES_HZ = (523.0, 392.0)  # lower: "the real-time session has ended"
 
 
 def chime_pcm(sample_rate: int, tones_hz: tuple[float, float] = CHIME_TONES_HZ) -> bytes:

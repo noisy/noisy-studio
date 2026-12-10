@@ -278,8 +278,8 @@ def test_the_live_talk_is_recorded_in_the_conversation_and_seeds_the_next_sessio
 
     records = [(u["role"], u["text"], u.get("live"), u["speaker"], u["status"]) for u in state.utterances("mri")]
     assert (records, next_seed) == (
-        [("user", "Jak idzie?", True, "", "delivered — to the live session"),
-         ("claude", "Dobrze, testy przechodzą.", True, "Grok", "played — live session")],
+        [("user", "Jak idzie?", True, "", "delivered — to real-time"),
+         ("claude", "Dobrze, testy przechodzą.", True, "Real-time", "played — real-time")],
         "Krzysztof: Jak idzie?\nReal-time model: Dobrze, testy przechodzą.")
 
 
@@ -507,8 +507,8 @@ def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_retu
     manager.stop("mri")  # the second never was
 
     assert (waiting, [u["status"] for u in state.utterances("mri")]) == (
-        ["queued — waiting for the live session"] * 2,
-        ["played — voiced by the live session", UNVOICED_STATUS])
+        ["queued — waiting for real-time"] * 2,
+        ["played — voiced by real-time", UNVOICED_STATUS])
 
 
 
@@ -545,4 +545,4 @@ def test_captions_update_one_record_and_the_session_follows_the_settings_languag
     assert (session.config.language, caption, [(u["status"], u["text"]) for u in state.utterances("mri") if u.get("live")],
             [call for call in session.calls if call[0] == "update"]) == (
         "pl", [("transcribing (live)…", "Opisz mi parkowanie.")],
-        [("delivered — to the live session", "Opisz mi parkowanie.")], [("update", None, None, "en")])
+        [("delivered — to real-time", "Opisz mi parkowanie.")], [("update", None, None, "en")])

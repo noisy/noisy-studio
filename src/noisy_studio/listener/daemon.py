@@ -677,12 +677,12 @@ def run(config: VadConfig | None = None) -> None:
                 # the reinit throw - then we keep the old instance and log.
                 # Never terminate PortAudio under a call still stuck in it.
                 if released and live_sessions.MANAGER.agents:
-                    # Reinitializing PortAudio under a live session's open
+                    # Reinitializing PortAudio under a real-time session's open
                     # output stream kills it (or hangs): a session would stay
                     # billed with no sound. End them first; their unvoiced
                     # answers go back to catch-up.
                     released, _ = audio_calls.run(
-                        "ending live sessions",
+                        "ending real-time sessions",
                         lambda: live_sessions.MANAGER.stop(reason="ended: the microphone was reopened"),
                     )
                 if released:
@@ -827,14 +827,14 @@ def run(config: VadConfig | None = None) -> None:
                 rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
                 state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
                 if state.realtime_agent:
-                    # A live session owns the mic: its real-time model hears
+                    # A real-time session owns the mic: its real-time model hears
                     # these frames instead of the transcriber, or every word
                     # would reach the reasoning model twice. The level above
                     # keeps moving - you see you are heard. A turn open when
                     # the session began is delivered now.
                     if segmenter.is_recording:
-                        _log("[recording] closed — a live session took the mic")
-                        state.add_event("recording_done", "closed — a live session took the mic")
+                        _log("[recording] closed — a real-time session took the mic")
+                        state.add_event("recording_done", "closed — a real-time session took the mic")
                         finalize_open_segment()
                     state.set_recording(False)
                     live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)

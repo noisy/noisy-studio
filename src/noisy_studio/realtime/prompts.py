@@ -7,6 +7,10 @@ from __future__ import annotations
 from noisy_studio.realtime.provider import ToolSpec
 
 ASK_TOOL_NAME = "ask_reasoning_model"
+# Who the real-time model is in the conversation window: its tier, never the
+# provider's name - the provider is an implementation detail behind
+# RealtimeProvider (Krzysztof, 2026-12-10).
+REALTIME_SPEAKER_LABEL = "Real-time"
 # Prefixes the reasoning model's answers inside the real-time session. A
 # labelled USER item: Grok takes a system item as background and answers
 # "still waiting" instead of relaying it (measured 2026-12-09).
@@ -50,7 +54,7 @@ def instructions(label: str) -> str:
 
 # What the reasoning model receives when the real-time model forwards a question.
 REASONING_RELAY = (
-    "[REAL-TIME · {provider}] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. "
+    "[REAL-TIME MODEL] Krzysztof rozmawia teraz głosowo z real-time modelem, który zna tę rozmowę. "
     "Real-time model przekazuje w jego imieniu: «{question}». Sprawdź w kodzie lub na dysku, jeśli trzeba, "
     "i odpowiedz przez speak: konkretnie, z faktami, do około sześciu zdań. Real-time model przekaże to "
     "Krzysztofowi i będzie z nim o tym dalej rozmawiał."
@@ -62,7 +66,7 @@ SEED_LIVE_SPEAKER = "Real-time model"  # its own earlier replies, recorded in th
 # batch per pause, and a request to stay silent unless a correction is due -
 # System 1 talks, System 2 checks.
 LIVE_TALK_DIGEST = (
-    "[REAL-TIME · {provider}] Zapis rozmowy na żywo od ostatniej aktualizacji - nie odpowiadaj na każde zdanie:\n"
+    "[REAL-TIME MODEL] Zapis rozmowy na żywo od ostatniej aktualizacji - nie odpowiadaj na każde zdanie:\n"
     "{talk}\n\n"
     "Odezwij się przez speak tylko wtedy, gdy real-time model powiedział coś nieprawdziwego albo pominął coś "
     "ważnego - wtedy krótko to popraw. W przeciwnym razie zakończ turę bez słowa."

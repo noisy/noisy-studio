@@ -1,4 +1,4 @@
-"""The daemon's live sessions: a real-time model in front of a conversation's
+"""The daemon's real-time sessions: a real-time model in front of a conversation's
 reasoning model, inside the daemon (no script, no second microphone).
 
 Glue between the daemon and `noisy_studio.realtime`:
@@ -60,8 +60,8 @@ DELIVERY_PAUSE_SECONDS = 20.0
 CLOSED_CUE_SECONDS = 1.0
 USER_LINE_PREFIX = "Krzysztof: "
 FALLBACK_VOICE = "eve"
-# A reasoning-model answer its live session never voiced: back to catch-up.
-UNVOICED_STATUS = "unheard — the live session ended before voicing it"
+# A reasoning-model answer its real-time session never voiced: back to catch-up.
+UNVOICED_STATUS = "unheard — real-time ended before voicing it"
 
 
 def send_to_conversation(state: ListenerState, agent: str, text: str) -> int:
@@ -114,7 +114,7 @@ class ConversationBridge:
         self._state, self._agent, self._provider_name = state, agent, provider_name
 
     def ask(self, question: str) -> bool:
-        relay = prompts.REASONING_RELAY.format(provider=self._provider_name.capitalize(), question=question)
+        relay = prompts.REASONING_RELAY.format(question=question)
         send_to_conversation(self._state, self._agent, relay)
         self._state.add_event("realtime", f"forwarded to the reasoning model: {question[:120]}")
         return True
@@ -126,12 +126,12 @@ class ConversationRecorder:
     reasoning model by itself (that costs it a turn; see "at pauses")."""
 
     HEARING_STATUS = "transcribing (live)…"  # the dashboard's live caption
-    HEARD_STATUS = "delivered — to the live session"
+    HEARD_STATUS = "delivered — to real-time"
     # A reply is "playing" until its audio has played: a settled card never
     # changes status again, and a reply can still be cut short.
-    SAYING_STATUS = "playing — live session"
-    SAID_STATUS = "played — live session"
-    CUT_STATUS = "played — live session, interrupted"
+    SAYING_STATUS = "playing — real-time"
+    SAID_STATUS = "played — real-time"
+    CUT_STATUS = "played — real-time, interrupted"
 
     def __init__(self, state: ListenerState, agent: str, speaker_label: str, voice: str,
                  on_record: Callable[[str], None] = lambda _line: None) -> None:
@@ -215,7 +215,7 @@ class LiveSessions:
 
     # -- the dashboard's switches
     def start(self, agent: str) -> None:
-        """Give this conversation a live session (or wake its parked one) and
+        """Give this conversation a real-time session (or wake its parked one) and
         the mic. Connecting happens in the background."""
         state = self._require_state()
         with self._lock:
@@ -224,13 +224,13 @@ class LiveSessions:
             # No microphone is open (the audio system is failing or recovering):
             # a session could not hear anything, and opening its speaker now
             # would call into PortAudio while the capture loop is resetting it.
-            state.add_event("realtime", "live session could not start: no microphone is open right now")
+            state.add_event("realtime", "real-time session could not start: no microphone is open right now")
             raise RuntimeError("no microphone is open right now")
         if existing is None:
             try:
                 existing = self._open(agent)
             except Exception as error:  # e.g. no output device while the audio system recovers
-                state.add_event("realtime", f"live session could not start: {error}")
+                state.add_event("realtime", f"real-time session could not start: {error}")
                 raise
         state.set_active_agent(agent)  # the mic follows the conversation
         self._give_mic_to(agent)
@@ -256,7 +256,7 @@ class LiveSessions:
                 self._state.end_realtime_route(live.agent)
                 late = getattr(live.speaker, "underflows", 0)
                 audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
-                self._state.add_event("realtime", f"live session {reason} ({live.agent}){audio}")
+                self._state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
 
     def keep_open(self, agent: str) -> None:
@@ -282,10 +282,10 @@ class LiveSessions:
         live.session.feed(chunk)
 
     def relay(self, agent: str, text: str, ref: int = 0) -> bool:
-        """The conversation spoke; its live session passes it on (a parked
+        """The conversation spoke; its real-time session passes it on (a parked
         one on return). `ref` is the utterance: should the session end before
         voicing it, it goes back to unheard. False when that conversation has
-        no live session."""
+        no real-time session."""
         with self._lock:
             live = self._sessions.get(agent)
         if live is None or live.session.closed:
@@ -337,7 +337,7 @@ class LiveSessions:
         provider = self._provider_factory()
         speaker = self._speaker_factory(provider.capabilities.output_rate)
         voice, _language, _speed = speech.resolve_options(state, agent)
-        recorder = ConversationRecorder(state, agent, provider.name.capitalize(), voice or FALLBACK_VOICE,
+        recorder = ConversationRecorder(state, agent, prompts.REALTIME_SPEAKER_LABEL, voice or FALLBACK_VOICE,
                                         on_record=lambda line: self._note_talk(agent, line))
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
@@ -347,7 +347,7 @@ class LiveSessions:
         with self._lock:
             self._sessions[agent] = live
         self._publish_live_agents()
-        state.add_event("realtime", f"live session starting for {agent}")
+        state.add_event("realtime", f"real-time session starting for {agent}")
         threading.Thread(target=self._connect, args=(live,), name="live-connect", daemon=True).start()
         return live
 
@@ -404,7 +404,7 @@ class LiveSessions:
         try:
             live.session.start(live.provider, self._config(live.agent))
         except Exception as error:  # noqa: BLE001 - any failure ends this start, visibly
-            self._require_state().add_event("realtime", f"live session could not start: {error}")
+            self._require_state().add_event("realtime", f"real-time session could not start: {error}")
             self.stop(live.agent, reason="failed")
 
     def _run_ticker(self) -> None:
@@ -413,7 +413,7 @@ class LiveSessions:
             try:
                 self.tick()
             except Exception as error:  # noqa: BLE001 - a dead ticker would leave paid sessions open
-                self._require_state().add_event("realtime", f"live session ticker failed: {error}")
+                self._require_state().add_event("realtime", f"real-time session ticker failed: {error}")
                 self.stop(reason="stopped after an internal error")
 
     def tick(self) -> None:
@@ -445,7 +445,7 @@ class LiveSessions:
 
     def _follow_the_selected_conversation(self) -> None:
         """The mic follows the selected conversation. "Mute all agents" pauses
-        live sessions too: they wait parked, answers kept for later, and your
+        real-time sessions too: they wait parked, answers kept for later, and your
         words go to the conversation as usual until you unmute."""
         state = self._require_state()
         selected, owner = state.active_agent or "", state.realtime_agent
@@ -469,7 +469,7 @@ class LiveSessions:
             return
         live.warned_for = live.session.last_activity
         state = self._require_state()
-        state.add_event("realtime", f"live session ({live.agent}) closes in {CLOSE_WARNING_SECONDS} s unless used")
+        state.add_event("realtime", f"real-time session ({live.agent}) closes in {CLOSE_WARNING_SECONDS} s unless used")
         with self._lock:
             owner_live = self._sessions.get(state.realtime_agent)
         speaker = (owner_live or live).speaker
@@ -488,7 +488,7 @@ class LiveSessions:
             # back would invite a correction of the correction.
             return
         talk = "\n".join(lines)
-        digest = prompts.LIVE_TALK_DIGEST.format(provider=live.provider.name.capitalize(), talk=talk)
+        digest = prompts.LIVE_TALK_DIGEST.format(talk=talk)
         send_to_conversation(state, live.agent, digest)
         state.add_event("realtime", f"live talk sent to the reasoning model ({live.agent})")
 

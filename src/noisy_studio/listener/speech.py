@@ -26,12 +26,12 @@ from noisy_studio import playback, providers, tts
 from noisy_studio.listener import audio_cache
 from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
 
-# A reasoning-model answer handed to its live session, until the real-time
+# A reasoning-model answer handed to its real-time session, until the real-time
 # model begins voicing it ("queued — waiting" = the dashboard's holding).
-LIVE_SESSION_WAITING_STATUS = "queued — waiting for the live session"
+LIVE_SESSION_WAITING_STATUS = "queued — waiting for real-time"
 # Heard - in the real-time model's words - so "played", not "skipped" (the
 # dashboard would read that as dismissed).
-LIVE_SESSION_VOICED_STATUS = "played — voiced by the live session"
+LIVE_SESSION_VOICED_STATUS = "played — voiced by real-time"
 
 DEFAULT_VOICE_ENV_VAR = "NOISY_STUDIO_DEFAULT_VOICE"
 DEFAULT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_DEFAULT_LANGUAGE"
@@ -547,10 +547,10 @@ def _play_prepared(
     agent_reason = state.agent_mute_reason(agent)
     if (agent_reason == HANDED_TO_REALTIME and _is_reasoning_answer(state, utterance_id)
             and state.relay_to_live_session(agent or state.active_agent or "", text, utterance_id)):
-        # The live session's real-time model passes this on itself. The card
+        # The real-time session's real-time model passes this on itself. The card
         # waits (holding) until its reply begins - then it settles as handed
         # over - or comes back as unheard if the session ends first.
-        _log(f"[speak] relayed to the live session: „{text[:60]}”")
+        _log(f"[speak] relayed to the real-time session: „{text[:60]}”")
         state.update_utterance(utterance_id, status=LIVE_SESSION_WAITING_STATUS)
         return prepared.voice
     if state.voice_muted or agent_reason:

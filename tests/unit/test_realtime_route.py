@@ -95,7 +95,7 @@ def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state,
     speech.submit(state, "Tests are green.", agent="mri").result(timeout=5)
 
     assert (played, relayed, state.utterances()[0]["status"]) == (
-        [], [("mri", "Tests are green.")], "queued — waiting for the live session")
+        [], [("mri", "Tests are green.")], "queued — waiting for real-time")
 
 
 @pytest.mark.parametrize(

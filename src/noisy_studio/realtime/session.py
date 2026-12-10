@@ -1,4 +1,4 @@
-"""One conversation's live session: the real-time model talks, the reasoning
+"""One conversation's real-time session: the real-time model talks, the reasoning
 model behind it answers what needs the code.
 
 LiveSession owns what no provider does for us: one reply at a time (Grok
@@ -52,6 +52,7 @@ ASK_WINDOW_SECONDS = 60.0
 # from the text that went in. Polish costs more tokens per character than
 # English: err high. Audio may cost more than its transcript - a floor.
 CHARS_PER_TOKEN = 3.0
+INJECTED_REMEMBERED = 8
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,10 @@ class LiveSession:
         self._turn_text: dict[str, str] = {}
         self._open_turns: set[str] = set()
         self._turns = 0
+        # Text we put into the model's context. With live captions on, Grok's
+        # transcription also echoes it (seen 2026-12-10: a relayed answer was
+        # recorded as the user's words, glued to them) - never the user's.
+        self._injected: deque[str] = deque(maxlen=INJECTED_REMEMBERED)
         self._clock = clock
         self._note = note  # something the user should be able to find in the event log
         self._lock = threading.RLock()
@@ -270,7 +275,7 @@ class LiveSession:
                 return
             self.context_chars += len(text)
             if when is Delivery.SILENT and self._provider is not None:
-                self._provider.add_context(f"{prompts.ANSWER_LABEL} {text}")
+                self._add_context(f"{prompts.ANSWER_LABEL} {text}")
                 return
             self._pending.append(_Answer(text, ref))  # also while still connecting
         self.pump()
@@ -289,10 +294,22 @@ class LiveSession:
                 return
             answer = self._pending.popleft()
             if answer.text is not None:
-                self._provider.add_context(f"{prompts.ANSWER_LABEL} {answer.text}")
+                self._add_context(f"{prompts.ANSWER_LABEL} {answer.text}")
             self._voicing = answer
             self._requests_for_answer = 0
             self._request_reply()
+
+    def _add_context(self, text: str) -> None:
+        self._injected.append(text)
+        self._provider.add_context(text)
+
+    def _without_injected_text(self, caption: str) -> str:
+        for injected in self._injected:
+            if caption.startswith(injected):
+                caption = caption[len(injected):].strip()
+            elif injected.startswith(caption):
+                return ""  # still the echo, part way through
+        return caption
 
     def _request_reply(self) -> None:
         self._tags += 1
@@ -384,6 +401,7 @@ class LiveSession:
     def _caption(self, text: str, item_id: str, final: bool) -> None:
         """A turn's transcript so far. The provider may call it final more than
         once while the user still speaks; it is final once they have stopped."""
+        text = self._without_injected_text(text)
         if not text:
             return
         if not item_id:

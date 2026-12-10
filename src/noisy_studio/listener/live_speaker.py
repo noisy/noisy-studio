@@ -1,8 +1,8 @@
-"""The speaker a live session talks through: a PCM stream on the default
+"""The speaker a real-time session talks through: a PCM stream on the default
 output, the same device the daemon's own players use.
 
 Not routed through the daemon's playback queue on purpose: that queue pauses
-the microphone while a clip plays (echo muting), and a live session must
+the microphone while a clip plays (echo muting), and a real-time session must
 keep hearing the user to be interrupted. A headset is assumed, as with the
 proof of concept; echo cancellation for speakers is a later step.
 

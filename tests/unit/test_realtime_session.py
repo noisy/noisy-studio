@@ -441,3 +441,14 @@ def test_a_turn_still_captioned_when_the_reply_starts_is_closed_as_heard(recorde
     session.on_event(ReplyStarted())
 
     assert recorder.records == [("hearing", "Jak idzie"), ("heard", "Jak idzie")]
+
+
+def test_text_put_into_the_models_context_is_not_captioned_as_the_users_words(recorded):
+    session, _speaker, recorder = recorded
+    session.deliver("Gotowe.")
+    injected = f"{prompts.ANSWER_LABEL} Gotowe."
+
+    session.on_event(UserTranscript(injected[:12], "echo-1", final=False))  # the echo, part way through
+    session.on_event(UserTranscript(f"{injected} Super, dzięki.", "item-2", final=True))  # glued to real speech
+
+    assert recorder.records == [("heard", "Super, dzięki.")]
