@@ -68,9 +68,9 @@ class ProviderSession(Protocol):
         """Server-side speech detection on (owns the mic) or off (parked)."""
 
     def update(self, *, voice: str | None = None, speed: float | None = None,
-               language: str | None = None) -> None:
-        """Change how it speaks from the next reply on, or (language) how it
-        transcribes the user; "" clears the language hint."""
+               language: str | None = None, instructions: str | None = None) -> None:
+        """Change how it speaks from the next reply on, how it transcribes the
+        user (language; "" clears the hint), or its instructions."""
 
     def close(self) -> None: ...
 

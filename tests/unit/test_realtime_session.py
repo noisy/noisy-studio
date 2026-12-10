@@ -90,6 +90,10 @@ class FakeReasoning:
         self.questions.append(question)
         return self.accepts
 
+    def request_context(self, topic):
+        self.questions.append(f"context: {topic}")
+        return self.accepts
+
 
 class FakeRecorder:
     def __init__(self):

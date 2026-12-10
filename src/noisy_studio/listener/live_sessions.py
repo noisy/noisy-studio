@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 
 from noisy_studio.listener import speech
 from noisy_studio.listener.live_speaker import LiveSpeaker
-from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, ListenerState
+from noisy_studio.listener.state import REALTIME_DELIVERY_PAUSES, ListenerState, voice_gender
 from noisy_studio.realtime import prompts
 from noisy_studio.realtime.audio import CLOSED_TONES_HZ, chime_pcm, resample_pcm16
 from noisy_studio.realtime.grok import GrokProvider
@@ -60,6 +60,9 @@ DELIVERY_PAUSE_SECONDS = 20.0
 CLOSED_CUE_SECONDS = 1.0
 USER_LINE_PREFIX = "Krzysztof: "
 FALLBACK_VOICE = "eve"
+# Context the reasoning model briefed a conversation's real-time session with
+# is kept (newest first) up to this much, so the next session starts with it.
+BRIEF_KEEP_CHARS = 200_000
 # A reasoning-model answer its real-time session never voiced: back to catch-up.
 UNVOICED_STATUS = "unheard — real-time ended before voicing it"
 
@@ -119,6 +122,11 @@ class ConversationBridge:
         self._state.add_event("realtime", f"forwarded to the reasoning model: {question[:120]}")
         return True
 
+    def request_context(self, topic: str) -> bool:
+        send_to_conversation(self._state, self._agent, prompts.CONTEXT_REQUEST_RELAY.format(topic=topic))
+        self._state.add_event("realtime", f"asked the reasoning model for context: {topic[:120]}")
+        return True
+
 
 class ConversationRecorder:
     """Writes the live talk into the conversation as records: shown on the
@@ -175,6 +183,9 @@ class _Live:
     undelivered_talk: list[str] = field(default_factory=list)  # for "at pauses"
     warned_for: float | None = None  # the last_activity a closing warning was given for
     language: str = ""  # the transcription language it was given (Settings > Language)
+    persona: str = ""  # the master rules it was given (character, voice)
+    voice: str = ""
+    speed: float = 1.0
 
 
 class LiveSessions:
@@ -186,6 +197,7 @@ class LiveSessions:
         self._clock = clock
         self._lock = threading.Lock()
         self._sessions: dict[str, _Live] = {}
+        self._briefs: dict[str, list[str]] = {}  # per conversation, newest last
         self._state: ListenerState | None = None
 
     def bind(self, state: ListenerState, tick: bool = True) -> None:
@@ -258,6 +270,22 @@ class LiveSessions:
                 audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
                 self._state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
+
+    def brief(self, agent: str, text: str) -> bool:
+        """The reasoning model hands its real-time session context (files,
+        docs, notes) - quietly. Kept for the conversation, so a session
+        started later begins with it. True when an open session got it now."""
+        with self._lock:
+            briefs = self._briefs.setdefault(agent, [])
+            briefs.append(text)
+            while len(briefs) > 1 and sum(map(len, briefs)) > BRIEF_KEEP_CHARS:
+                briefs.pop(0)
+            live = self._sessions.get(agent)
+        delivered = live is not None and live.session.brief(text)
+        self._require_state().add_event(
+            "realtime", f"briefed with {len(text):,} characters of context ({agent})"
+            + ("" if delivered else " - kept for its next real-time session"))
+        return delivered
 
     def keep_open(self, agent: str) -> None:
         with self._lock:
@@ -344,6 +372,7 @@ class LiveSessions:
                               voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS),
                               unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS))
         live = _Live(agent, provider, session, speaker, language=_language_hint(state))
+        live.persona, live.voice, live.speed = self._persona(agent)
         with self._lock:
             self._sessions[agent] = live
         self._publish_live_agents()
@@ -387,17 +416,34 @@ class LiveSessions:
             agents = frozenset(self._sessions)
         self._require_state().set_live_agents(agents)
 
-    def _config(self, agent: str) -> SessionConfig:
+    def _persona(self, agent: str) -> tuple[str, str, float]:
+        """The master rules for the conversation's character and voice, the
+        voice and the speed - what the session follows when they change."""
         state = self._require_state()
         voice, _language, speed = speech.resolve_options(state, agent)
-        label = state.agent_labels.get(agent, agent)
+        voice = voice or FALLBACK_VOICE
+        rules = prompts.persona(state.character(agent), voice, voice_gender(voice))
+        return rules, voice, min(max(speed, SPEED_RANGE[0]), SPEED_RANGE[1])
+
+    def _instructions(self, agent: str, persona: str) -> str:
+        label = self._require_state().agent_labels.get(agent, agent)
+        return prompts.instructions(label, persona)
+
+    def _config(self, agent: str) -> SessionConfig:
+        state = self._require_state()
+        persona, voice, speed = self._persona(agent)
+        with self._lock:
+            briefs = "\n\n".join(self._briefs.get(agent, []))
+        conversation = seed_text(state.utterances(agent))
+        seed = (f"## Kontekst od reasoning modelu\n{briefs}\n\n## Rozmowa\n{conversation}" if briefs
+                else conversation)
         return SessionConfig(
-            instructions=prompts.instructions(label),
-            voice=voice or FALLBACK_VOICE,
+            instructions=self._instructions(agent, persona),
+            voice=voice,
             language=_language_hint(state),
-            speed=min(max(speed, SPEED_RANGE[0]), SPEED_RANGE[1]),
-            seed=seed_text(state.utterances(agent)),
-            tools=(prompts.ASK_TOOL,),
+            speed=speed,
+            seed=seed[-SEED_MAX_CHARS:],
+            tools=(prompts.ASK_TOOL, prompts.REQUEST_CONTEXT_TOOL),
         )
 
     def _connect(self, live: _Live) -> None:
@@ -437,6 +483,7 @@ class LiveSessions:
                 if idle >= idle_limit - CLOSE_WARNING_SECONDS:
                     self._warn_before_closing(live)
                 self._follow_the_language(live)
+                self._follow_the_persona(live)
                 live.session.pump()
                 self._deliver_talk_at_a_pause(live, now)
         owner = state.realtime_agent
@@ -462,6 +509,17 @@ class LiveSessions:
         if language != live.language:
             live.language = language
             live.session.set_language(language)
+
+    def _follow_the_persona(self, live: _Live) -> None:
+        """Character sliders or voice changed in Noisy Studio: the open
+        session takes the new rules (and voice, speed) without a restart."""
+        persona, voice, speed = self._persona(live.agent)
+        if persona != live.persona:
+            live.persona = persona
+            live.session.set_instructions(self._instructions(live.agent, persona))
+        if (voice, speed) != (live.voice, live.speed):
+            live.voice, live.speed = voice, speed
+            live.session.set_voice(voice, speed)
 
     def _warn_before_closing(self, live: _Live) -> None:
         """Once per idle stretch: a soft chime on the headset and a note."""

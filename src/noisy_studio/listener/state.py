@@ -55,6 +55,13 @@ REALTIME_DELIVERY_MODES = (REALTIME_DELIVERY_OFF, REALTIME_DELIVERY_PAUSES)
 # talkative — nothing maxed out.
 DEFAULT_CHARACTER = {"humor": 20, "honesty": 60, "verbosity": 40, "talkative": 40}
 DEFAULT_VOICE = "carina"
+# Voice genders (matches the dashboard's voice list): Polish grammar must
+# agree with the voice the agent - or a real-time session - speaks with.
+FEMALE_VOICES = frozenset({"ara", "aurora", "carina", "celeste", "eve", "iris", "liora", "luna", "ursa"})
+
+
+def voice_gender(voice: str) -> str:
+    return "female" if voice in FEMALE_VOICES else "male"
 # Voices handed out exclusively - to agent tabs (#54) and named speakers
 # (#22) alike - through the claim ledger. A name's hash only picks the
 # starting point; the ledger guarantees no two get the same voice while the

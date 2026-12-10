@@ -87,6 +87,9 @@ class ReasoningModel(Protocol):
     def ask(self, question: str) -> bool:
         """Hand a forwarded question to the conversation; False if it could not."""
 
+    def request_context(self, topic: str) -> bool:
+        """Ask the conversation's reasoning model to brief the session on a topic."""
+
 
 class Recorder(Protocol):
     """Where the exchanges with the real-time model are written down."""
@@ -233,6 +236,27 @@ class LiveSession:
             if self._provider is not None:
                 self._provider.set_listening(True)
         self.pump()
+
+    def brief(self, text: str) -> bool:
+        """Context from the reasoning model (files, docs, notes): remembered,
+        never answered. False while not connected - the seed carries it then."""
+        with self._lock:
+            if self._provider is None or self.closed:
+                return False
+            self.context_chars += len(text)
+            self._add_context(f"{prompts.BRIEF_LABEL}\n{text}")
+            return True
+
+    def set_instructions(self, instructions: str) -> None:
+        """The conversation's character or voice changed: new rules from now on."""
+        with self._lock:
+            if self._provider is not None and not self.closed:
+                self._provider.update(instructions=instructions)
+
+    def set_voice(self, voice: str, speed: float) -> None:
+        with self._lock:
+            if self._provider is not None and not self.closed:
+                self._provider.update(voice=voice, speed=speed)
 
     def set_language(self, language: str) -> None:
         """Settings > Language changed: transcribe the user in it from now on."""
@@ -460,18 +484,20 @@ class LiveSession:
             reply.settled = True
 
     def _answer_tool(self, call: ToolCall) -> None:
-        question = str(call.arguments.get("question", "")).strip()
+        asking = call.name == prompts.ASK_TOOL_NAME
+        question = str(call.arguments.get("question" if asking else "topic", "")).strip()
         now = self._clock()
         while self._asks and now - self._asks[0] >= ASK_WINDOW_SECONDS:
             self._asks.popleft()
-        if call.name != prompts.ASK_TOOL_NAME or not question:
+        if call.name not in (prompts.ASK_TOOL_NAME, prompts.REQUEST_CONTEXT_TOOL_NAME) or not question:
             result = {"status": "error", "reason": "unknown tool or empty question"}
-        elif len(self._asks) >= ASK_LIMIT_PER_MINUTE:
+        elif len(self._asks) >= ASK_LIMIT_PER_MINUTE:  # questions and context requests share the budget
             result = {"status": "refused", "note": prompts.ASK_REFUSED_NOTE}
         else:
             self._asks.append(now)
-            sent = self._reasoning.ask(question)
-            result = {"status": "sent", "note": prompts.ASK_SENT_NOTE} if sent else {"status": "failed"}
+            sent = self._reasoning.ask(question) if asking else self._reasoning.request_context(question)
+            note = prompts.ASK_SENT_NOTE if asking else prompts.CONTEXT_SENT_NOTE
+            result = {"status": "sent", "note": note} if sent else {"status": "failed"}
         output = json.dumps(result, ensure_ascii=False)
         self.context_chars += len(question) + len(output)
         if self._provider is not None:

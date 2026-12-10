@@ -57,8 +57,11 @@ class FakeProviderSession:
     def cancel(self):
         self.calls.append(("cancel",))
 
-    def update(self, *, voice=None, speed=None, language=None):
-        self.calls.append(("update", voice, speed, language))
+    def update(self, *, voice=None, speed=None, language=None, instructions=None):
+        if instructions:
+            self.calls.append(("instructions", instructions))
+        else:
+            self.calls.append(("update", voice, speed, language))
 
     def close(self):
         self.calls.append(("close",))
@@ -142,7 +145,8 @@ def test_starting_hands_the_mic_over_at_once_and_seeds_the_model_with_the_conver
     assert (routed_at_once, config.voice, "„mri-research”" in config.instructions, config.seed,
             [tool.name for tool in config.tools]) == (
         "mri", state.character("mri").get("voice") or "eve", True,
-        "Krzysztof: Czy testy przechodzą?\nReasoning model: Tak, wszystkie.", [prompts.ASK_TOOL_NAME])
+        "Krzysztof: Czy testy przechodzą?\nReasoning model: Tak, wszystkie.",
+        [prompts.ASK_TOOL_NAME, prompts.REQUEST_CONTEXT_TOOL_NAME])
 
 
 def test_mic_frames_go_out_in_100_ms_pieces_at_the_providers_rate(daemon):
@@ -546,3 +550,55 @@ def test_captions_update_one_record_and_the_session_follows_the_settings_languag
             [call for call in session.calls if call[0] == "update"]) == (
         "pl", [("transcribing (live)…", "Opisz mi parkowanie.")],
         [("delivered — to real-time", "Opisz mi parkowanie.")], [("update", None, None, "en")])
+
+
+
+def test_a_brief_reaches_the_open_session_quietly_and_starts_the_next_one(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+
+    delivered = manager.brief("mri", "# realtime/session.py\nclass LiveSession: ...")
+    manager.stop("mri")
+    manager.start("mri")
+    next_seed = provider.sessions[-1].config.seed if wait_until(lambda: len(provider.sessions) == 2) else ""
+
+    assert (delivered, session.calls[-2:], "class LiveSession" in next_seed) == (
+        True, [("context", f"{prompts.BRIEF_LABEL}\n# realtime/session.py\nclass LiveSession: ..."), ("close",)], True)
+
+
+def test_a_brief_without_a_session_is_kept_for_the_next_one(daemon):
+    manager, _state, provider, _speakers = daemon
+
+    delivered = manager.brief("mri", "notatki o module")
+    manager.start("mri")
+
+    assert (delivered, "notatki o module" in _connected(provider).config.seed) == (False, True)
+
+
+def test_the_real_time_model_asking_for_context_asks_the_reasoning_model_for_a_brief(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+
+    session.on_event(ToolCall("c1", prompts.REQUEST_CONTEXT_TOOL_NAME, {"topic": "parkowanie sesji"}))
+
+    message = state.utterances("mri")[-1]["text"]
+    assert ("«parkowanie sesji»" in message, "brief_realtime" in message, session.calls[-1]) == (
+        True, True, ("tool_result", "c1"))
+
+
+def test_the_session_starts_with_the_conversations_character_and_voice_and_follows_changes(daemon):
+    manager, state, provider, _speakers = daemon
+    state.set_character({"humor": 80, "honesty": 60, "verbosity": 20, "talkative": 40, "voice": "eve"}, "mri")
+    manager.start("mri")
+    session = _connected(provider)
+    first = session.config.instructions
+
+    state.set_character({"humor": 10, "voice": "rex"}, "mri")
+    manager.tick()
+
+    updates = [call for call in session.calls if call[0] in ("instructions", "update")]
+    assert ("humor 80" in first, "Eve (żeńskim)" in first, first.index("Zasady nadrzędne") < first.index("## Rola"),
+            "humor 10" in updates[0][1], "Rex (męskim)" in updates[0][1], updates[1][:2]) == (
+        True, True, True, True, True, ("update", "rex"))

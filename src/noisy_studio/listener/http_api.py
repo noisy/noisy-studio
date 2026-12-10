@@ -21,7 +21,7 @@ from noisy_studio.listener import stt_lab
 from noisy_studio.listener import live_sessions, pricing, speech
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
-from noisy_studio.listener.state import LISTENING_MODES, ListenerState
+from noisy_studio.listener.state import LISTENING_MODES, ListenerState, voice_gender
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
 
@@ -198,13 +198,8 @@ SPEAKER_COLORS_FILE = CONFIG_DIR / "speaker-colors.json"
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 
-# Grok voice genders (matches the dashboard's voice list). The agent's
-# Polish grammar must agree with the voice it speaks with.
-FEMALE_VOICES = {"ara", "aurora", "carina", "celeste", "eve", "iris", "liora", "luna", "ursa"}
-
-
-def _voice_gender(voice: str) -> str:
-    return "female" if voice in FEMALE_VOICES else "male"
+# The agent's Polish grammar must agree with the voice it speaks with.
+_voice_gender = voice_gender
 
 
 def notify_gender_change(
@@ -1407,6 +1402,17 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         self._respond({"error": f"real-time session could not start: {error}"}, status=500)
                     else:
                         self._respond({"realtime_agent": agent})
+            elif self.path == "/realtime/context":
+                # The reasoning model briefs its conversation's real-time
+                # session (the brief_realtime tool): quiet context, kept for
+                # the conversation's next session too.
+                body = self._read_json_body()
+                agent = str(body.get("agent", "")).strip()
+                text = str(body.get("text", "")).strip()
+                if not agent or not text:
+                    self._respond({"error": "agent and text required"}, status=400)
+                else:
+                    self._respond({"delivered": live_sessions.MANAGER.brief(agent, text)})
             elif self.path == "/realtime/keep":
                 # "Keep open" on a session about to close for being unused.
                 agent = str(self._read_json_body().get("agent", "")).strip()

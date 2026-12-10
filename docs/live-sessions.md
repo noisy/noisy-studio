@@ -70,6 +70,15 @@ Design and provider research:
   audio system is reset then, and a session would be left billed with no
   sound. Start it again with one click.
 
+## What the real-time model knows
+
+- **At the start:** the conversation's latest turns, its earlier live talk, and every brief the reasoning model gave this conversation.
+- **Master rules on top:** short answers by default, plus the conversation's character from Noisy Studio (humor, honesty, verbosity, talkative) and its voice, with the matching Polish grammar ("zrobiłem"/"zrobiłam"). Changing the sliders or the voice updates an open session at once, with no restart.
+- **Briefs:** the reasoning model can hand the session context at any time with the MCP tool `brief_realtime`: files, module docs, notes. The session remembers a brief and never answers it aloud. Briefs are kept for the conversation (up to 200k characters), so the next session starts with them.
+- **Asking for context:** when a topic keeps coming up and it knows too little, the real-time model calls `request_context(topic)` once instead of forwarding every question. The reasoning model answers with a brief, not with `speak`.
+- **Live captions:** your words appear in the conversation as you speak. They come from Grok's `grok-transcribe`, with Settings > Language as the hint.
+- **Listening hum:** while a session holds the microphone, the listening hum plays the whole time.
+
 ## Cost and limits (Grok)
 
 - **Billing:** $0.08 per minute. While a session listens (server VAD), every open

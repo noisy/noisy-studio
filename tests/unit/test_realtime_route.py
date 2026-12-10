@@ -165,3 +165,34 @@ def test_the_dashboard_switch_drives_the_live_sessions(monkeypatch, body, expect
         server.shutdown()
 
     assert (status, manager.calls) == expected
+
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        pytest.param({"agent": "mri", "text": "plik"}, (200, {"delivered": True}), id="brief"),
+        pytest.param({"agent": "mri"}, (400, None), id="no text"),
+    ],
+)
+def test_the_reasoning_model_briefs_its_session_over_http(monkeypatch, body, expected):
+    class BriefManager(FakeManager):
+        def brief(self, agent, text):
+            return True
+
+    monkeypatch.setattr(live_sessions, "MANAGER", BriefManager())
+    server = http_api.start_http_api(ListenerState(), 0)
+    try:
+        status, answer = _post(server.server_address[1], "/realtime/context", body)
+    finally:
+        server.shutdown()
+
+    assert (status, answer if status == 200 else None) == expected
+
+
+def test_the_brief_tool_gets_the_conversations_identity_from_the_hook():
+    from noisy_studio.harness.hook_common import IDENTITY_TOOLS
+
+    assert [bool(IDENTITY_TOOLS.match(name)) for name in (
+        "mcp__noisy-studio__brief_realtime", "mcp__plugin_noisy-studio_noisy-studio__brief_realtime",
+        "mcp__noisy-studio__shell")] == [True, True, False]

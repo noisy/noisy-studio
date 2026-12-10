@@ -178,8 +178,10 @@ class GrokSession:
         self._send({"type": "session.update", "session": {"turn_detection": _turn_detection(on)}})
 
     def update(self, *, voice: str | None = None, speed: float | None = None,
-               language: str | None = None) -> None:
+               language: str | None = None, instructions: str | None = None) -> None:
         session: dict = {}
+        if instructions:
+            session["instructions"] = instructions
         if voice:
             self._voice = voice
             session["voice"] = voice

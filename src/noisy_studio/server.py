@@ -194,6 +194,44 @@ async def announce(text: str, agent_id: str | None = None) -> str:
 
 
 @mcp.tool()
+async def brief_realtime(text: str, agent_id: str | None = None) -> str:
+    """Give your conversation's real-time session context - quietly.
+
+    A real-time session puts a fast voice model in front of you: it answers
+    the user in about a second and asks you for anything that needs the
+    code. Brief it with what it should know to talk fluently - file
+    contents, module docs, decisions, notes. It remembers this and never
+    answers it aloud. Brief again whenever the talk moves to new ground, or
+    when it asks you for context (a "[REAL-TIME MODEL] ... prosi o kontekst"
+    message): answer such a request with this tool, not with speak.
+
+    The context is kept for your conversation, so a real-time session
+    started later begins with it. Its window is ~128k tokens; keep briefs
+    to what the talk needs (one module is fine, a whole repository is not).
+
+    Args:
+        text: The context, as plain text (paste file contents with their paths).
+        agent_id: Integration-supplied conversation identity. Leave unset.
+    """
+    error = await _identity_error(agent_id)
+    if error:
+        return error
+    port = os.environ.get(LISTENER_PORT_ENV_VAR, "8765")
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(f"http://127.0.0.1:{port}/realtime/context",
+                                         json={"agent": agent_id.strip(), "text": text})
+            data = response.json()
+    except (httpx.HTTPError, ValueError):
+        return "The voice daemon is not reachable; nothing was briefed."
+    if "error" in data:
+        return f"Brief failed: {data['error']}"
+    if data.get("delivered"):
+        return f"Briefed the open real-time session with {len(text):,} characters."
+    return f"No real-time session is open; kept {len(text):,} characters for the next one."
+
+
+@mcp.tool()
 async def change_voice(voice_id: str, speaker: str = "", agent_id: str | None = None) -> str:
     """Deliberately switch this agent's speaking voice from now on.
 
