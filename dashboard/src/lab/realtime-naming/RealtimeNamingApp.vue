@@ -110,7 +110,7 @@ const feed = computed(() => FEEDS[selected.value] ?? []);
             <template v-else-if="variant === 'B'">
               <div class="railtitle split">
                 <span>Real-time</span>
-                <span class="controls">
+                <span class="title-actions">
                   <span class="seg"><button :class="{ on: !here }" @click="stop">Off</button><button :class="{ on: !!here }" @click="start">On</button></span>
                   <button class="info" :aria-pressed="popover" @click="popover = !popover">i</button>
                 </span>
@@ -119,7 +119,7 @@ const feed = computed(() => FEEDS[selected.value] ?? []);
               <div class="slot">
                 <p v-if="!here" class="note">A fast voice model can front this conversation.</p>
                 <template v-else>
-                  <p class="role">Real-time answers · reasoning model in background</p>
+                  <p class="role" title="Real-time answers; the reasoning model works in the background">Reasoning model in background</p>
                   <div class="meter"><div class="bar"><i /></div><div class="nums"><span>Context ≈ 23k / 128k</span><span>4.2 min · $0.34</span></div></div>
                 </template>
               </div>
@@ -158,7 +158,7 @@ const feed = computed(() => FEEDS[selected.value] ?? []);
 .links a { margin-left: 8px; color: var(--cyan); text-decoration: underline; white-space: nowrap; cursor: pointer; }
 .rail { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .railtitle.split { display: flex; justify-content: space-between; align-items: center; }
-.controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.title-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .seg { display: flex; }
 .seg button { padding: 3px 9px; font: 600 11px var(--sans); color: var(--muted); background: var(--panel-solid); border: 1px solid var(--line-strong); cursor: pointer; }
 .seg button.on { color: var(--ink); background: var(--surface-hover); border-color: var(--cyan); }
@@ -167,7 +167,7 @@ const feed = computed(() => FEEDS[selected.value] ?? []);
 .popover { margin-top: 6px; padding: 8px 10px; font-size: 11px; background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
 .slot { height: 50px; margin-top: 8px; }
 .note { margin: 0; font-size: 11px; color: var(--muted); }
-.role { margin: 0 0 6px; font-size: 11px; color: var(--cyan); }
+.role { margin: 0 0 6px; overflow: hidden; font-size: 11px; color: var(--cyan); white-space: nowrap; text-overflow: ellipsis; } /* one line: the slot is fixed */
 .bar { height: 4px; overflow: hidden; background: var(--line); border-radius: 2px; } .bar i { display: block; width: 18%; height: 100%; background: var(--cyan); }
 .nums { display: flex; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--muted); }
 .short { width: 100%; margin-top: 6px; color: var(--cyan); }

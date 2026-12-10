@@ -11,10 +11,13 @@
  *
  * Responsive by the rail's own width (container queries), three layouts:
  *   - full    >= 300 px: as above;
- *   - compact 220-299 px: a smaller portrait beside icon-size actions;
- *     each setting's label sits above its control;
+ *   - compact 220-299 px: a smaller portrait beside smaller actions;
+ *     a narrower label column beside each setting;
  *   - minimal  < 220 px: portrait above the actions; Tasks and Settings
- *     fold to their title (click to open); turn history keeps its bar only.
+ *     fold to their title (click to open) and a setting's label sits above
+ *     its control; turn history keeps its bar only.
+ * Class names here avoid .ctlrow/.lbl: the .hud stylesheet already owns
+ * them (an 82 px centred label), which broke the first version.
  * Today's rail is a fixed 218 px (180 px below a 1100 px window) - i.e.
  * minimal; the proposed default is 260 px (compact), draggable 180-460.
  * The presets below the board jump to each layout. Throwaway: the pick goes
@@ -109,12 +112,12 @@ const feed: Utterance[] = [
           <div v-if="choosing && !folded('settings')" class="chooser">
             <label v-for="c in controls" :key="c.id"><input type="checkbox" :checked="chosen.includes(c.id)" @change="toggleChosen(c.id)"> {{ c.label }}</label>
           </div>
-          <div v-for="c in (folded('settings') ? [] : shown)" :key="c.id" class="ctlrow">
-            <span class="lbl" :title="c.help">{{ c.label }}</span>
-            <span v-if="c.buttons" class="seg">
-              <button v-for="o in c.options" :key="o.value" :class="{ on: c.value === o.value }" @click="change(c.id, o.value)">{{ o.label }}</button>
+          <div v-for="c in (folded('settings') ? [] : shown)" :key="c.id" class="setting">
+            <span class="setting-name" :title="c.help">{{ c.label }}</span>
+            <span v-if="c.buttons" class="setting-choices" role="group" :aria-label="c.label">
+              <button v-for="o in c.options" :key="o.value" type="button" :aria-pressed="c.value === o.value" @click="change(c.id, o.value)">{{ o.label }}</button>
             </span>
-            <select v-else :value="c.value" @change="change(c.id, ($event.target as HTMLSelectElement).value)">
+            <select v-else class="setting-select" :value="c.value" :aria-label="c.label" @change="change(c.id, ($event.target as HTMLSelectElement).value)">
               <option v-for="o in c.options" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
           </div>
@@ -134,7 +137,7 @@ const feed: Utterance[] = [
 </template>
 
 <style scoped>
-.board { width: 1000px; max-width: 100%; color: var(--ink); font: 13px/1.4 var(--sans); }
+.board { --setting-label: 84px; width: 1000px; max-width: 100%; color: var(--ink); font: 13px/1.4 var(--sans); }
 .frame { display: grid; grid-template-columns: minmax(0, 1fr) 10px var(--rail); height: 820px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
 .log { min-width: 0; overflow-y: auto; padding-right: 10px; }
 .resizer { display: flex; align-items: center; justify-content: center; cursor: col-resize; }
@@ -145,14 +148,12 @@ const feed: Utterance[] = [
 .railtitle.split { display: flex; justify-content: space-between; align-items: center; }
 .choose { padding: 0; font: 11px var(--sans); color: var(--cyan); background: none; border: 0; cursor: pointer; }
 .chooser { display: grid; gap: 3px; margin: 6px 0; padding: 8px; font-size: 11px; background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 8px; }
-.ctlrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 12px; }
-.ctlrow:first-of-type { border-top: 0; }
-.lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-select { max-width: 55%; font: 12px var(--sans); color: var(--ink); background: var(--panel-solid); border: 1px solid var(--line); border-radius: 4px; }
-.seg { display: flex; flex: none; }
-.seg button { padding: 2px 7px; font: 600 11px var(--sans); color: var(--muted); background: var(--panel-solid); border: 1px solid var(--line-strong); cursor: pointer; }
-.seg button.on { color: var(--ink); background: var(--surface-hover); border-color: var(--cyan); }
-.seg button:first-child { border-radius: 5px 0 0 5px; } .seg button:last-child { margin-left: -1px; border-radius: 0 5px 5px 0; }
+.setting { display: grid; grid-template-columns: var(--setting-label) minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; text-align: left; }
+.setting-name { min-width: 0; color: var(--muted); line-height: 1.3; }
+.setting-select { width: 100%; min-width: 0; min-height: 28px; padding: 4px 5px; font: 12px var(--sans); color: var(--ink); text-overflow: ellipsis; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 4px; }
+.setting-choices { display: flex; gap: 4px; min-width: 0; }
+.setting-choices button { flex: 1; min-width: 0; min-height: 28px; padding: 4px 5px; font: 11px var(--sans); color: var(--ink); white-space: nowrap; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.setting-choices button[aria-pressed="true"] { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan) 12%, transparent); }
 .note { margin: 0; font-size: 11px; color: var(--muted); }
 .fold { cursor: pointer; }
 .count { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--amber); }
@@ -160,21 +161,19 @@ select { max-width: 55%; font: 12px var(--sans); color: var(--ink); background: 
 .presets button { padding: 3px 10px; font: 600 12px var(--sans); color: var(--muted); background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer; }
 .presets button.on { color: var(--ink); border-color: var(--cyan); background: var(--surface-hover); }
 
-/* Compact: a smaller portrait beside icon-size actions; labels above controls. */
+/* Compact: a smaller portrait beside smaller actions; a narrower label column. */
 @container rail (max-width: 299px) {
   .rail :deep(.frame) { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
-  .rail :deep(.portrait img), .rail :deep(.portrait canvas), .rail :deep(.portrait > *) { width: 64px !important; height: 64px !important; }
+  .rail :deep(.portrait) { zoom: calc(64 / 96); } /* the 96 px avatar at 64 px; resizing its img would crop the sprite sheet */
   .rail :deep(.mutebtn), .rail :deep(.character-button) { min-height: 30px; padding: 4px 8px; font-size: 12px; }
-  .ctlrow { flex-direction: column; align-items: stretch; gap: 4px; text-align: left; }
-  .ctlrow .lbl { white-space: normal; }
-  .ctlrow select { max-width: 100%; }
-  .ctlrow .seg { align-self: flex-start; }
+  .setting { --setting-label: 72px; }
 }
 /* Minimal: portrait above the actions; Tasks and Settings fold to titles. */
 @container rail (max-width: 219px) {
   .rail :deep(.frame) { grid-template-columns: minmax(0, 1fr); }
-  .rail :deep(.portrait img), .rail :deep(.portrait canvas), .rail :deep(.portrait > *) { width: 48px !important; height: 48px !important; }
+  .rail :deep(.portrait) { zoom: calc(48 / 96); }
   .rail :deep(.identity-actions) { flex-direction: row; }
-  .history :deep(.legend), .history :deep(.meta) { display: none; }
+  .history :deep(.counts), .history :deep(.elapsed) { display: none; }
+  .setting { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 </style>

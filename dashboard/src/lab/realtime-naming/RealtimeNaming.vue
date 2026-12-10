@@ -82,7 +82,7 @@ const switchLabel = computed(() => (mode.value === "parked" ? "Parked" : "On"));
           <template v-else-if="variant === 'B'">
             <div class="railtitle split">
               <span>Real-time</span>
-              <span class="controls" style="flex-wrap:nowrap">
+              <span class="title-actions">
                 <span class="seg" role="group" aria-label="Real-time">
                   <button :class="{ on: mode === 'off' }" @click="mode = 'off'">Off</button>
                   <button :class="{ on: mode !== 'off' }" @click="mode = mode === 'off' ? 'on' : mode">{{ switchLabel }}</button>
@@ -95,7 +95,7 @@ const switchLabel = computed(() => (mode.value === "parked" ? "Parked" : "On"));
               <p v-if="mode === 'off'" class="note">A fast voice model can front this conversation.</p>
               <p v-else-if="mode === 'parked'" class="note">Parked — answers wait here · <a @click="mode = 'on'">Resume</a></p>
               <template v-else>
-                <p class="role">Real-time answers · reasoning model in background</p>
+                <p class="role" title="Real-time answers; the reasoning model works in the background">Reasoning model in background</p>
                 <div v-if="closingIn !== null" class="closing"><span>Closes in 0:42 unless used</span><a @click="closingIn = null">Keep open</a></div>
                 <div v-else class="meter"><div class="bar"><i /></div><div class="nums"><span>Context ≈ 23k / 128k</span><span>4.2 min · $0.34</span></div></div>
               </template>
@@ -129,7 +129,7 @@ const switchLabel = computed(() => (mode.value === "parked" ? "Parked" : "On"));
 .links a { margin-left: 8px; color: var(--cyan); text-decoration: underline; white-space: nowrap; cursor: pointer; }
 .rail { display: flex; flex-direction: column; gap: 10px; }
 .railtitle.split { display: flex; justify-content: space-between; align-items: center; }
-.controls { display: flex; align-items: center; gap: 6px; }
+.title-actions { display: flex; align-items: center; gap: 6px; }
 .seg { display: flex; }
 .seg button { padding: 3px 9px; font: 600 11px var(--sans); color: var(--muted); background: var(--panel-solid); border: 1px solid var(--line-strong); cursor: pointer; }
 .seg button.on { color: var(--ink); background: var(--surface-hover); border-color: var(--cyan); }
@@ -139,7 +139,7 @@ const switchLabel = computed(() => (mode.value === "parked" ? "Parked" : "On"));
 .slot { height: 50px; margin-top: 8px; }
 .note { margin: 0; font-size: 11px; color: var(--muted); }
 .note a, .closing a { color: var(--cyan); text-decoration: underline; cursor: pointer; }
-.role { margin: 0 0 6px; font-size: 11px; color: var(--cyan); }
+.role { margin: 0 0 6px; overflow: hidden; font-size: 11px; color: var(--cyan); white-space: nowrap; text-overflow: ellipsis; } /* one line: the slot is fixed */
 .closing { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--amber); }
 .bar { height: 4px; overflow: hidden; background: var(--line); border-radius: 2px; } .bar i { display: block; width: 18%; height: 100%; background: var(--cyan); }
 .nums { display: flex; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--muted); }

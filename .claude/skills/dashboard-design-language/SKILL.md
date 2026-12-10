@@ -187,3 +187,19 @@ size (the 77px-avatar lesson).
 - Verify visually with headless-Chrome screenshots
   (`--headless --screenshot` + sips crop) — don't ask the user to be
   your eyes for pixel checks.
+- **Look at every state before showing a board**, not just the first
+  one: each width preset, each variant, each selected conversation. A
+  screenshot taken and not inspected is not a check. Measure what the
+  eye misses: fixed slots whose `scrollHeight > clientHeight`, rows whose
+  label and control do not line up, images with `naturalWidth == 0`.
+  (2026-12-10: the right-rail board went out with broken Settings rows
+  and an empty portrait, both visible in my own screenshots.)
+- **Class names collide with `styles/dashboard.css`.** Anything rendered
+  inside `.hud` inherits its global rules: `.controls` is a one-column
+  grid, `.ctlrow`/`.lbl` give an 82 px centred label, `.ctl`, `.cols`,
+  `.railbox`, `.railtitle` are taken too. Scoped CSS does not protect
+  you - equal specificity, so source order decides. Grep the stylesheet
+  before naming a class.
+- Shrink an avatar with `zoom` on its wrapper, never by forcing the
+  `img` size: `VoiceAvatar` crops a sprite sheet and an `img` resized by
+  CSS shows the wrong cell (an empty brown square).
