@@ -27,12 +27,12 @@ describe("from a preset to a theme of your own", () => {
   it("turns a change of one value into a Custom based on the preset, which itself never changes", () => {
     const state = edited(select(INITIAL_STATE, "tide"), { agent: { strength: 25 } });
     expect([state.selected, state.draft?.agent.strength, activeValues(state).you, preset("tide").agent.strength])
-      .toEqual(["tide", 25, preset("tide").you, 13]);
+      .toEqual(["tide", 25, preset("tide").you, 16]);
   });
 
   it("drops the Custom when the value goes back to the preset's", () => {
     const custom = edited(select(INITIAL_STATE, "tide"), { agent: { strength: 25 } });
-    expect(edited(custom, { agent: { strength: 13 } }).draft).toBeNull();
+    expect(edited(custom, { agent: { strength: 16 } }).draft).toBeNull();
   });
 
   it("brings the preset back on discard", () => {

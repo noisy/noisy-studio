@@ -29,8 +29,8 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "lift", name: "Lift",
-    idea: "The same graphite, colours woken up: aqua you, pink agent.",
-    values: { base: "lift", you: side("#4fd0e6", "tint", 18), agent: side("#f58bd0", "tint", 14) },
+    idea: "Classic's graphite with every colour woken up: your words on aqua, the agent's name in pink.",
+    values: { base: "lift", you: side("#4fd0e6", "tint", 18), agent: side("#f58bd0", "tint", 3) },
   },
   {
     id: "hearth", name: "Hearth",
@@ -39,13 +39,13 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "tide", name: "Tide",
-    idea: "Deep water instead of grey: pink you, aqua agent.",
-    values: { base: "tide", you: side("#f892d6", "tint", 16), agent: side("#5ad8e8", "tint", 13) },
+    idea: "Deep water: the agent speaks on aqua-lit cards, your words quiet under a pink name.",
+    values: { base: "tide", you: side("#f892d6", "tint", 3), agent: side("#5ad8e8", "tint", 16) },
   },
   {
     id: "signal", name: "Signal",
-    idea: "The bold one: near-black, solid lime bubbles, magenta agent.",
-    values: { base: "signal", you: side("#c6f432", "solid", 0), agent: side("#ff6ec7", "tint", 18) },
+    idea: "The bold one: near-black, your words on solid lime, the agent calm under a magenta name.",
+    values: { base: "signal", you: side("#c6f432", "solid", 0), agent: side("#ff6ec7", "tint", 4) },
   },
   {
     id: "velvet", name: "Velvet",

@@ -60,7 +60,7 @@ describe("ThemePicker", () => {
 
   it("discards the Custom, bringing its theme back", async () => {
     theme.select("lift");
-    theme.edit({ agent: { strength: 3 } });
+    theme.edit({ agent: { strength: 8 } });
     const wrapper = mount(ThemePicker);
     await button(wrapper, "Discard").trigger("click");
     expect([checked(wrapper), theme.isCustom.value]).toEqual([["Lift"], false]);

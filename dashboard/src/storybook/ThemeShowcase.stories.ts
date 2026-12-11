@@ -33,15 +33,15 @@ type Story = StoryObj<typeof ThemeShowcase>;
 
 const board = (theme: (typeof BASE_IDS)[number]): Story => ({ args: { theme } });
 
-/** Graphite and pastels, the look before themes. */
+/** Graphite and pastels, the first look: your words on soft teal, the agent's on a quiet card. */
 export const Classic = board("classic");
-/** The same graphite, colours woken up: aqua you, pink agent. */
+/** Classic's graphite, colours woken up: your words on aqua, the agent's name in pink. */
 export const Lift = board("lift");
 /** Warm charcoal; your words on paper, the agent on dark cards. */
 export const Hearth = board("hearth");
-/** Deep blue-teal instead of grey: pink you, aqua agent. */
+/** Deep water: the agent on aqua-lit cards, your words quiet under a pink name. */
 export const Tide = board("tide");
-/** Near-black, full chroma: solid lime bubbles, magenta agent. */
+/** Near-black, full chroma: your words on solid lime, the agent calm under a magenta name. */
 export const Signal = board("signal");
 /** Plum dusk, after Rosé Pine: dusty rose you, sea-foam agent. */
 export const Velvet = board("velvet");
