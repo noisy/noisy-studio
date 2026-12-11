@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import type { Character } from "../types";
 import CharacterReadout from "./CharacterReadout.vue";
 import HudPanel from "./HudPanel.vue";
 import StatusStrip from "./StatusStrip.vue";
@@ -7,6 +9,7 @@ const meta: Meta = { title: "Dashboard/CharacterReadout" };
 export default meta;
 
 const character = { humor: 60, honesty: 80, verbosity: 60, talkative: 100, voice: "altair", speed: 1.15 };
+const SNAPSHOT_MS = 300; // the daemon pushes at least once a second, often faster
 
 // The editor on its own.
 export const Content: StoryObj = {
@@ -14,6 +17,32 @@ export const Content: StoryObj = {
     components: { CharacterReadout },
     setup: () => ({ character }),
     template: `<div style="max-width:330px"><CharacterReadout :character="character" /></div>`,
+  }),
+};
+
+/** As in the app: the daemon hands down a new character object with the same
+ * values several times a second, and a saved change comes back in it. A held
+ * slider must stay under the hand, also with the pointer far off the slider,
+ * and Speed alike; "Saved" lists what each release sent. */
+export const WhileTheDaemonPolls: StoryObj = {
+  render: () => ({
+    components: { CharacterReadout },
+    setup() {
+      const live = ref<Character>({ ...character });
+      const saved = ref<Partial<Character>[]>([]);
+      let snapshots: ReturnType<typeof setInterval> | undefined;
+      onMounted(() => { snapshots = setInterval(() => { live.value = { ...live.value }; }, SNAPSHOT_MS); });
+      onBeforeUnmount(() => clearInterval(snapshots));
+      function save(patch: Partial<Character>) {
+        saved.value = [...saved.value, patch];
+        live.value = { ...live.value, ...patch };
+      }
+      return { live, saved, save };
+    },
+    template: `<div style="max-width:330px">
+      <CharacterReadout :character="live" @change="save" />
+      <p class="saved" style="font:11px var(--mono);color:var(--muted)">Saved: {{ saved.map((p) => JSON.stringify(p)).join(" ") || "nothing yet" }}</p>
+    </div>`,
   }),
 };
 

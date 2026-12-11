@@ -11,14 +11,24 @@ const emit = defineEmits<{ change: [patch: Partial<Character>] }>();
 type Trait = "humor" | "honesty" | "verbosity" | "talkative";
 
 // Editing preview: values follow the pointer instantly; the daemon's answer
-// (next poll) becomes the truth and clears the preview.
+// (next snapshot) becomes the truth and clears the preview. Snapshots arrive
+// at least once a second, each a new object, so while a slider is held none
+// of them may touch it: re-rendering the old value into the input made the
+// knob jump back under the hand and could swallow the release.
 const preview = ref<Partial<Character>>({});
+let sliderHeld = false;
 watch(
   () => props.character,
   () => {
-    preview.value = {};
+    if (!sliderHeld) preview.value = {};
   },
 );
+function holdSlider(event: PointerEvent) {
+  sliderHeld = event.target instanceof HTMLInputElement;
+}
+function releaseSlider() {
+  sliderHeld = false;
+}
 const shown = computed<Character>(() => ({ ...props.character, ...preview.value }));
 
 const TRAITS: { key: Trait; label: string; color: string }[] = [
@@ -38,20 +48,21 @@ const dials = computed(() =>
 function setTrait(trait: Trait, value: number) {
   preview.value = { ...preview.value, [trait]: value };
 }
-function commitTrait(trait: Trait) {
-  const value = preview.value[trait];
-  if (value != null) emit("change", { [trait]: value });
+function commitTrait(trait: Trait, value: number) {
+  emit("change", { [trait]: value });
 }
 
+const speedOf = (event: Event) => Number((event.target as HTMLInputElement).value);
 function setSpeed(event: Event) {
-  const speed = Number((event.target as HTMLInputElement).value);
-  preview.value = { ...preview.value, speed };
-  emit("change", { speed });
+  preview.value = { ...preview.value, speed: speedOf(event) };
+}
+function commitSpeed(event: Event) {
+  emit("change", { speed: speedOf(event) });
 }
 </script>
 
 <template>
-  <div>
+  <div @pointerdown="holdSlider" @pointerup="releaseSlider" @pointercancel="releaseSlider">
     <div class="gauges">
       <TraitDial
         v-for="d in dials"
@@ -61,13 +72,13 @@ function setSpeed(event: Event) {
         :word="d.word"
         :color="d.color"
         @input="setTrait(d.key, $event)"
-        @commit="commitTrait(d.key)"
+        @commit="commitTrait(d.key, $event)"
       />
     </div>
 
     <label class="charline">
       <span class="speed-heading"><span>Speed</span><span class="sv">{{ shown.speed.toFixed(2) }}×</span></span>
-      <input type="range" min="0.7" max="1.5" step="0.05" :value="shown.speed" aria-label="Speed" @change="setSpeed" />
+      <input type="range" min="0.7" max="1.5" step="0.05" :value="shown.speed" aria-label="Speed" @input="setSpeed" @change="commitSpeed" />
       <span class="sr">0.70× — 1.50×</span>
     </label>
   </div>

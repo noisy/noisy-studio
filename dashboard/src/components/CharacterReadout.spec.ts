@@ -50,6 +50,39 @@ describe("CharacterReadout", () => {
   });
 });
 
+// The daemon's snapshots (at least one a second) each hand down a new
+// character object with the same values; a held slider must not move.
+describe("CharacterReadout while a slider is held", () => {
+  async function dragTo(label: string, value: string) {
+    const wrapper = mount(CharacterReadout, { props: { character } });
+    const slider = wrapper.get(`input[aria-label="${label}"]`);
+    await slider.trigger("pointerdown");
+    (slider.element as HTMLInputElement).value = value;
+    await slider.trigger("input");
+    return { wrapper, slider: slider.element as HTMLInputElement };
+  }
+
+  it.each([["Humor", "80"], ["Speed", "1.3"]])("keeps %s at the dragged value when a snapshot arrives", async (label, value) => {
+    const { wrapper, slider } = await dragTo(label, value);
+    await wrapper.setProps({ character: { ...character } });
+    expect(slider.value).toBe(value);
+  });
+
+  it("sends the released value once and then shows the daemon's answers", async () => {
+    const { wrapper, slider } = await dragTo("Humor", "80");
+    await wrapper.setProps({ character: { ...character } });
+    // Chromium's order on release: pointerup, then change.
+    slider.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    slider.dispatchEvent(new Event("change"));
+    const shown: string[] = [];
+    for (const humor of [80, 60]) {
+      await wrapper.setProps({ character: { ...character, humor } });
+      shown.push(slider.value);
+    }
+    expect([wrapper.emitted("change"), shown]).toEqual([[[{ humor: 80 }]], ["80", "60"]]);
+  });
+});
+
 describe("characterMath", () => {
   it("maps gauge angles across the 280° sweep to 0-100", () => {
     expect(traitValueFromAngle(130)).toBe(0); // arc start

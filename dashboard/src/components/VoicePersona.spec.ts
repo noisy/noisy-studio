@@ -28,3 +28,13 @@ it('keeps voice and character overlays exclusive and forwards character edits', 
   expect(document.activeElement).toBe(wrapper.get('.character-button').element);
   wrapper.unmount();
 });
+
+it('keeps the open character popover and its sliders across daemon snapshots', async () => {
+  const character = { voice: 'ara', speed: 1, humor: 50, honesty: 80, verbosity: 30, talkative: 40 };
+  const wrapper = mount(VoicePersona, { attachTo: document.body, props: { voice: 'ara', character } });
+  await wrapper.get('.character-button').trigger('click');
+  const slider = wrapper.get('input[aria-label="Humor"]').element;
+  await wrapper.setProps({ character: { ...character } });
+  expect(wrapper.get('input[aria-label="Humor"]').element).toBe(slider);
+  wrapper.unmount();
+});
