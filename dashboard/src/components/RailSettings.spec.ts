@@ -28,6 +28,14 @@ describe("RailSettings", () => {
     expect(names(mount(RailSettings, { props: { status: STATUS } }))).toEqual(["Microphone", "Language", "Turn detection", "End silence"]);
   });
 
+  it("folds by its title, which carries the arrow and no count", async () => {
+    const fold = mount(RailSettings, { props: { status: STATUS } }).get(".fold");
+    const folded = [fold.text(), fold.attributes("aria-expanded")];
+    await fold.trigger("click");
+
+    expect([folded, [fold.text(), fold.attributes("aria-expanded")]]).toEqual([["Audio settings▸", "false"], ["Audio settings▾", "true"]]);
+  });
+
   it("asks for Settings › Audio from its cog", async () => {
     const nav = useSettingsNav();
     nav.open.value = false;

@@ -46,7 +46,7 @@ function rails(widths: number[], chosen: readonly AudioControlId[], status: Part
 }
 
 /** The default three at the rail's three layouts: full, compact (the default 260 px) and
- * minimal, where the section folds to its title - click "Settings" to open it. */
+ * minimal, where the section folds to its title - click the title to open it. */
 export const AtRailWidths: Story = { render: rails([340, 260, 200], DEFAULT_RAIL_CONTROLS) };
 
 /** Every control chosen, the longest labels and microphone name: nothing spills at any width. */

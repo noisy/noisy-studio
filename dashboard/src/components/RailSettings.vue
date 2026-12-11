@@ -39,7 +39,7 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 <template>
   <section class="railbox rail-settings" :class="{ open }" :style="geometry" aria-label="Audio settings">
     <div class="railtitle heading">
-      <button class="fold" type="button" :aria-expanded="open" @click="open = !open">Audio settings<span class="count">{{ shown.length }} {{ open ? "▾" : "▸" }}</span></button>
+      <button class="fold" type="button" :aria-expanded="open" @click="open = !open">Audio settings<span class="chevron" aria-hidden="true">{{ open ? "▾" : "▸" }}</span></button>
       <span class="actions">
         <button class="choose" type="button" :aria-pressed="choosing" title="Choose the controls shown here" @click="choosing = !choosing">Adjust</button>
         <button class="all" type="button" aria-label="Open Settings › Audio" title="All audio settings - Settings › Audio" @click="openAt('AUDIO')">
@@ -75,7 +75,7 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 .rail-settings { container: rail-settings / inline-size; }
 .heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .fold { padding:0; border:0; background:none; color:inherit; font:inherit; cursor:default; }
-.count { display:none; margin-left:6px; color:var(--cyan); }
+.chevron { display:none; margin-left:6px; color:var(--cyan); }
 .actions { display:flex; align-items:center; gap:10px; }
 .choose { padding:0; border:0; background:none; color:var(--cyan); font:12px var(--sans); white-space:nowrap; cursor:pointer; }
 .choose[aria-pressed="true"] { text-decoration:underline; }
@@ -105,7 +105,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
 @container rail-settings (max-width: 198px) {
   .setting { grid-template-columns:minmax(0,1fr); }
   .fold { cursor:pointer; }
-  .count { display:inline; }
+  .chevron { display:inline; }
   .rail-settings:not(.open) .body, .rail-settings:not(.open) .choose { display:none; }
 }
 </style>
