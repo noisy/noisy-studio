@@ -16,11 +16,16 @@ const side = (accent: string, bubble: ThemeValues["you"]["bubble"], strength: nu
 
 /** Built-in themes, in picker order: the dark ones first, Classic leading,
  *  then the light ones (as BASE_IDS). Each stands on the base of its own id.
- *  Every accent keeps 30° of OKLCH hue from every meaning colour of its base
- *  (checks.ts), which is why Classic's agent left periwinkle: 19° from the
- *  thinking violet. Names must read on their bubbles in the see-through
- *  widget too, which set Signal's agent tint at 18% (the Lab had 24%) and
- *  Daylight's blue and plum a shade darker (they are the light swatches). */
+ *
+ *  One speaker is a coloured card (16-18% of its accent, or paper, or solid)
+ *  and the other a calm card (0-5%) that shows its colour in its name:
+ *  theme.spec.ts keeps the two bubbles ΔE 8 apart. Every accent keeps 30°
+ *  of OKLCH hue from every meaning colour of its base (checks.ts), which is
+ *  why Classic's agent left periwinkle: 19° from the thinking violet. Names
+ *  must read on their bubbles in the see-through widget too, which caps the
+ *  coloured side near 18% and made Daylight's blue and plum a shade darker
+ *  (they are the light swatches). Why each one looks as it does:
+ *  src/lab/theme-presets/README.md. */
 export const PRESETS: Preset[] = [
   {
     id: "classic", name: "Classic",

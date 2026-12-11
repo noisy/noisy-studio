@@ -26,11 +26,13 @@ language; deviations are a conversation, not a default.
 
 ### Themes (2026-12-11)
 
-The app wears a theme: a built-in one or the user's own. The first six
-built-in ones are Classic, Lift, Hearth, Tide, Signal and Daylight. Seven
-more were proposed on 2026-12-11 for Krzysztof to prune: Velvet, Fjord,
-Grove, Inkwell, Porcelain, Linen and Vellum (`Lab/ThemePresets` and its
-README). The user's own is made by changing a few values (the
+The app wears a theme: a built-in one or the user's own. There are
+thirteen built-in ones, listed dark first, then light, wherever they
+appear: Classic, Velvet, Inkwell, Grove, Fjord, Hearth, Tide, Signal, Lift;
+Porcelain, Vellum, Linen, Daylight (`BASE_IDS`). All were reviewed on
+2026-12-11; three pairs are near-duplicates waiting for Krzysztof to prune
+(`Lab/ThemePresets` and its README). The user's own is made by changing a
+few values (the
 base, each side's accent, how each side fills its bubbles). `src/theme/`
 resolves every token to a literal and paints it on `<html>`;
 `styles/tokens.css` is Classic's fallback and a spec keeps the two equal.
@@ -41,8 +43,9 @@ refused (`src/theme/checks.ts`).
 
 - **Tell the speakers apart by fill lightness, not by hue.** One speaker
   is a coloured card and the other a calm neutral one.
-  - Aim for an OKLab ΔE of 8 or more between the two bubbles. Classic's
-    2.3 is the original complaint.
+  - Keep an OKLab ΔE of 8 or more between the two bubbles, 7.5 in the
+    see-through widget (`theme.spec.ts` holds every preset to it).
+    Classic's old 2.3 was the original complaint.
   - Lightness survives colour-blindness and the see-through widget; two
     pastel hues of equal lightness merge under deuteranopia.
   - On a dark theme, the dimmest swatch (magenta) sets two limits.
