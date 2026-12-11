@@ -17,6 +17,9 @@ const lines = [
 ];
 const meta = {
   title: 'Lab/Stage', component: StagePrototype,
+  // Proposed to move (sidebar: "→ Dashboard?"): it renders the shipped
+  // components/Stage.vue, which has no Dashboard story of its own.
+  tags: ['lab-to-dashboard'],
   parameters: { layout: 'fullscreen', docs: { description: { component: 'Isolated visual prototype. Portrait focus and hiding never change microphone routing. Captions and transcript use synthetic examples; no live conversations or agent coordination.' } } },
   args: { people: people.slice(0,3), speaking: 'a3', lines },
   argTypes: { speaking: { control: 'select', options: ['', ...people.map(p => p.id)] }, initialDisplay: { control: 'select', options: ['heads','caption','thread'] } },

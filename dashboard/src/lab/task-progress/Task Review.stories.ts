@@ -3,6 +3,9 @@ import ReviewWorkspace from "./ReviewWorkspace.vue";
 import { resetScenario } from "../../storybook/daemon.fixture";
 const meta = {
   title: "Lab/Task Review",
+  // Proposed for removal (sidebar: "remove?"): shipped as
+  // components/task-progress (TaskReview, TaskReviewPage).
+  tags: ["lab-remove"],
   component: ReviewWorkspace,
   parameters: { layout: "fullscreen" },
   render: (args) => {

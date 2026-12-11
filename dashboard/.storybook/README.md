@@ -47,3 +47,13 @@ four naming styles and two ungrouped entries at the root.
 
 **Delete stories for things that no longer exist.** A story for a deleted
 component is worse than no story: it is a reference that lies.
+
+**An agent proposes, Krzysztof deletes.** When a board looks done - its
+winner shipped, or it sat unpicked for months - tag its meta and say why in
+a comment beside the tag. The sidebar draws the tag after the name
+(`manager.ts`); the title itself stays the file name.
+
+| tag | sidebar | meaning |
+|---|---|---|
+| `lab-remove` | `Name · remove?` | nothing left to decide; delete it once Krzysztof confirms |
+| `lab-to-dashboard`, `lab-to-widget` | `Name · → Dashboard?` | it shows a shipped component; move the story to that section |

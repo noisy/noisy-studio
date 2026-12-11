@@ -3,7 +3,9 @@ import type { Meta, StoryObj } from '@storybook/vue3';
 import './audioControlOptions.css';
 import { END_SILENCE_MS } from '../components/audioControls';
 
-export default {title:'Lab/AudioControlOptions',parameters:{layout:'fullscreen'}} satisfies Meta;
+// Proposed for removal (sidebar: "remove?"): its notices shipped in AudioControls,
+// and the per-engine availability rows were never picked (2026-09-22).
+export default {title:'Lab/AudioControlOptions',tags:['lab-remove'],parameters:{layout:'fullscreen'}} satisfies Meta;
 
 export const ProviderAvailability:StoryObj={
   render:()=>({setup(){

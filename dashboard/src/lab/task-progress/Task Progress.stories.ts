@@ -2,6 +2,9 @@ import type { Meta, StoryObj } from "@storybook/vue3";
 import TaskProgress from "./TaskProgress.vue";
 const meta = {
   title: "Lab/Task Progress",
+  // Proposed for removal (sidebar: "remove?"): shipped as
+  // components/task-progress (Dashboard/TaskProgressPanel).
+  tags: ["lab-remove"],
   component: TaskProgress,
   parameters: { layout: "fullscreen" },
   args: { variant: "ledger", theme: "dark", scenario: "normal" },

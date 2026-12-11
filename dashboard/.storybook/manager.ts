@@ -15,10 +15,27 @@ const sha = process.env.STORYBOOK_BUILD_SHA;
 const ref = process.env.STORYBOOK_BUILD_REF;
 const build = sha ? `${ref ?? "build"} · ${sha.slice(0, 7)}` : "dev";
 
+/* A Lab board waits for a decision (README.md, "Lab is a waiting room").
+ * When an agent judges one done - shipped, or left unpicked for months -
+ * it tags the board's meta and the sidebar says so; Krzysztof confirms
+ * and deletes it. Titles stay the file name, the mark is only drawn here. */
+const LAB_MARKS: Record<string, string> = {
+  "lab-remove": "remove?",
+  "lab-to-dashboard": "→ Dashboard?",
+  "lab-to-widget": "→ Widget?",
+};
+
 addons.setConfig({
   theme: create({
     base: "dark",
     brandTitle: `noisy studio · ${build}`,
     brandUrl: "https://github.com/noisy/noisy-studio",
   }),
+  sidebar: {
+    renderLabel: (item) => {
+      if (item.type !== "component") return item.name;
+      const marks = item.tags.flatMap((tag) => LAB_MARKS[tag] ?? []);
+      return marks.length ? `${item.name} · ${marks.join(" · ")}` : item.name;
+    },
+  },
 });

@@ -15,7 +15,9 @@ import { defineComponent, ref } from "vue";
  * machine - the concepts surface that honestly.
  */
 
-const meta: Meta = { title: "Lab/ProviderChooserOptions" };
+// Proposed for removal (sidebar: "remove?"): the inline chooser shipped as
+// EngineChoice (Dashboard/EngineChoice); these four concepts are settled.
+const meta: Meta = { title: "Lab/ProviderChooserOptions", tags: ["lab-remove"] };
 export default meta;
 
 // Shared mock state: what the daemon would report.

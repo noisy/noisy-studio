@@ -5,7 +5,9 @@ import Splash from "./Splash.vue";
  * for comparison. Round 1: A Mark won on idea, lost on balance (B had no
  * logo, C's name sat oddly, D's ring hid behind the name - those three are
  * gone). Round 2 iterated on A; F Row was picked. */
-const meta: Meta<typeof Splash> = { component: Splash, title: "Lab/SplashVariants" };
+// Proposed for removal (sidebar: "remove?"): "row" was chosen on 2026-09-15.
+// With this board gone, Splash.vue can drop its other looks too.
+const meta: Meta<typeof Splash> = { component: Splash, title: "Lab/SplashVariants", tags: ["lab-remove"] };
 export default meta;
 
 const at = (look: "mark" | "spaced" | "edge" | "icon-only"): StoryObj<typeof Splash> => ({

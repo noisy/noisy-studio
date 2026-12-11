@@ -28,7 +28,9 @@ import "../../styles/dashboard.css";
  *  clear of the selection surface. B's caps and hairlines add noise and its
  *  line-2 Settle is a cramped 18px target.
  */
-const meta: Meta = { title: "Lab/ConversationListDesign" };
+// Proposed for removal (sidebar: "remove?"): A won and IS AgentTabs; the
+// frozen Before and B copies are all that is left to compare.
+const meta: Meta = { title: "Lab/ConversationListDesign", tags: ["lab-remove"] };
 export default meta;
 
 const VARIANTS: { label: string; component: Component }[] = [
