@@ -566,9 +566,10 @@ body.companion-transparent button { cursor:pointer; }
 .drag-strip:active, .drag-strip:active * { cursor:grabbing; }
 /* Hide, at the bar's right end - the mirror of the drag handle on the left. It
    shows with the bar (on hover, in the transparent widget) and is a hole in
-   the drag region, or the click would start a drag. */
+   the drag region, or the click would start a drag. The plain arrow over it:
+   a hand on the bar reads as "drag here" (Krzysztof, 2026-12-11). */
 .hide-widget { flex:none; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; padding:0; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--muted); font:15px/1 var(--sans); -webkit-app-region:no-drag; }
-.drag-strip .hide-widget { cursor:pointer; }
+.drag-strip .hide-widget { cursor:default; }
 .hide-widget:hover { color:var(--ink); border-color:var(--line-strong); background:var(--surface-hover); }
 .hide-widget:focus-visible { outline:2px solid var(--cyan); outline-offset:1px; }
 /* Text inside the bar must not become a selection target - a click that

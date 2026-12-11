@@ -13,3 +13,12 @@ function story(scenario: Scenario): StoryObj {
 export const Conversation = story('conversation');
 export const Recording = story('recording');
 export const Muted = story('muted');
+
+/** The desktop widget as the app shows it, Hide (–) at the bar's right end: the button sits
+ * under the top band's drag layer, which must let its clicks through. A stand-in plays the
+ * desktop shell here. */
+export const DesktopWithHide: StoryObj = { render: () => {
+  resetScenario('conversation');
+  (window as unknown as { noisyShell?: object }).noisyShell = { hideWidget: () => console.info('hide widget') };
+  return { components: { CompanionView }, template: '<div style="height:100dvh"><CompanionView /></div>' };
+} };

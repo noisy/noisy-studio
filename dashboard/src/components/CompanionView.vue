@@ -155,9 +155,15 @@ body,
  * The bar does not touch the window's top edge - the window has its own
  * padding - so there was a strip of dead pixels exactly where a hand
  * naturally goes when reaching for a title bar. This covers the bar and
- * everything above it, so the whole top band behaves as one handle, with
- * the grab cursor to say so. Elements below (thread, rail) declare
- * no-drag for themselves. */
+ * everything above it, so the whole top band behaves as one handle.
+ * Elements below (thread, rail) declare no-drag for themselves.
+ *
+ * Only the OS sees it: the drag region comes from -webkit-app-region alone,
+ * whatever lies on top. To the page it must be transparent - it lies over
+ * the bar, and on top it took the clicks meant for the Hide button, whose
+ * no-drag hole in the region let them through to it (and showed its grab
+ * hand there). Inside the region macOS shows its own arrow, so a cursor set
+ * here never showed anyway. */
 .companion-window::before {
   content: "";
   position: absolute;
@@ -166,10 +172,9 @@ body,
      the bar's lower edge rather than short of it. */
   height: 43px;
   -webkit-app-region: drag;
-  cursor: grab;
+  pointer-events: none;
   z-index: 1;
 }
-.companion-window:active::before { cursor: grabbing; }
 
 /* Reserve space beside the microphone for the browser-only PiP control. */
 .companion-window:has(.pop-out) :deep(.rail.right) { max-width:calc(100% - 80px); }
