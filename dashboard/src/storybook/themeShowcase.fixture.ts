@@ -38,7 +38,7 @@ const row = (id: number, fields: Partial<Utterance>): Utterance => ({
 
 export const FEED: Utterance[] = [
   row(1, { role: "user", status: "delivered", text: "The app looks serious, but sad. Can I have themes, and change them?", detail: "STT 0.9 s · 5.1 s AUDIO", cost_usd: 0.0004 }),
-  row(2, { voice: "lux", text: "Six built-in ones. Change any value and it becomes **your** Custom theme, kept under a name.", detail: "TTS 1.2 s · 7.4 s AUDIO", cost_usd: 0.0031 }),
+  row(2, { voice: "lux", text: "Built-in ones to start from. Change any value and it becomes **your** Custom theme, kept under a name.", detail: "TTS 1.2 s · 7.4 s AUDIO", cost_usd: 0.0031 }),
   row(3, { role: "user", status: "delivered", text: "And keep waiting amber, whatever accent I pick.", detail: "STT 0.7 s · 3.2 s AUDIO", cost_usd: 0.0003 }),
   row(4, { voice: "lux", status: "playing", text: "Meaning colours are fixed in every theme: amber waits, red mutes, green speaks, violet thinks. The accent only paints taste.", detail: "TTS 1.4 s · 9.8 s AUDIO", cost_usd: 0.0042 }),
   row(5, { role: "user", status: "recording…", text: "Show me the bold one first, then", detail: "VAD OPEN · 2.4 s", started_at: NOW - 3, updated_at: NOW, committed_at: NOW - 3 }),

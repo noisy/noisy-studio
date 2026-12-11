@@ -7,7 +7,10 @@
  *  differ between bases only so that they read - Daylight darkens them
  *  until they work as text on paper. */
 
-export const BASE_IDS = ["classic", "lift", "hearth", "tide", "signal", "daylight"] as const;
+export const BASE_IDS = [
+  "classic", "lift", "hearth", "tide", "signal", "daylight",
+  "velvet", "fjord", "grove", "inkwell", "porcelain", "linen", "vellum",
+] as const;
 export type BaseId = (typeof BASE_IDS)[number];
 export type Tone = "dark" | "light";
 
@@ -95,7 +98,77 @@ export const BASES: Record<BaseId, Base> = {
     cyan: "#3f5068", cyanHi: "#1f2a3a", cyanDim: "#56657a",
     waiting: "#8f5000", waitingDim: "#c79a5a", red: "#b8262c", green: "#17693a", warning: "#7a5a00",
     violet: "#6a3fc0", violetHi: "#4a2896", violetDim: "#8d72d4",
-    paper: "#ffffff", bubble: "#ffffff", edge: 30,
+    paper: "#ffffff", bubble: "#ffffff", edge: 18,
+  },
+  /* Plum dusk, after Rosé Pine: lavender ink, gold waiting, iris thinking. */
+  velvet: {
+    id: "velvet", label: "Plum night", tone: "dark",
+    bg0: "#191724", bg1: "#1d1b2b", panel: "#1f1d2e", surfaceHover: "#2c2942",
+    line: "#312e47", lineStrong: "#524f67", ink: "#e0def4", muted: "#a9a5c4",
+    cyan: "#9fc3e6", cyanHi: "#d6e6f7", cyanDim: "#86a8c9",
+    waiting: "#f6c177", waitingDim: "#b38d5a", red: "#ef8b84", green: "#9ed6b0", warning: "#f3d68a",
+    violet: "#c4a7e7", violetHi: "#e2d6f5", violetDim: "#a28dc4",
+    paper: "#faf4ed", bubble: "#232034", edge: 18,
+  },
+  /* Arctic slate, after Nord: polar-night layers, snow ink, aurora meanings. */
+  fjord: {
+    id: "fjord", label: "Slate", tone: "dark",
+    bg0: "#242933", bg1: "#2a2f3a", panel: "#2e3440", surfaceHover: "#373d4b",
+    line: "#3b4252", lineStrong: "#4c566a", ink: "#eceff4", muted: "#b4bccb",
+    cyan: "#9dbbd9", cyanHi: "#d8e5f2", cyanDim: "#819fbd",
+    waiting: "#e9b67c", waitingDim: "#a8845e", red: "#ee9a96", green: "#a3be8c", warning: "#ebcb8b",
+    violet: "#b9acea", violetHi: "#ddd6f6", violetDim: "#9a8ec6",
+    paper: "#eceff4", bubble: "#1f232b", edge: 18,
+  },
+  /* Evening forest, after Everforest: green-grey layers and cream ink. */
+  grove: {
+    id: "grove", label: "Forest", tone: "dark",
+    bg0: "#212825", bg1: "#252c29", panel: "#2a322f", surfaceHover: "#35403b",
+    line: "#38433e", lineStrong: "#56635b", ink: "#ddd3ba", muted: "#b0b9ae",
+    cyan: "#9fc2cf", cyanHi: "#d6e8ee", cyanDim: "#82a5b2",
+    waiting: "#e2ad69", waitingDim: "#a5825a", red: "#f09486", green: "#a7c080", warning: "#e3c573",
+    violet: "#bcace4", violetHi: "#dcd3f2", violetDim: "#998bbd",
+    paper: "#fdf6e3", bubble: "#1c2220", edge: 18,
+  },
+  /* Sumi ink, after Kanagawa: blue-black paper-dark, parchment ink. */
+  inkwell: {
+    id: "inkwell", label: "Ink", tone: "dark",
+    bg0: "#16161d", bg1: "#1a1a22", panel: "#1f1f28", surfaceHover: "#2a2a37",
+    line: "#2c2c39", lineStrong: "#54546d", ink: "#dcd7ba", muted: "#aaa79a",
+    cyan: "#9cabca", cyanHi: "#d4dcec", cyanDim: "#8290ae",
+    waiting: "#e6ad6a", waitingDim: "#a6805a", red: "#f0766d", green: "#98bb6c", warning: "#e6c384",
+    violet: "#a99bd6", violetHi: "#d6cff0", violetDim: "#8c80b5",
+    paper: "#f2ecd2", bubble: "#1c1c25", edge: 18,
+  },
+  /* Light: cool white and steel ink, after GitHub's Primer. */
+  porcelain: {
+    id: "porcelain", label: "White (light)", tone: "light",
+    bg0: "#eef1f4", bg1: "#f4f6f8", panel: "#f7f8fa", surfaceHover: "#e3e8ed",
+    line: "#d8dee4", lineStrong: "#b4bec8", ink: "#1f2328", muted: "#59636e",
+    cyan: "#3d4f63", cyanHi: "#1f2a37", cyanDim: "#56677a",
+    waiting: "#875a00", waitingDim: "#c9a25a", red: "#c11f2b", green: "#16743a", warning: "#735600",
+    violet: "#7444cc", violetHi: "#5e37b0", violetDim: "#a88be6",
+    paper: "#ffffff", bubble: "#ffffff", edge: 18,
+  },
+  /* Light: rosy linen and plum-grey ink, after Rosé Pine Dawn. */
+  linen: {
+    id: "linen", label: "Linen (light)", tone: "light",
+    bg0: "#f4ede8", bg1: "#f8f2ec", panel: "#faf4ed", surfaceHover: "#ece2da",
+    line: "#e9dfd6", lineStrong: "#cfc3b9", ink: "#3f3a5c", muted: "#625d7d",
+    cyan: "#3e5f78", cyanHi: "#243b4f", cyanDim: "#5a7890",
+    waiting: "#8a5200", waitingDim: "#d3a160", red: "#b4383f", green: "#266d40", warning: "#7f5f00",
+    violet: "#6d4e9f", violetHi: "#563b86", violetDim: "#a08ec4",
+    paper: "#ffffff", bubble: "#fffcf8", edge: 18,
+  },
+  /* Light: cream paper and black ink, after Flexoki. */
+  vellum: {
+    id: "vellum", label: "Vellum (light)", tone: "light",
+    bg0: "#f2f0e5", bg1: "#f7f5eb", panel: "#faf8ef", surfaceHover: "#e6e4d9",
+    line: "#dad8ce", lineStrong: "#b7b5ac", ink: "#100f0f", muted: "#5c5b56",
+    cyan: "#3d4d5c", cyanHi: "#1c2731", cyanDim: "#575653",
+    waiting: "#8a5009", waitingDim: "#d0a15a", red: "#af3029", green: "#536a08", warning: "#715a00",
+    violet: "#5e409d", violetHi: "#45307a", violetDim: "#8b7ec8",
+    paper: "#ffffff", bubble: "#fffdf7", edge: 18,
   },
 };
 

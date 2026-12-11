@@ -32,7 +32,7 @@ const click = (root: HTMLElement, text: string) =>
   [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text)?.click();
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
-/** Nobody chose: the six built-in themes, Classic on. */
+/** Nobody chose: the built-in themes, Classic on. */
 export const Presets = story(THEME_STATES.presets);
 
 /** One value changed on Hearth (the agent in orchid, 16%): a dashed Custom
