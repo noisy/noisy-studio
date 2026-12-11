@@ -235,7 +235,7 @@ function createDashboard() {
     title: "Noisy Studio",
     backgroundColor: "#050e18",
     show: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, "dashboard-preload.js") },
   });
   installExternalLinks(dash.webContents, require("electron").shell);
   zoomControl().attach(dash.webContents);
@@ -590,6 +590,13 @@ app.whenReady().then(async () => {
   ipcMain.on("widget:hide", (event) => {
     if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
     widget.hide();
+    buildTray();
+  });
+  // The dashboard's "Show widget" button (dashboard-preload.js): the tray's
+  // "Show widget". Only the dashboard window may ask.
+  ipcMain.on("widget:show", (event) => {
+    if (!dash || dash.isDestroyed() || event.sender !== dash.webContents) return;
+    widget.show();
     buildTray();
   });
 

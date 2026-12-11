@@ -38,6 +38,7 @@
       "dictation-overlay.js",
       "widget-visibility.js",
       "widget-preload.js",
+      "dashboard-preload.js",
       "zoom.js",
       "package.json",
       "build/tray*.png",
