@@ -11,7 +11,7 @@ import Bubble from './Bubble.vue';
       <div class="preview-heading"><span>Conversation preview</span><span>Live preview</span></div>
       <div class="conversation">
         <Bubble side="left" accent="amber" who="You" text="Can you fix the search and run the tests?" status-kind="off" status-label="" time="" compact />
-        <Bubble side="right" accent="violet" who="Claude" voice="lux" text="Both tests pass. The fix is ready for review." status-kind="off" status-label="" time="" compact />
+        <Bubble side="right" accent="violet" who="Agent" voice="lux" text="Both tests pass. The fix is ready for review." status-kind="off" status-label="" time="" compact />
         <Bubble side="left" accent="amber" who="You" text="Perfect. Let's ship it." status-kind="off" status-label="" time="" compact />
       </div>
       <p>Your accent and avatar choices appear here immediately.</p>
