@@ -49,7 +49,7 @@ function formatChars(chars: number): string {
     </div>
     <div>
       <div class="k">Your speech</div>
-      <div class="v warn">
+      <div class="v you">
         ${{ userCostUsd.toFixed(4) }}
         <small>· {{ formatAudioTime(sttSeconds) }} audio</small>
       </div>
@@ -84,6 +84,8 @@ function formatChars(chars: number): string {
 .telemetry .v { font-size:12px; color:var(--cyan); }
 .telemetry .v small { font-size: 11px; color: var(--muted); }
 .telemetry .v.warn { color: var(--waiting); text-shadow: none; }
+/* Your cost in your colour - the accent; slow latency is the warning. */
+.telemetry .v.you { color: var(--brand-accent); text-shadow: none; }
 .telemetry .v.violet { color: var(--violet); text-shadow: none; }
 .telemetry .v.ok { color: var(--green); text-shadow: none; }
 .telemetry .v.bad { color: var(--red); text-shadow: none; }
