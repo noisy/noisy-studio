@@ -21,8 +21,28 @@ language; deviations are a conversation, not a default.
 - **green** — speaking right now, and good news (update available).
 - **violet** — agent working/thinking. Always via `var(--violet)` /
   `color-mix(in srgb, var(--violet) N%, transparent)` — never hardcoded
-  rgba; retinting must stay a one-variable edit in `hud.css`.
+  rgba; retinting must stay a one-variable edit (a base in `src/theme/bases.ts`).
 - **cyan** — structure, chrome, resting text. The neutral of this UI.
+
+### Themes (2026-12-11)
+
+The app wears a theme: six built-in ones (Classic, Lift, Hearth, Tide,
+Signal, Daylight) and the user's own, made by changing a few values (the
+base, each side's accent, how each side fills its bubbles). `src/theme/`
+resolves every token to a literal and paints it on `<html>`;
+`styles/tokens.css` is Classic's fallback and a spec keeps the two equal.
+The meaning colours above are fixed per base and never follow an accent.
+An accent keeps 30° of OKLCH hue from them (a clash is a warning). Text
+reaches AA wherever a theme puts it, and an edit that breaks that is
+refused (`src/theme/checks.ts`).
+
+- **No colour literals in components.** A literal is graphite on
+  Daylight's paper. Use a token or a `color-mix` of one. Inside a bubble,
+  Bubble.vue swaps in the speaker's own ink and meaning shades (`--you-*`,
+  `--agent-*`), because a paper or solid bubble needs dark ink on a dark page.
+- **Check new UI under Daylight** (Theme toolbar, or `&globals=theme:daylight`
+  on any story) as well as Classic. `Dashboard/ThemeShowcase` puts every
+  theme on real screens.
 
 ## The fixed-slot rule
 
