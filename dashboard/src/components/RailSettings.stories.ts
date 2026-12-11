@@ -52,6 +52,15 @@ export const AtRailWidths: Story = { render: rails([340, 260, 200], DEFAULT_RAIL
 /** Every control chosen, the longest labels and microphone name: nothing spills at any width. */
 export const EveryControl: Story = { render: rails([340, 260, 200], AUDIO_CONTROL_IDS, { input_device: "Elgato Wave:3 USB Condenser Microphone (Cam Link)" }) };
 
+/** Every control at the rail's tightest widths, opened (the minimal rail folds): 180, the
+ * narrowest, where the title reads "Audio"; 197, the narrowest with "Audio settings" beside
+ * Adjust and the cog; 219, the widest minimal one. Push to talk and At pauses are on, so the
+ * longest options are the lit ones and End silence shows its notice. */
+export const EveryControlAtTheEdges: Story = {
+  render: rails([180, 197, 219], AUDIO_CONTROL_IDS, { detection_mode: "ptt", realtime_delivery: "pauses" } as Partial<DaemonStatus>),
+  play: ({ canvasElement }) => canvasElement.querySelectorAll<HTMLButtonElement>(".fold").forEach((fold) => fold.click()),
+};
+
 /** Push to talk: End silence says when it applies, Smart turn is used in Auto mode only,
  * and streaming that the engine cannot do is unavailable. */
 export const PushToTalk: Story = {

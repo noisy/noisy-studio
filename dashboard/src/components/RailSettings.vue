@@ -5,7 +5,10 @@
 // Lays itself out by its own width (container queries below):
 //   - a label column beside each control, narrower below 279 px;
 //   - below 199 px (the minimal rail) each label sits above its control and
-//     the section folds to its title - click it to open.
+//     the section folds to its title - click it to open;
+//   - below 176 px the title reads "Audio": open, "Audio settings ▾", Adjust
+//     and the cog need 171 px on one line. Width alone picks the title, never
+//     the fold, so a click does not change it.
 import { computed, ref, useId } from "vue";
 import type { DaemonStatus, InputDevice } from "../types";
 import { audioControls, type AudioChange, type AudioControlId } from "./audioControls";
@@ -39,7 +42,7 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 <template>
   <section class="railbox rail-settings" :class="{ open }" :style="geometry" aria-label="Audio settings">
     <div class="railtitle heading">
-      <button class="fold" type="button" :aria-expanded="open" @click="open = !open">Audio settings<span class="chevron" aria-hidden="true">{{ open ? "▾" : "▸" }}</span></button>
+      <button class="fold" type="button" :aria-expanded="open" @click="open = !open">Audio<span class="rest"> settings</span><span class="chevron" aria-hidden="true">{{ open ? "▾" : "▸" }}</span></button>
       <span class="actions">
         <button class="choose" type="button" :aria-pressed="choosing" title="Choose the controls shown here" @click="choosing = !choosing">Adjust</button>
         <button class="all" type="button" aria-label="Open Settings › Audio" title="All audio settings - Settings › Audio" @click="openAt('AUDIO')">
@@ -74,7 +77,7 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 <style scoped>
 .rail-settings { container: rail-settings / inline-size; }
 .heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.fold { padding:0; border:0; background:none; color:inherit; font:inherit; cursor:default; }
+.fold { padding:0; border:0; background:none; color:inherit; font:inherit; white-space:nowrap; cursor:default; }
 .chevron { display:none; margin-left:6px; color:var(--cyan); }
 .actions { display:flex; align-items:center; gap:10px; }
 .choose { padding:0; border:0; background:none; color:var(--cyan); font:12px var(--sans); white-space:nowrap; cursor:pointer; }
@@ -107,5 +110,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline:2px so
   .fold { cursor:pointer; }
   .chevron { display:inline; }
   .rail-settings:not(.open) .body, .rail-settings:not(.open) .choose { display:none; }
+}
+/* Too narrow for the full title beside Adjust and the cog: "Audio". */
+@container rail-settings (max-width: 175px) {
+  .rest { display:none; }
 }
 </style>

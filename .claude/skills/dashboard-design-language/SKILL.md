@@ -102,7 +102,7 @@ border; minus 15 under a 1100 px window). Today's switches:
 | Block | At its own width | Rail width |
 |---|---|---|
 | VoicePersona | wide (96 px portrait, Mute \| Character, picker under) from 300 | 321 |
-| RailSettings | 84 px label column from 279, 72 below; below 199 labels stack and it folds to its title | 300 / 220 |
+| RailSettings | 84 px label column from 279, 72 below; below 199 labels stack and it folds to its title (an arrow, no count); below 176 the title reads "Audio" (the open header needs 171) | 300 / 220 / 197 |
 | RealtimeToggle | below 230 the word "Context" goes; below 180 "min" reads "m" | 251 / ~195 |
 
 Check a rail change by sweeping the composed rail (`ConversationRail ›
