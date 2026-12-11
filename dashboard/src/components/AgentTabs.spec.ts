@@ -310,7 +310,7 @@ describe("AgentTabs", () => {
     const base = { online: true, offline_since: null, activated_at: 1, label: "Product structure", project: "acme" };
     const repos = [
       { repo: "api-service", branch: "ABC-123/payments-api", current: true },
-      { repo: "faktury", branch: "main", current: false },
+      { repo: "notes", branch: "main", current: false },
     ];
     const mountWith = (repoListStyle: "hover" | "lines", meta: Record<string, unknown> = { ...base, repos }) => mount(AgentTabs, {
       attachTo: document.body,
@@ -332,7 +332,7 @@ describe("AgentTabs", () => {
         height: row.attributes("style"),
       }).toEqual({
         where: "api-service · ABC-123/payments-api+1", card: false,
-        lines: [["api-service · ABC-123/payments-api", true], ["faktury · main", false]],
+        lines: [["api-service · ABC-123/payments-api", true], ["notes · main", false]],
         status: "Product structure · Ready",
         tooltip: undefined,
         height: undefined,
@@ -345,7 +345,7 @@ describe("AgentTabs", () => {
       const row = wrapper.get("button.tab");
 
       expect([row.findAll(".where-line").map((line) => line.text()), row.attributes("style")]).toEqual([
-        ["api-service · ABC-123/payments-api", "faktury · main"], "height: 66px;",
+        ["api-service · ABC-123/payments-api", "notes · main"], "height: 66px;",
       ]);
       wrapper.unmount();
     });

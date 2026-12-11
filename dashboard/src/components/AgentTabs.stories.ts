@@ -246,7 +246,7 @@ const REPOS: Record<string, { repo: string; branch: string | null; current: bool
   bucky: [
     { repo: 'bucky', branch: 'feat/voice-tiles', current: false },
     { repo: 'api-service', branch: 'ABC-123/payments-api', current: true },
-    { repo: 'faktury', branch: 'main', current: false },
+    { repo: 'notes', branch: 'main', current: false },
   ],
   // Back in a plain folder: in none of them now, so the row only counts them.
   qa: [

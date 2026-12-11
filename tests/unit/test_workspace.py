@@ -80,25 +80,25 @@ def test_a_detached_head_has_no_branch(tmp_path):
 
 def test_a_thread_keeps_the_project_it_started_in_and_lists_the_repositories_it_entered(tmp_path):
     area = tmp_path / "acme"
-    api_service, faktury = area / "api-service", area / "faktury"
+    api_service, notes = area / "api-service", area / "notes"
     _repo(api_service)
-    _repo(faktury)
-    worktree = api_service / ".worktrees" / "ABC-2375"
-    _worktree(api_service, worktree, "ABC-2375")
+    _repo(notes)
+    worktree = api_service / ".worktrees" / "ABC-123"
+    _worktree(api_service, worktree, "ABC-123")
     registry = ConversationRegistry()
     places = PlaceTracker(run=lambda job: job())
 
-    for cwd in (area, worktree, faktury, worktree / "src"):
+    for cwd in (area, worktree, notes, worktree / "src"):
         cwd.mkdir(parents=True, exist_ok=True)
         _now_in(registry, "s-1", cwd)
         places.track(registry, "s-1")
 
     assert places.describe(registry.get("s-1")) == {
         "project": "acme",
-        "branch": "ABC-2375",
+        "branch": "ABC-123",
         "repos": [
-            {"repo": "api-service", "branch": "ABC-2375", "current": True},
-            {"repo": "faktury", "branch": "main", "current": False},
+            {"repo": "api-service", "branch": "ABC-123", "current": True},
+            {"repo": "notes", "branch": "main", "current": False},
         ],
     }
 

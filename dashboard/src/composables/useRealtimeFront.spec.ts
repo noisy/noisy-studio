@@ -13,7 +13,7 @@ const { useRealtimeFront } = await import("./useRealtimeFront");
 const session = (agent: string, state: "live" | "parked", closing_in: number | null = null): RealtimeSessionReport =>
   ({ agent, state, context_tokens: 4_000, context_limit_tokens: 128_000, minutes: 1, cost_usd: 0.08, closing_in });
 const statusWith = (fields: Partial<DaemonStatus>) =>
-  ref({ realtime_available: true, realtime_agent: "", realtime_sessions: {}, agent_labels: { a1: "mri", a2: "faktury" }, ...fields } as DaemonStatus);
+  ref({ realtime_available: true, realtime_agent: "", realtime_sessions: {}, agent_labels: { a1: "mri", a2: "notes" }, ...fields } as DaemonStatus);
 
 describe("useRealtimeFront", () => {
   it.each([
