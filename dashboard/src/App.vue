@@ -43,6 +43,7 @@ import { useSettingsNav } from "./composables/useSettingsNav";
 import ShutdownBanner from "./components/ShutdownBanner.vue";
 import { useTabStatus } from "./composables/useTabStatus";
 import ShowWidgetButton from "./components/ShowWidgetButton.vue";
+import TextComposer from "./components/TextComposer.vue";
 import VersionBadge from "./components/VersionBadge.vue";
 import type { CueName } from "./composables/cueEvents";
 import { useAudioCues } from "./composables/useAudioCues";
@@ -522,6 +523,7 @@ function changeAudio({id,value}: AudioChange) {
                 @pause="pausePlayback"
                 @skip="skipPlayback"
               />
+              <TextComposer v-if="viewedAgent" :agent="viewedAgent" :disabled="offline" />
               <ConversationTelemetry
                 :stt-latency-ms="status?.stt_latency_ms ?? null"
                 :tts-latency-ms="status?.tts_latency_ms ?? null"

@@ -211,6 +211,11 @@ export function summarizeUnheard(agent?: string): Promise<{ summarized: number }
   return postJson<{ summarized: number }>("/summarize-unheard", agent ? { agent } : {});
 }
 
+/** Typed text, delivered to a conversation as if the user had said it there. */
+export function sendConversationMessage(agent: string, text: string): Promise<{ utterance_id: number }> {
+  return postJson<{ utterance_id: number }>("/conversation-message", { agent, text });
+}
+
 /** Recall a transcript that still waits in the queue (AWAITING CLAUDE). */
 export function cancelTranscript(utteranceId: number): Promise<void> {
   return post("/cancel", { utterance_id: utteranceId });
