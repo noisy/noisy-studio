@@ -351,7 +351,7 @@ function submit() {
   color: var(--muted); background: none; border: 1px solid transparent;
   padding: 4px 12px; cursor: pointer;
 }
-.tabbtn.on { color: var(--cyan); border-color: rgba(158, 188, 245, 0.4); }
+.tabbtn.on { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 40%, transparent); }
 .tabbtn:hover { color: var(--cyan-hi); }
 .slider { flex: 1; min-width: 0; accent-color: var(--cyan); }
 
@@ -374,7 +374,7 @@ function submit() {
   font-size: 11px;
   letter-spacing: normal;
   color: var(--cyan);
-  background: rgba(158, 188, 245, 0.06);
+  background: color-mix(in srgb, var(--cyan) 6%, transparent);
   border: 1px solid var(--line-strong);
   padding: 7px 14px;
   cursor: pointer;

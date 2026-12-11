@@ -5,6 +5,8 @@ import { amplitudeFor, sizeCanvas } from "./waveMath";
 const props = defineProps<{ level: number }>();
 
 const MIN_HEIGHT = 70;
+const FALLBACK_CHROME = "#9ebcf5";
+const BASELINE_ALPHA = 0.15;
 const canvas = ref<HTMLCanvasElement | null>(null);
 
 // Smooth the level so the wave breathes instead of jittering per frame.
@@ -25,15 +27,18 @@ function drawWave(t: number) {
   const cssHeight = Math.max(MIN_HEIGHT, canvas.value.clientHeight);
   const [ctx, W, H] = sizeCanvas(canvas.value, cssHeight);
   ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = "rgba(158,188,245,0.15)";
+  // The chrome colour of whatever theme the page wears, read per frame so a
+  // theme change repaints the wave too (a canvas sees no CSS variables).
+  const chrome = getComputedStyle(canvas.value).getPropertyValue("--cyan").trim() || FALLBACK_CHROME;
+  ctx.strokeStyle = chrome;
+  ctx.globalAlpha = BASELINE_ALPHA;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0, H / 2);
   ctx.lineTo(W, H / 2);
   ctx.stroke();
-  ctx.strokeStyle = "#9ebcf5";
+  ctx.globalAlpha = 1;
   ctx.lineWidth = 1.6;
-  ctx.shadowColor = "rgba(158,188,245,0.9)";
   ctx.shadowBlur = 0;
   ctx.beginPath();
   for (let x = 0; x <= W; x += 2) {

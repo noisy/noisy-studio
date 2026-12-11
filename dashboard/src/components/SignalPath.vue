@@ -267,7 +267,7 @@ function megabytes(bytes: number): string {
 }
 .btn {
   font-family: var(--sans); font-size: 11px; letter-spacing: normal;
-  color: var(--cyan); background: rgba(158, 188, 245, 0.06);
+  color: var(--cyan); background: color-mix(in srgb, var(--cyan) 6%, transparent);
   border: 1px solid var(--line-strong); padding: 4px 10px; cursor: pointer; flex: none;
 }
 .text {

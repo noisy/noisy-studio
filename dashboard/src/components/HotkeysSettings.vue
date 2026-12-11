@@ -129,7 +129,7 @@ const keys = (chord: string) => {
 .gate.inset { margin-bottom: 12px; }
 .gatetext { flex: 1; min-width: 0; }
 .gate b { color: var(--waiting); font-weight: 400; }
-.btn { font-family: var(--sans); font-size: 11px; color: var(--cyan); background: rgba(158,188,245,.06); border: 1px solid var(--line-strong); padding: 7px 14px; cursor: pointer; border-radius: 8px; flex: none; }
+.btn { font-family: var(--sans); font-size: 11px; color: var(--cyan); background: color-mix(in srgb, var(--cyan) 6%, transparent); border: 1px solid var(--line-strong); padding: 7px 14px; cursor: pointer; border-radius: 8px; flex: none; }
 .btn:hover { color: var(--cyan-hi); }
 /* The one live control on a locked tab must not look like part of the
    greyed block: filled, high contrast, hover lift. */
@@ -155,14 +155,14 @@ h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .02em; color:
 kbd { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 4px; background: var(--bg0); border: 1px solid var(--line); border-bottom-width: 2px; color: var(--ink); }
 .unbound { color: var(--muted); }
 .listen { color: var(--cyan); }
-.capturing .chord { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(158,188,245,.15); animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(158,188,245,.05); } }
+.capturing .chord { border-color: var(--cyan); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 15%, transparent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--cyan) 5%, transparent); } }
 .clear { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 4px 0; width: 22px; }
 .clear:hover { color: var(--ink); }
 .clear-space { width: 22px; }
 .problem { grid-column: 2 / span 2; margin: 2px 0 0; font-size: 11px; line-height: 1.5; }
-.bad .chord { border-color: #d98a8a; }
-.bad .problem { color: #e3a3a3; }
+.bad .chord { border-color: var(--red); }
+.bad .problem { color: var(--red); }
 .warn .chord { border-color: var(--waiting-dim); }
 .warn .problem { color: var(--waiting); }
 .foot { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }

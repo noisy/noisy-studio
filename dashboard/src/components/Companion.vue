@@ -530,12 +530,12 @@ body.companion-transparent.hovering .companion-window .companion-header,
 :is(body, div).companion-transparent .companion-window .thread { scrollbar-width:none; scrollbar-gutter:auto; mask-image:linear-gradient(transparent, black 18px); }
 :is(body, div).companion-transparent .companion-window .thread::-webkit-scrollbar { display:none; }
 :is(body, div).companion-transparent .companion-header,
-:is(body, div).companion-transparent .rail { background:rgba(27,29,33,.94); border-radius:10px; box-shadow:0 0 0 1px #f3f4f580, 0 0 0 2px #151619b3; }
+:is(body, div).companion-transparent .rail { background:color-mix(in srgb, var(--bg1) 94%, transparent); border-radius:10px; box-shadow:0 0 0 1px #f3f4f580, 0 0 0 2px #151619b3; }
 :is(body, div).companion-transparent .companion-header { padding:7px 10px; border-bottom:0; }
 :is(body, div).companion-transparent .rail { padding:5px; }
 :is(body, div).companion-transparent .msg { background:color-mix(in srgb, var(--message-surface) 94%, transparent); border-color:#f3f4f580; box-shadow:0 0 0 1px #151619b3; }
 :is(body, div).companion-transparent .listening,
-:is(body, div).companion-transparent .activity { background:rgba(27,29,33,.94); border-radius:8px; padding:6px 10px; }
+:is(body, div).companion-transparent .activity { background:color-mix(in srgb, var(--bg1) 94%, transparent); border-radius:8px; padding:6px 10px; }
 /* NO-DRAG BELONGS TO THE SCROLL CONTAINER, NEVER TO WHAT SCROLLS INSIDE IT.
  *
  * Chromium builds the window's drag region from the UNCLIPPED border box of
@@ -558,7 +558,7 @@ body.companion-transparent button { cursor:pointer; }
 .companion-header strong { font-size:13px; font-weight:600; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .companion-state { flex:none; font-size:11px; color:var(--green); }
 .companion-state.warning { color:var(--waiting); }
-.companion .companion-header.drag-strip { box-sizing:border-box; min-height:34px; gap:10px; padding:5px 8px; border:1px solid transparent; border-radius:6px; background:#202226; box-shadow:none; -webkit-app-region:drag; cursor:grab; user-select:none; }
+.companion .companion-header.drag-strip { box-sizing:border-box; min-height:34px; gap:10px; padding:5px 8px; border:1px solid transparent; border-radius:6px; background:var(--panel-solid); box-shadow:none; -webkit-app-region:drag; cursor:grab; user-select:none; }
 .drag-strip strong { margin-right:auto; font-size:12px; }
 /* The whole bar reads as a handle, children included - a text cursor over
    the title says "select me", which is the opposite of what it does. */
@@ -595,9 +595,9 @@ body.companion-transparent button { cursor:pointer; }
 .head:hover { border-color:var(--ink); }
 .avatar-tip {
   position:absolute; transform:translate(-50%, -100%); margin-top:-8px;
-  padding:5px 9px; border-radius:8px; background:rgba(20,22,26,.97);
+  padding:5px 9px; border-radius:8px; background:color-mix(in srgb, var(--panel-solid) 97%, transparent);
   box-shadow:0 0 0 1px rgba(243,244,245,.35), 0 6px 20px rgba(0,0,0,.5);
-  color:#f3f4f5; font-size:12px; line-height:1; white-space:nowrap;
+  color:var(--ink); font-size:12px; line-height:1; white-space:nowrap;
   pointer-events:none; z-index:50;
 }
 /* The title bar is showing a name you are POINTING AT, not the one you are

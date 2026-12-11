@@ -83,6 +83,6 @@ const label = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.age { flex: none; color: rgba(93, 127, 150, 0.7); }
+.age { flex: none; color: var(--faint); }
 @keyframes act-pulse { 50% { opacity: 0.35; } }
 </style>

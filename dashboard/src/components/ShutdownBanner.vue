@@ -42,7 +42,7 @@ function restartNow() {
 </template>
 
 <style scoped>
-.sb { display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; padding:12px 16px; border:1px solid var(--waiting-dim); border-radius:10px; background:#302a22; color:var(--waiting); }
+.sb { display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; padding:12px 16px; border:1px solid var(--waiting-dim); border-radius:10px; background:color-mix(in srgb, var(--waiting) 10%, var(--bg1)); color:var(--waiting); }
 .col-count { display:flex; align-items:center; gap:16px; margin-right:auto; }
 .msg { display:flex; flex-direction:column; font-size:12px; }
 .msg i { font-size:11px; font-style:normal; color:var(--muted); }

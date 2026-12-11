@@ -39,7 +39,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-
 :disabled{opacity:.5;cursor:default}
 p{color:var(--muted);line-height:1.5}
 .control-label{display:flex;align-items:center;gap:3px}
-.help{font-size:12px;margin:5px 0 0}.notice{color:#f4c542}
+.help{font-size:12px;margin:5px 0 0}.notice{color:var(--warning)}
 @container(max-width:460px){.audio-row{grid-template-columns:minmax(0,1fr) 150px}}
 @container(max-width:300px){.audio-row{grid-template-columns:minmax(0,1fr)}}
 </style>

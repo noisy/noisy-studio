@@ -197,7 +197,7 @@ async function retryDownloads() { await pickLocal(); }
 .dl-state.err { color: var(--waiting); }
 .retry {
   font-family: var(--sans); font-size: 11px; letter-spacing: normal;
-  color: var(--cyan); background: rgba(158, 188, 245, 0.06);
+  color: var(--cyan); background: color-mix(in srgb, var(--cyan) 6%, transparent);
   border: 1px solid var(--line-strong); padding: 4px 10px; cursor: pointer;
 }
 @media (max-width: 520px) { .cards { grid-template-columns: minmax(0, 1fr); } .dlrow { flex-wrap: wrap; } }

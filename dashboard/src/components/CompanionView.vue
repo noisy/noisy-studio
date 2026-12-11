@@ -191,14 +191,14 @@ body,
   letter-spacing: normal;
   text-transform: none;
   color: var(--ink);
-  background: #202226;
+  background: var(--panel-solid);
   border: 1px solid var(--muted);
   border-radius: 4px;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
 .pop-out:hover {
-  color: #fff;
-  border-color: rgba(148, 163, 220, 0.7);
+  color: var(--cyan-hi);
+  border-color: var(--cyan);
 }
 </style>

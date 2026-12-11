@@ -395,7 +395,7 @@ select:disabled {
   flex: 1;
   min-width: 100px;
   padding: 7px 30px 7px 10px;
-  background: #a5c4eb0b;
+  background: color-mix(in srgb, var(--brand-accent) 4%, transparent);
   border-left: 2px solid var(--brand-accent, #a5c4eb);
   max-height: 60px;
   box-sizing: border-box;
@@ -435,7 +435,7 @@ select:disabled {
 }
 .talk {
   background: var(--brand-accent, #b7cae8);
-  color: #14202e;
+  color: var(--on-accent);
   font-size: 10px;
   white-space: nowrap;
   touch-action: none;
