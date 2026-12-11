@@ -23,6 +23,8 @@ const NAME_ON_FILL = 7;
 const CHIP_SHARE = 0.08;
 const RULE_SHARE = 0.2;
 const MAX_EDGE = 60;
+/** How much of the selected row's surface a hovered row takes. */
+const ROW_HOVER_SHARE = 0.55;
 
 /** The see-through widget paints a bubble at this share of its surface over
  *  whatever desktop is behind (Companion.vue, .companion-transparent .msg;
@@ -103,13 +105,17 @@ export function themeTokens(values: ThemeValues): ThemeTokens {
   const accent = normalizeHex(values.you.accent);
   const light = isLight(base);
   // "Dim" moves towards the page, yet stays readable: Settings links use it.
+  const rowHover = mix(base.surfaceHover, base.bg0, ROW_HOVER_SHARE);
   const accentDim = readableOn(mix(accent, base.bg0, light ? 0.85 : 0.75), [base.panel], READABLE);
   const vars: Record<string, string> = {
     "--bg0": base.bg0, "--bg1": base.bg1, "--panel": base.panel, "--panel-solid": base.panel,
     "--surface-hover": base.surfaceHover, "--line": base.line, "--line-strong": base.lineStrong,
     "--ink": base.ink, "--muted": base.muted,
-    // Ended rows and the Settled count: muted, faded towards the page.
-    "--faint": mix(base.muted, base.bg0, light ? 0.85 : 0.72),
+    // A hovered list row (a selected one takes --surface-hover).
+    "--row-hover": rowHover,
+    // Ended rows and the Settled count: muted, faded towards the page, yet
+    // readable on a hovered row too. A selected ended row reads in --muted.
+    "--faint": readableOn(mix(base.muted, base.bg0, light ? 0.85 : 0.72), [base.bg0, rowHover], READABLE),
     "--cyan": base.cyan, "--cyan-hi": base.cyanHi, "--cyan-dim": base.cyanDim,
     "--selected-surface": base.selected ?? mix(base.cyan, light ? base.panel : base.bg1, light ? 0.12 : 0.2),
     "--selection-bg": base.selection ?? mix(base.cyan, base.bg0, light ? 0.22 : 0.4),

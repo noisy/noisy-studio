@@ -18,8 +18,10 @@
   --line-strong: #565c67;
   --ink: #edeef0;
   --muted: #a3a8b2;
-  /* Ended rows and the Settled count: muted, faded towards the page. */
-  --faint: #7b7f87;
+  /* A hovered list row; ended rows and the Settled count, faded towards the
+     page but readable on a hovered row too. */
+  --row-hover: #222428;
+  --faint: #888c94;
   --cyan: #9ebcf5;
   --cyan-hi: #d7e4fc;
   --cyan-dim: #8eabdb;

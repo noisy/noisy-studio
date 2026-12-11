@@ -50,6 +50,7 @@ function pagePairs(): Pair[] {
     ...text.flatMap(([fg, what]) => surfaces.map(([bg, on]) => ({ fg: `--${fg}`, bg: `--${bg}`, what, on }))),
     ...small.flatMap(([fg, what]) => [["bg0", "the page"], ["surface-hover", "the selected row"]].map(([bg, on]) => ({ fg: `--${fg}`, bg: `--${bg}`, what, on }))),
     { fg: "--faint", bg: "--bg0", what: "Faded text (ended rows)", on: "the page" },
+    { fg: "--faint", bg: "--row-hover", what: "Faded text (ended rows)", on: "a hovered row" },
   ];
 }
 

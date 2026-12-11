@@ -507,8 +507,8 @@ const capture = useKeyCapture((name, result) => {
 <style scoped>
 .tabs {
   position:relative; display:flex; flex-direction:column; gap:2px; padding:2px;
-  /* Row surfaces are opaque so the hover actions can fade over the text. */
-  --row-hover: color-mix(in srgb, var(--surface-hover) 55%, var(--bg0));
+  /* Row surfaces are opaque so the hover actions can fade over the text.
+     --row-hover is the theme's (its faded text must read on it). */
   --row-selected: var(--surface-hover);
   /* --faint (ended rows, the Settled count) is the theme's: on paper it
      needs more of the muted ink than on graphite to stay readable. */
@@ -542,6 +542,9 @@ const capture = useKeyCapture((name, result) => {
    rounded corners, independent of the selection surface. */
 .tab.mic::before { content:""; position:absolute; left:2px; top:12px; bottom:12px; width:3px; border-radius:2px; background:var(--green); }
 .tab.offline .tab-label, .tab.offline .where { color:var(--faint); }
+/* An ended row you are looking at needs no fading: --faint would not reach
+   AA on the selected surface. */
+.tab.offline.viewing .tab-label, .tab.offline.viewing .where { color:var(--muted); }
 .tab.dragging { opacity:.5; }
 .tab.hidden { cursor:default; }
 /* "+N older": a quiet line on the text column, under the last Settled row. */

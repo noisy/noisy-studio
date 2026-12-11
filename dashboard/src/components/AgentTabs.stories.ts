@@ -155,7 +155,9 @@ export const ProjectsSettledOpen: StoryObj<typeof AgentTabs> = {
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
 };
 /** An ended session you are looking at (or that still has messages for
- *  you) stays in its project: a folded Settled never hides it. */
+ *  you) stays in its project: a folded Settled never hides it. While you
+ *  look at it its title is muted, not faded: faded text would not read on
+ *  the selected surface. */
 export const EndedButViewed: StoryObj<typeof AgentTabs> = {
   args: { ...projectArgs(false), viewed: 'i152', queued: { bucky: 2, release: 1, cta: 1 } },
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
