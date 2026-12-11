@@ -108,7 +108,7 @@ export const BASES: Record<BaseId, Base> = {
     cyan: "#9fc3e6", cyanHi: "#d6e6f7", cyanDim: "#86a8c9",
     waiting: "#f6c177", waitingDim: "#b38d5a", red: "#ef8b84", green: "#9ed6b0", warning: "#f3d68a",
     violet: "#c4a7e7", violetHi: "#e2d6f5", violetDim: "#a28dc4",
-    paper: "#faf4ed", bubble: "#232034", edge: 18,
+    paper: "#faf4ed", bubble: "#1c192c", edge: 18,
   },
   /* Arctic slate, after Nord: polar-night layers, snow ink, aurora meanings. */
   fjord: {
@@ -118,7 +118,7 @@ export const BASES: Record<BaseId, Base> = {
     cyan: "#9dbbd9", cyanHi: "#d8e5f2", cyanDim: "#819fbd",
     waiting: "#e9b67c", waitingDim: "#a8845e", red: "#ee9a96", green: "#a3be8c", warning: "#ebcb8b",
     violet: "#b9acea", violetHi: "#ddd6f6", violetDim: "#9a8ec6",
-    paper: "#eceff4", bubble: "#1f232b", edge: 18,
+    paper: "#eceff4", bubble: "#1d2129", edge: 18,
   },
   /* Evening forest, after Everforest: green-grey layers and cream ink. */
   grove: {

@@ -54,27 +54,27 @@ export const PRESETS: Preset[] = [
   {
     id: "velvet", name: "Velvet",
     idea: "Plum dusk: your words in dusty rose, the agent in sea-foam on a quiet card.",
-    values: { base: "velvet", you: side("#f2b8d4", "tint", 22), agent: side("#9ccfd8", "tint", 5) },
+    values: { base: "velvet", you: side("#f2b8d4", "tint", 18), agent: side("#9ccfd8", "tint", 5) },
   },
   {
     id: "fjord", name: "Fjord",
-    idea: "Arctic slate: your words in frost blue, the agent in snow on deep wells.",
-    values: { base: "fjord", you: side("#a3dbeb", "tint", 20), agent: side("#d9b6d3", "tint", 3) },
+    idea: "Arctic slate: your words in frost blue, the agent in aurora mauve on deep wells.",
+    values: { base: "fjord", you: side("#a3dbeb", "tint", 16), agent: side("#d9b6d3", "tint", 3) },
   },
   {
     id: "grove", name: "Grove",
     idea: "An evening forest: cream ink, your words in sage teal, the agent in blossom.",
-    values: { base: "grove", you: side("#a0dccf", "tint", 20), agent: side("#ebb0cc", "tint", 4) },
+    values: { base: "grove", you: side("#a0dccf", "tint", 16), agent: side("#ebb0cc", "tint", 4) },
   },
   {
     id: "inkwell", name: "Inkwell",
-    idea: "Ink and parchment: your words in wave blue, the agent in parchment.",
-    values: { base: "inkwell", you: side("#dad6c2", "tint", 6), agent: side("#a2c0f2", "tint", 20) },
+    idea: "Sumi ink and parchment: the agent speaks on wave blue, you in parchment.",
+    values: { base: "inkwell", you: side("#dad6c2", "tint", 3), agent: side("#a2c0f2", "tint", 18) },
   },
   {
     id: "porcelain", name: "Porcelain",
     idea: "Light: crisp white and steel ink, your words in blue, the agent on white cards.",
-    values: { base: "porcelain", you: side("#0055ba", "tint", 14), agent: side("#a8306f", "tint", 0) },
+    values: { base: "porcelain", you: side("#0055ba", "tint", 16), agent: side("#a8306f", "tint", 0) },
   },
   {
     id: "linen", name: "Linen",
@@ -84,7 +84,7 @@ export const PRESETS: Preset[] = [
   {
     id: "vellum", name: "Vellum",
     idea: "Light: cream paper, your words in teal ink, the agent in black ink.",
-    values: { base: "vellum", you: side("#075f59", "tint", 14), agent: side("#403e3c", "tint", 0) },
+    values: { base: "vellum", you: side("#075f59", "tint", 16), agent: side("#403e3c", "tint", 0) },
   },
 ];
 
