@@ -36,11 +36,11 @@
   --amber-dim: #65a29f;
   --accent-hover: #a0ddd8;
   --on-accent: #151619;
-  --accent-surface: #232b2f;
-  --accent-border: #465a5f;
+  --accent-surface: #2b3a3c;
+  --accent-border: #527375;
   /* The agent's accent and bubbles. */
   --agent-accent: #e9a6d6;
-  --agent-surface: #25242a;
+  --agent-surface: #1b1d21;
   --agent-border: #564d5b;
   /* Meanings, fixed per theme: the accent you pick never recolours them.
      Messages waiting for you / degraded but working; mute and errors;
@@ -57,7 +57,7 @@
      shades. On a tinted bubble they are the page's; on a paper or solid one
      the theme computes them to read on the fill. */
   --you-ink: #edeef0;
-  --you-muted: #a3a8b2;
+  --you-muted: #adb2bc;
   --you-name: #80d1cb;
   --you-chip: #2c2f35;
   --you-rule: #363940;

@@ -58,7 +58,7 @@ describe("from a preset to a theme of your own", () => {
   it("edits a theme of yours as a Custom too, and can save it back over it", () => {
     const mine = saveDraft(edited(INITIAL_STATE, { you: { strength: 20 } }), "Mine", "mine-1");
     const custom = edited(mine, { agent: { strength: 15 } });
-    expect(mine.mine[0].values.agent.strength).toBe(5);
+    expect(mine.mine[0].values.agent.strength).toBe(0);
     const overwritten = overwriteSelected(custom);
     expect([overwritten.draft, overwritten.mine[0].values.agent.strength, overwritten.mine[0].values.you.strength]).toEqual([null, 15, 20]);
   });

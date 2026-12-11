@@ -74,9 +74,9 @@ describe("bubbles", () => {
     expect([vars["--you-ink"], vars["--agent-green"]]).toEqual([vars["--ink"], vars["--green"]]);
   });
 
-  it("keeps Classic's bubbles where they were before themes: 8% teal, edge 22%", () => {
+  it("tells Classic's speakers apart: your teal card, the agent's quiet one (they were 8% and 5%, all but equal)", () => {
     const { vars } = themeTokens(presetById("classic")!.values);
-    expect([vars["--accent-surface"], vars["--accent-border"]]).toEqual(["#232b2f", "#465a5f"]);
+    expect([vars["--accent-surface"], vars["--agent-surface"]]).toEqual(["#2b3a3c", "#1b1d21"]);
   });
 });
 

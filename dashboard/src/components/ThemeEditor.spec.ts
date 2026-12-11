@@ -13,7 +13,7 @@ beforeEach(() => { localStorage.clear(); theme.show(INITIAL_STATE); });
 afterEach(() => localStorage.clear());
 
 describe("ThemeEditor", () => {
-  it("shows the active values: Classic's graphite, your teal, tinted 8%", () => {
+  it("shows the active values: Classic's graphite, your teal, tinted 16%", () => {
     const wrapper = mount(ThemeEditor);
     const you = block(wrapper, "You");
     expect([
@@ -21,7 +21,7 @@ describe("ThemeEditor", () => {
       you.get(".swatch.on").attributes("aria-label"),
       you.get(".segment.on").text(),
       you.get("output").text(),
-    ]).toEqual(["Graphite", "Teal", "Tinted", "8%"]);
+    ]).toEqual(["Graphite", "Teal", "Tinted", "16%"]);
   });
 
   it("applies a swatch at once, to the page, as a Custom", async () => {
@@ -41,7 +41,7 @@ describe("ThemeEditor", () => {
     const wrapper = mount(ThemeEditor);
     const slider = block(wrapper, "You").get<HTMLInputElement>('input[type="range"]');
     await slider.setValue("40");
-    expect([slider.element.value, theme.active.value.you.strength, theme.isCustom.value]).toEqual(["8", 8, false]);
+    expect([slider.element.value, theme.active.value.you.strength, theme.isCustom.value]).toEqual(["16", 16, false]);
     expect(block(wrapper, "You").get('[role="alert"]').text()).toBe("Not applied.Your name on your bubble in the see-through widget would read at 3.14:1; text needs 4.5:1.");
   });
 

@@ -24,8 +24,8 @@ const side = (accent: string, bubble: ThemeValues["you"]["bubble"], strength: nu
 export const PRESETS: Preset[] = [
   {
     id: "classic", name: "Classic",
-    idea: "Graphite and pastels: the look before themes.",
-    values: { base: "classic", you: side("#80d1cb", "tint", 8), agent: side("#e9a6d6", "tint", 5) },
+    idea: "Graphite and pastels, the first look: your words on soft teal, the agent's on a quiet card.",
+    values: { base: "classic", you: side("#80d1cb", "tint", 16), agent: side("#e9a6d6", "tint", 0) },
   },
   {
     id: "lift", name: "Lift",
