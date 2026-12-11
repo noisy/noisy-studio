@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import AppearanceSettings from "./AppearanceSettings.vue";
+import KeyTermsSettings from "./KeyTermsSettings.vue";
 import { SETTINGS_TABS as TABS, useSettingsNav, type SettingsTab } from "../composables/useSettingsNav";
 
 // The panel got crowded - a toolbar splits it into homes; it opens on the
@@ -190,6 +191,7 @@ function submit() {
 
 
     </slot></div>
+    <KeyTermsSettings />
     <section class="sec">
       <div class="keyrow">
         <span class="lbl">Hotkeys</span>

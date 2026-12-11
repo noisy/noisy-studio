@@ -111,6 +111,8 @@ export interface DaemonStatus {
   realtime_end_silence_ms?: number;
   /** What a new conversation's voice starts at; each keeps its own speed after. */
   default_speed?: number;
+  /** Words recognition should expect (Settings › Audio › Key terms). */
+  keyterms?: string[];
   /** Noise gate: 0 (needs a loud voice) … 100 (hair-trigger); 50 = default. */
   mic_sensitivity: number;
   smart_turn: number;
@@ -253,6 +255,7 @@ export interface RealtimeContextPart {
 }
 
 export interface SettingsPatch {
+  keyterms?: string[];
   hotkeys?: Record<string, string>; // {action: chord}, "" clears (#104)
   tts_mode?: "batch" | "live";
   max_utterance_ms?: number;

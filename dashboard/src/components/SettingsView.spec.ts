@@ -1,6 +1,10 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
 import SettingsView from "./SettingsView.vue";
+
+// Key terms read the daemon's state themselves; no daemon here.
+vi.mock("../composables/useDaemonState", () => ({ useDaemonState: () => ({ status: ref(null) }) }));
 
 describe("SettingsView", () => {
   it("shows the key as a masked form field plus the pricing/link guidance", async () => {
