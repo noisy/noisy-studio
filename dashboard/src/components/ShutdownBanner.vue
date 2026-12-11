@@ -42,13 +42,13 @@ function restartNow() {
 </template>
 
 <style scoped>
-.sb { display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; padding:12px 16px; border:1px solid var(--amber-dim); border-radius:10px; background:#302a22; color:var(--amber); }
+.sb { display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; padding:12px 16px; border:1px solid var(--waiting-dim); border-radius:10px; background:#302a22; color:var(--waiting); }
 .col-count { display:flex; align-items:center; gap:16px; margin-right:auto; }
 .msg { display:flex; flex-direction:column; font-size:12px; }
 .msg i { font-size:11px; font-style:normal; color:var(--muted); }
 .count { font:600 22px var(--mono); }
 .act { padding:9px 14px; background:var(--panel); color:var(--ink); border:1px solid var(--line-strong); font-size:12px; }
-.act:hover { border-color:var(--amber); }
-.act.cancel { background:var(--amber); color:var(--bg0); border-color:var(--amber); }
+.act:hover { border-color:var(--waiting); }
+.act.cancel { background:var(--waiting); color:var(--bg0); border-color:var(--waiting); }
 .dots i { font-style:normal; }
 </style>

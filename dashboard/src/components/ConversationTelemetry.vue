@@ -83,7 +83,7 @@ function formatChars(chars: number): string {
 .telemetry .k { font-size:11px; color:var(--muted); }
 .telemetry .v { font-size:12px; color:var(--cyan); }
 .telemetry .v small { font-size: 11px; color: var(--muted); }
-.telemetry .v.warn { color: var(--amber); text-shadow: none; }
+.telemetry .v.warn { color: var(--waiting); text-shadow: none; }
 .telemetry .v.violet { color: var(--violet); text-shadow: none; }
 .telemetry .v.ok { color: var(--green); text-shadow: none; }
 .telemetry .v.bad { color: var(--red); text-shadow: none; }

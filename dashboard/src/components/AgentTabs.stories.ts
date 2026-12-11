@@ -200,6 +200,13 @@ export const FoldedProjectWaiting: StoryObj<typeof AgentTabs> = {
   args: { ...projectArgs(false), foldedProjects: ['bucky'] },
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
 };
+/** What waits for you keeps its amber under any accent: the same folded project under the
+ *  blue and the rose accent. The counts and the minutes mean "waiting", so the accent you
+ *  pick never recolours them (it used to: --amber is the accent's legacy alias). */
+export const WaitingKeepsItsColor: StoryObj<typeof AgentTabs> = {
+  args: { ...projectArgs(false), foldedProjects: ['bucky'] },
+  decorators: [() => ({ template: '<div style="display:flex;gap:24px"><div data-accent="blue" style="width:268px"><story /></div><div data-accent="rose" style="width:268px"><story /></div></div>' })],
+};
 /** A folded project never hides what needs you: the mic row (dashboard)
  *  and the speaking row (QA docs) stay under the folded "noisy-studio"
  *  heading, as would the row you are looking at; the rest fold away, and

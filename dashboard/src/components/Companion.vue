@@ -557,7 +557,7 @@ body.companion-transparent button { cursor:pointer; }
 .companion-header { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; padding-bottom:12px; border-bottom:1px solid var(--line); order:-2; }
 .companion-header strong { font-size:13px; font-weight:600; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .companion-state { flex:none; font-size:11px; color:var(--green); }
-.companion-state.warning { color:var(--amber); }
+.companion-state.warning { color:var(--waiting); }
 .companion .companion-header.drag-strip { box-sizing:border-box; min-height:34px; gap:10px; padding:5px 8px; border:1px solid transparent; border-radius:6px; background:#202226; box-shadow:none; -webkit-app-region:drag; cursor:grab; user-select:none; }
 .drag-strip strong { margin-right:auto; font-size:12px; }
 /* The whole bar reads as a handle, children included - a text cursor over
@@ -608,9 +608,9 @@ body.companion-transparent button { cursor:pointer; }
  * nowhere to go and simply vanished. The title bar is already visible on
  * hover, already says which conversation you are in, and is the place the
  * eye is anyway. */
-.head.unread { border-bottom-color:var(--amber); }
+.head.unread { border-bottom-color:var(--waiting); }
 .rail.active .head.current { border-color:var(--green); }
-.waiting { position:absolute; top:-5px; right:-6px; min-width:14px; height:14px; padding:0 3px; background:var(--amber); color:var(--bg0); border-radius:7px; font:600 9px/14px var(--sans); }
+.waiting { position:absolute; top:-5px; right:-6px; min-width:14px; height:14px; padding:0 3px; background:var(--waiting); color:var(--bg0); border-radius:7px; font:600 9px/14px var(--sans); }
 .listening { padding:16px 8px; color:var(--muted); font-size:13px; }
 .activity { color:var(--violet); font-size:12px; overflow-wrap:anywhere; align-self:flex-end; padding:6px 10px; }
 .activity i { display:inline-block; width:3px; height:3px; margin-left:3px; background:currentColor; border-radius:50%; animation:dot 1.2s infinite; }

@@ -373,7 +373,7 @@ async function copyLog() {
 }
 .ctl:hover:not(:disabled) { color: var(--cyan-hi); text-shadow: none; }
 .ctl.dim { color: var(--muted); border-color: var(--line); }
-.ctl.warn { color: var(--amber); border-color: var(--amber-dim); }
+.ctl.warn { color: var(--waiting); border-color: var(--waiting-dim); }
 .ctl.danger { color: var(--red); border-color: rgba(255, 95, 107, 0.5); }
 .ctl:disabled {
   /* Illegal in the current machine state — visibly off, not just inert. */

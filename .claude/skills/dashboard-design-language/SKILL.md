@@ -14,7 +14,10 @@ language; deviations are a conversation, not a default.
 - **red** — muting and errors, nothing else. All mute signals are red and
   share the alarm look (MUTE MIC, muted portrait wash, muted tab glyphs).
   Never use red for a status like "waiting".
-- **amber** — messages waiting / degraded-but-working.
+- **amber** — messages waiting / degraded-but-working. Always `var(--waiting)`
+  (fixed), never `var(--amber)`: that is the user's accent under a legacy
+  name, and it turned "waiting" teal or blue (fixed 2026-12-11). The accent
+  is taste - it never recolours a meaning.
 - **green** — speaking right now, and good news (update available).
 - **violet** — agent working/thinking. Always via `var(--violet)` /
   `color-mix(in srgb, var(--violet) N%, transparent)` — never hardcoded

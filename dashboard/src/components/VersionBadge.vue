@@ -91,7 +91,7 @@ const skew = computed(() => {
   text-shadow: none;
 }
 .verskew {
-  color: var(--amber, #ffb454);
+  color: var(--waiting, #e2bd88);
   letter-spacing: normal;
   text-shadow: none;
   animation: none;

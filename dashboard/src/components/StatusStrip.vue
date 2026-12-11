@@ -68,11 +68,11 @@ const fuelOn = computed(() => {
   border: 1px solid var(--cyan-dim); border-top-color: var(--cyan);
   animation: spin 3.2s linear infinite;
 }
-.ringwrap.warn .core { background: var(--amber); box-shadow: none; }
+.ringwrap.warn .core { background: var(--waiting); box-shadow: none; }
 .ringwrap.off .core { background: var(--red); box-shadow: none; animation: none; }
 .ringwrap.off .orbit { animation: none; border-color: rgba(240, 161, 161, 0.4); }
 .label { font-size: 15px; letter-spacing: normal; color: var(--cyan-hi); text-shadow: none; }
-.label.warn { color: var(--amber); text-shadow: none; }
+.label.warn { color: var(--waiting); text-shadow: none; }
 .label.off { color: var(--red); text-shadow: none; }
 .det { font-size: 11px; letter-spacing: normal; color: var(--muted); margin-top: 3px; }
 @keyframes corepulse { 50% { opacity: 0.45; transform: scale(0.82); } }

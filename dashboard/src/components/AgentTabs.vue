@@ -524,7 +524,7 @@ const capture = useKeyCapture((name, result) => {
 .head:first-child { margin-top:2px; }
 .badge { width:14px; height:14px; border-radius:4px; font:700 9px/14px var(--sans); letter-spacing:0; text-align:center; color:#fff; background:hsl(var(--hue, 0) 45% 42%); }
 .unknown .badge { background:var(--surface-hover); color:var(--muted); }
-.project-waiting { font-weight:600; color:var(--amber); }
+.project-waiting { font-weight:600; color:var(--waiting); }
 .section { border:0; border-top:1px solid var(--line); border-radius:0; background:none; text-align:left; cursor:pointer; height:calc(var(--head) + 4px); padding-top:4px; }
 .section b { font-weight:600; color:var(--faint); }
 .section:hover { color:var(--ink); }
@@ -547,7 +547,7 @@ const capture = useKeyCapture((name, result) => {
 .older { margin:2px 0 0; padding:0 var(--padX) 0 calc(var(--padX) + var(--lead) + var(--gap)); font:11px/20px var(--sans); color:var(--faint); }
 .statusslot { grid-row:1; grid-column:1; height:18px; }
 .tab-label { grid-row:1; grid-column:2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.waited { grid-row:1; grid-column:3; font-size:11px; color:var(--amber); }
+.waited { grid-row:1; grid-column:3; font-size:11px; color:var(--waiting); }
 .where { grid-row:2; grid-column:2 / 4; display:flex; align-items:center; gap:5px; min-width:0; font:11px/15px var(--mono, monospace); color:var(--muted); }
 .tab.multi { grid-template-rows:18px auto; }
 .where.lines { flex-direction:column; align-items:stretch; gap:3px; }
@@ -567,7 +567,7 @@ const capture = useKeyCapture((name, result) => {
 .eq i { width:2px; height:9px; background:var(--green); animation:eq 1s ease-in-out infinite; }
 .eq i:nth-child(2) { height:13px; animation-delay:.2s; }
 .waitcount, .mutecount { font:600 11px var(--sans); font-variant-numeric:tabular-nums; }
-.waitcount { color:var(--amber); }
+.waitcount { color:var(--waiting); }
 .mutecount, .mutespk { color:var(--red); }
 .mutespk { width:13px; height:13px; }
 /* Live with Grok: cyan = a picked mode, never the red of a mute. */
@@ -575,7 +575,7 @@ const capture = useKeyCapture((name, result) => {
 .livebolt.think { color:var(--violet); }
 .livebolt.parked { opacity:.45; }
 /* Amber = degraded but working: open, but closing soon unless used. */
-.livebolt.closing { color:var(--amber); opacity:1; }
+.livebolt.closing { color:var(--waiting); opacity:1; }
 
 /* Hover / focus actions: ONE cluster on the title line, laid over its end
    on the z-axis and ending on the wait time's right edge. The wait time
@@ -608,7 +608,7 @@ const capture = useKeyCapture((name, result) => {
 .project-title { display:flex; align-items:center; gap:6px; min-width:0; }
 .project-title .chev { flex:none; color:var(--faint); opacity:0; }
 .project-head:hover .chev, .project-head:focus-visible .chev, .project-head.folded .chev { opacity:1; }
-.folded-wait { font-weight:400; color:var(--amber); }
+.folded-wait { font-weight:400; color:var(--waiting); }
 .project-head.dragging { opacity:.5; }
 .keymenu-scrim { position:fixed; inset:0; z-index:9; }
 .keymenu { position:absolute; z-index:10; min-width:150px; padding:6px; display:flex; flex-direction:column; gap:2px; background:var(--panel-solid); border:1px solid var(--line-strong); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.35); }
@@ -617,6 +617,6 @@ const capture = useKeyCapture((name, result) => {
 .keymenu-item:hover:not(:disabled), .keymenu-item:focus-visible { background:var(--surface-hover); }
 .keymenu-item:disabled { opacity:.45; }
 .keymenu-item span { color:var(--muted); }
-.keymenu-problem { margin:4px 6px 2px; max-width:220px; font-size:10px; line-height:1.35; color:var(--amber); }
+.keymenu-problem { margin:4px 6px 2px; max-width:220px; font-size:10px; line-height:1.35; color:var(--waiting); }
 @keyframes eq { 50% { transform:scaleY(.5); } }
 </style>

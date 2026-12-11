@@ -245,10 +245,10 @@ function megabytes(bytes: number): string {
 @keyframes dl-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.9; } }
 .dl-state { font-size: 11px; letter-spacing: normal; color: var(--cyan-dim); flex: none; }
 .dl-state.ok { color: var(--green); }
-.dl-state.err { color: var(--amber); }
+.dl-state.err { color: var(--waiting); }
 .hint { font-size: 11px; color: var(--muted); margin: 0; }
 
-.warn { font-size: 11px; color: var(--amber); margin: 0 0 0 90px; }
+.warn { font-size: 11px; color: var(--waiting); margin: 0 0 0 90px; }
 .note { font-size: 11px; color: var(--green); letter-spacing: normal; margin: 0 0 0 90px; }
 
 .adv {

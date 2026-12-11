@@ -179,7 +179,7 @@ async function retryDownloads() { await pickLocal(); }
 .card-title { font-size: 13px; letter-spacing: normal; color: var(--cyan); }
 .card-text { font-size: 12px; line-height: 1.6; color: var(--muted); }
 
-.remedy { font-size: 11px; color: var(--amber); margin: 0; }
+.remedy { font-size: 11px; color: var(--waiting); margin: 0; }
 .ok-line { font-size: 11px; color: var(--green); margin: 0; }
 
 .downloads { display: grid; gap: 8px; }
@@ -194,7 +194,7 @@ async function retryDownloads() { await pickLocal(); }
 @keyframes dl-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.9; } }
 .dl-state { font-size: 11px; letter-spacing: normal; color: var(--cyan-dim); flex: none; }
 .dl-state.ok { color: var(--green); }
-.dl-state.err { color: var(--amber); }
+.dl-state.err { color: var(--waiting); }
 .retry {
   font-family: var(--sans); font-size: 11px; letter-spacing: normal;
   color: var(--cyan); background: rgba(158, 188, 245, 0.06);

@@ -124,11 +124,11 @@ const keys = (chord: string) => {
 
 <style scoped>
 .hotkeys { display: grid; gap: 18px; min-width: 0; max-width: 760px; font-family: var(--sans); }
-.gate { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border: 1px solid var(--amber-dim); border-left-width: 3px; border-radius: 6px; background: var(--bg1); font-size: 12px; line-height: 1.5; color: var(--ink); }
+.gate { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border: 1px solid var(--waiting-dim); border-left-width: 3px; border-radius: 6px; background: var(--bg1); font-size: 12px; line-height: 1.5; color: var(--ink); }
 .gate.muted { border-color: var(--line); color: var(--muted); }
 .gate.inset { margin-bottom: 12px; }
 .gatetext { flex: 1; min-width: 0; }
-.gate b { color: var(--amber); font-weight: 400; }
+.gate b { color: var(--waiting); font-weight: 400; }
 .btn { font-family: var(--sans); font-size: 11px; color: var(--cyan); background: rgba(158,188,245,.06); border: 1px solid var(--line-strong); padding: 7px 14px; cursor: pointer; border-radius: 8px; flex: none; }
 .btn:hover { color: var(--cyan-hi); }
 /* The one live control on a locked tab must not look like part of the
@@ -163,8 +163,8 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius
 .problem { grid-column: 2 / span 2; margin: 2px 0 0; font-size: 11px; line-height: 1.5; }
 .bad .chord { border-color: #d98a8a; }
 .bad .problem { color: #e3a3a3; }
-.warn .chord { border-color: var(--amber-dim); }
-.warn .problem { color: var(--amber); }
+.warn .chord { border-color: var(--waiting-dim); }
+.warn .problem { color: var(--waiting); }
 .foot { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
 
 @container (max-width: 560px) {

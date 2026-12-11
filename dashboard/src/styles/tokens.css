@@ -20,6 +20,11 @@
   --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
   --accent-surface: color-mix(in srgb, var(--brand-accent) 8%, var(--bg1));
   --accent-border: color-mix(in srgb, var(--brand-accent) 22%, var(--line));
+  /* A meaning, not a taste: messages waiting for you, and degraded but
+     working. Fixed - the accent you pick never recolours it (--amber is the
+     accent's legacy alias and did, turning "waiting" teal or blue). */
+  --waiting: #e2bd88;
+  --waiting-dim: #a98a62;
   --violet: #c3b7e6;
   --violet-hi: #e0d9f3;
   --violet-dim: #a99bc9;

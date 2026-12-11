@@ -145,11 +145,11 @@ const countdown = computed(() => {
 .realtime .linkbtn { padding:0; border:0; background:none; font:inherit; color:var(--cyan); cursor:pointer; text-decoration:underline; }
 .realtime .linkbtn:disabled { opacity:.45; cursor:not-allowed; }
 /* Amber = degraded but working: still open, closing soon unless used. */
-.realtime .closing { display:flex; justify-content:space-between; gap:8px; font-size:11px; color:var(--amber); font-variant-numeric:tabular-nums; }
+.realtime .closing { display:flex; justify-content:space-between; gap:8px; font-size:11px; color:var(--waiting); font-variant-numeric:tabular-nums; }
 .realtime .bar { height:var(--meter-h); border-radius:2px; background:var(--line); overflow:hidden; }
 .realtime .fill { height:100%; background:var(--cyan); }
 /* Amber = degraded but working: the start of the talk is about to drop out. */
-.realtime .meter.warn .fill { background:var(--amber); }
+.realtime .meter.warn .fill { background:var(--waiting); }
 .realtime .numbers { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
 /* One line in the fixed slot at any rail width: below 230 px the word "Context" goes (its title keeps it). */
 .realtime { container-type:inline-size; position:relative; z-index:2; } /* its breakdown covers the blocks below (see VoicePersona) */
@@ -171,5 +171,5 @@ const countdown = computed(() => {
 @container (max-width: 229px) { .realtime .numbers .wide { display:none; } }
 /* ...and below 180 px (the narrowest rail) minutes shorten to "61.5m"; the title keeps "min". */
 @container (max-width: 179px) { .realtime .numbers .unit { display:none; } .realtime .numbers .minutes::after { content:"m"; } }
-.realtime .meter.warn .numbers span:first-child { color:var(--amber); }
+.realtime .meter.warn .numbers span:first-child { color:var(--waiting); }
 </style>
