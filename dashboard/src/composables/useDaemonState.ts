@@ -301,8 +301,8 @@ function createDaemonState(pollMs: number): SharedDaemonState {
 
 /* ONE state per window, not one per component.
  *
- * This used to be a plain factory, so App.vue, CompanionView and
- * CompanionFloat each built their own refs and their own poller. Sharing the
+ * This used to be a plain factory, so App.vue, CompanionView and the
+ * dashboard's old Float button each built their own refs and their own poller. Sharing the
  * instance drops the redundant 400ms polling loops and keeps the views inside
  * a window in step. It does NOT make the dashboard and the desktop companion
  * agree - those are separate Electron windows and separate processes, each

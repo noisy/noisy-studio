@@ -218,7 +218,7 @@ const BACKDROP =
 /* The slot the widget lives in - the whole reason the frame holds still.
  *
  * Width is this section's own number, a little wider than the product's
- * 420px (CompanionFloat pins the real window at that). What matters is
+ * 420px (the desktop widget opens at that). What matters is
  * that it is FIXED - left to size itself the widget grows with every
  * longer bubble and the frame breathes through the whole loop.
  * Height is fixed too and the widget is anchored to the BOTTOM of it, the

@@ -4,7 +4,7 @@ import type { CompanionAgent, CompanionMessage } from "../components/Companion.v
 /** The seam between the Companion widget and whatever feeds it.
  *
  * Companion.vue is prop-driven and dumb; a driver owns the source of those
- * props. Today the glue in CompanionFloat/CompanionView (useDaemonState
+ * props. Today the glue in CompanionView (useDaemonState
  * polling + useMicStream) is the de-facto daemon driver; the marketing
  * site's scripted demo and the future Grok realtime browser session are
  * other drivers of the same shape. Swapping the conversation backend must

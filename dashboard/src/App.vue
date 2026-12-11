@@ -41,7 +41,7 @@ function leaveReviewPage() {
 import SettingsView from "./components/SettingsView.vue";
 import ShutdownBanner from "./components/ShutdownBanner.vue";
 import { useTabStatus } from "./composables/useTabStatus";
-import CompanionFloat from "./components/CompanionFloat.vue";
+import ShowWidgetButton from "./components/ShowWidgetButton.vue";
 import VersionBadge from "./components/VersionBadge.vue";
 import type { CueName } from "./composables/cueEvents";
 import { useAudioCues } from "./composables/useAudioCues";
@@ -572,7 +572,7 @@ function changeAudio({id,value}: AudioChange) {
       <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors">Clear warnings</button>
       <!-- Right edge order: version second-from-corner, system status in
            the corner itself. -->
-      <CompanionFloat style="margin-left: auto" />
+      <ShowWidgetButton style="margin-left: auto" />
       <VersionBadge :daemon-version="status?.version" :latest-version="status?.latest_version" :dev-instance="isDevInstance" />
       <span>{{ offline ? "Connection lost" : lastError ? "Needs attention" : "Ready" }}</span>
     </footer>
