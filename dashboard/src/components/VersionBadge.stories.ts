@@ -7,7 +7,7 @@ const meta: Meta<typeof VersionBadge> = {
   decorators: [
     () => ({
       template:
-        '<div style="background:#02060c;padding:16px;font:10px monospace;"><story /></div>',
+        '<div style="background:var(--bg0);padding:16px;font:10px monospace;"><story /></div>',
     }),
   ],
 };

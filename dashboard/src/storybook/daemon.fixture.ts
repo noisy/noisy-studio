@@ -66,7 +66,8 @@ export async function setRealtime(agent:string,on:boolean) {
 }
 export async function keepRealtime(agent:string) { const s=status.realtime_sessions?.[agent]; if(s) s.closing_in=null; }
 export async function forgetRealtimeContext(agent:string, id:string) { const s=status.realtime_sessions?.[agent]; if(s) s.context_parts=(s.context_parts ?? []).filter(part=>part.id!==id); }
-export async function setActiveAgent(name:string) { status.active_agent=name; if(status.listening_mode) await setListeningMode(status.listening_mode); }
+// Answers like the daemon: the conversation now active (TaskReview checks it).
+export async function setActiveAgent(name:string) { status.active_agent=name; if(status.listening_mode) await setListeningMode(status.listening_mode); return status.active_agent; }
 export async function dismissAgent(name:string) { delete status.agents[name]; delete status.agent_labels[name]; }
 export async function setConversationHotkey(conversation:string, chord:string|null): Promise<ConversationHotkeyResult> { const meta=status.agents_meta?.[conversation]; if(meta) meta.talk_key=chord||null; return {conversation, talk_key:chord||null, moved_from:null, problem:null}; }
 export async function snoozeAgent(name:string, until:number|null) { if(until!==null) await dismissAgent(name); }
