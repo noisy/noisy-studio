@@ -14,12 +14,12 @@ beforeEach(() => { localStorage.clear(); theme.show(INITIAL_STATE); });
 afterEach(() => localStorage.clear());
 
 describe("ThemePicker", () => {
-  it("lists the built-in themes in order, Classic chosen, and nothing of yours yet", () => {
+  it("lists the built-in themes dark first, then light, Classic chosen, and nothing of yours yet", () => {
     const wrapper = mount(ThemePicker);
     expect([names(wrapper, "Built-in themes"), checked(wrapper), wrapper.find('[aria-label="Your themes"]').exists()])
       .toEqual([[
-        "Classic", "Lift", "Hearth", "Tide", "Signal", "Daylight",
-        "Velvet", "Fjord", "Grove", "Inkwell", "Porcelain", "Linen", "Vellum",
+        "Classic", "Lift", "Hearth", "Tide", "Signal", "Velvet", "Fjord", "Grove", "Inkwell",
+        "Daylight", "Porcelain", "Linen", "Vellum",
       ], ["Classic"], false]);
   });
 

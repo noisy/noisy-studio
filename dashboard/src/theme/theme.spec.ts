@@ -16,6 +16,12 @@ describe("built-in themes", () => {
     expect(PRESETS.map((p) => [p.id, p.values.base])).toEqual(BASE_IDS.map((id) => [id, id]));
   });
 
+  it("lists the dark ones first, Classic leading, then the light ones", () => {
+    const tones = PRESETS.map((p) => BASES[p.values.base].tone);
+    // "dark" sorts before "light": sorted means no light one among the dark.
+    expect([PRESETS[0].id, tones]).toEqual(["classic", [...tones].sort()]);
+  });
+
   it.each(PRESETS.map((p) => p.id))("%s: every text reaches AA and both accents keep 30° from every meaning", (id) => {
     expect(describeIssues(presetById(id)!.values)).toEqual([]);
   });

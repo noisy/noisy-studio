@@ -14,7 +14,8 @@ export interface Preset {
 
 const side = (accent: string, bubble: ThemeValues["you"]["bubble"], strength: number) => ({ accent, bubble, strength });
 
-/** Built-in themes, in picker order. Each stands on the base of its own id.
+/** Built-in themes, in picker order: the dark ones first, Classic leading,
+ *  then the light ones (as BASE_IDS). Each stands on the base of its own id.
  *  Every accent keeps 30° of OKLCH hue from every meaning colour of its base
  *  (checks.ts), which is why Classic's agent left periwinkle: 19° from the
  *  thinking violet. Names must read on their bubbles in the see-through
@@ -47,11 +48,6 @@ export const PRESETS: Preset[] = [
     values: { base: "signal", you: side("#c6f432", "solid", 0), agent: side("#ff6ec7", "tint", 18) },
   },
   {
-    id: "daylight", name: "Daylight",
-    idea: "Light mode: warm paper, white panels, blue you, plum agent.",
-    values: { base: "daylight", you: side("#1158b4", "tint", 11), agent: side("#982f81", "tint", 0) },
-  },
-  {
     id: "velvet", name: "Velvet",
     idea: "Plum dusk: your words in dusty rose, the agent in sea-foam on a quiet card.",
     values: { base: "velvet", you: side("#f2b8d4", "tint", 18), agent: side("#9ccfd8", "tint", 5) },
@@ -70,6 +66,11 @@ export const PRESETS: Preset[] = [
     id: "inkwell", name: "Inkwell",
     idea: "Sumi ink and parchment: the agent speaks on wave blue, you in parchment.",
     values: { base: "inkwell", you: side("#dad6c2", "tint", 3), agent: side("#a2c0f2", "tint", 18) },
+  },
+  {
+    id: "daylight", name: "Daylight",
+    idea: "Light mode: warm paper, white panels, blue you, plum agent.",
+    values: { base: "daylight", you: side("#1158b4", "tint", 11), agent: side("#982f81", "tint", 0) },
   },
   {
     id: "porcelain", name: "Porcelain",

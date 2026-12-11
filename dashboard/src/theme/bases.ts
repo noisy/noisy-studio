@@ -8,8 +8,10 @@
  *  until they work as text on paper. */
 
 export const BASE_IDS = [
-  "classic", "lift", "hearth", "tide", "signal", "daylight",
-  "velvet", "fjord", "grove", "inkwell", "porcelain", "linen", "vellum",
+  // Dark ones first, then light: the theme picker, the Background row and
+  // the stories all list them in this order.
+  "classic", "lift", "hearth", "tide", "signal", "velvet", "fjord", "grove", "inkwell",
+  "daylight", "porcelain", "linen", "vellum",
 ] as const;
 export type BaseId = (typeof BASE_IDS)[number];
 export type Tone = "dark" | "light";
@@ -90,16 +92,6 @@ export const BASES: Record<BaseId, Base> = {
     violet: "#a98bff", violetHi: "#d6c9ff", violetDim: "#8a70d6",
     paper: "#eef0f5", bubble: "#12141a", edge: 18,
   },
-  /* Light mode: warm paper, white panels, dark ink, slate chrome. */
-  daylight: {
-    id: "daylight", label: "Paper (light)", tone: "light",
-    bg0: "#f3f0e9", bg1: "#fbfaf6", panel: "#ffffff", surfaceHover: "#e9e4d9",
-    line: "#ddd6c9", lineStrong: "#b5ab9b", ink: "#1f1d1a", muted: "#5a534b",
-    cyan: "#3f5068", cyanHi: "#1f2a3a", cyanDim: "#56657a",
-    waiting: "#8f5000", waitingDim: "#c79a5a", red: "#b8262c", green: "#17693a", warning: "#7a5a00",
-    violet: "#6a3fc0", violetHi: "#4a2896", violetDim: "#8d72d4",
-    paper: "#ffffff", bubble: "#ffffff", edge: 18,
-  },
   /* Plum dusk, after Rosé Pine: lavender ink, gold waiting, iris thinking. */
   velvet: {
     id: "velvet", label: "Plum night", tone: "dark",
@@ -139,6 +131,16 @@ export const BASES: Record<BaseId, Base> = {
     waiting: "#e6ad6a", waitingDim: "#a6805a", red: "#f0766d", green: "#98bb6c", warning: "#e6c384",
     violet: "#a99bd6", violetHi: "#d6cff0", violetDim: "#8c80b5",
     paper: "#f2ecd2", bubble: "#1c1c25", edge: 18,
+  },
+  /* Light mode: warm paper, white panels, dark ink, slate chrome. */
+  daylight: {
+    id: "daylight", label: "Paper (light)", tone: "light",
+    bg0: "#f3f0e9", bg1: "#fbfaf6", panel: "#ffffff", surfaceHover: "#e9e4d9",
+    line: "#ddd6c9", lineStrong: "#b5ab9b", ink: "#1f1d1a", muted: "#5a534b",
+    cyan: "#3f5068", cyanHi: "#1f2a3a", cyanDim: "#56657a",
+    waiting: "#8f5000", waitingDim: "#c79a5a", red: "#b8262c", green: "#17693a", warning: "#7a5a00",
+    violet: "#6a3fc0", violetHi: "#4a2896", violetDim: "#8d72d4",
+    paper: "#ffffff", bubble: "#ffffff", edge: 18,
   },
   /* Light: cool white and steel ink, after GitHub's Primer. */
   porcelain: {

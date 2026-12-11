@@ -43,8 +43,6 @@ export const Hearth = board("hearth");
 export const Tide = board("tide");
 /** Near-black, full chroma: solid lime bubbles, magenta agent. */
 export const Signal = board("signal");
-/** Light mode: warm paper, white panels, blue you, plum agent. */
-export const Daylight = board("daylight");
 /** Plum dusk, after Rosé Pine: dusty rose you, sea-foam agent. */
 export const Velvet = board("velvet");
 /** Arctic slate, after Nord: frost you, aurora-mauve agent on deep wells. */
@@ -53,6 +51,8 @@ export const Fjord = board("fjord");
 export const Grove = board("grove");
 /** Sumi ink, after Kanagawa: the agent on wave blue, you in parchment. */
 export const Inkwell = board("inkwell");
+/** Light mode: warm paper, white panels, blue you, plum agent. */
+export const Daylight = board("daylight");
 /** Light: crisp white, after GitHub's Primer: blue you, white agent cards. */
 export const Porcelain = board("porcelain");
 /** Light: rosy linen, after Rosé Pine Dawn: rose you, pine agent. */
