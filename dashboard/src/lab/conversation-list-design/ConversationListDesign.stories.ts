@@ -29,7 +29,8 @@ import "../../styles/dashboard.css";
  *  line-2 Settle is a cramped 18px target.
  */
 // Proposed for removal (sidebar: "remove?"): A won and IS AgentTabs; the
-// frozen Before and B copies are all that is left to compare.
+// frozen Before and B copies are all that is left to compare. A comment
+// in AgentTabs.stories.ts cites this board; drop it with the board.
 const meta: Meta = { title: "Lab/ConversationListDesign", tags: ["lab-remove"] };
 export default meta;
 

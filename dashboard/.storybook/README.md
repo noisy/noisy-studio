@@ -56,4 +56,4 @@ a comment beside the tag. The sidebar draws the tag after the name
 | tag | sidebar | meaning |
 |---|---|---|
 | `lab-remove` | `Name · remove?` | nothing left to decide; delete it once Krzysztof confirms |
-| `lab-to-dashboard`, `lab-to-widget` | `Name · → Dashboard?` | it shows a shipped component; move the story to that section |
+| `lab-to-dashboard`, `lab-to-widget` | `Name · → Dashboard?`, `Name · → Widget?` | it shows a shipped component; move the story to that section |
