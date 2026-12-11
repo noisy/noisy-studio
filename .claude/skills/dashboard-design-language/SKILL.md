@@ -82,8 +82,9 @@ width = the bubbles column only, never under the rail.
 
 Right of the log (`ConversationRail`), top to bottom: voice (portrait,
 Mute, Character, voice picker) · Real-time · tasks · Settings (the audio
-controls you choose with "Choose…"; all of them stay in Settings › Audio)
-· Turn history, pinned to the bottom. Its width is the user's: drag its
+controls you choose with "Choose…"; all of them stay in Settings › Audio).
+Turn history left the rail on 2026-12-11 - an early curiosity he does not
+need there; `TurnHistory` and its stories stay. The rail's width is the user's: drag its
 left edge or use the arrows, 180-460 px, default 260, per browser
 (`RAIL_WIDTH`). The log keeps about 360 px (`LOG_MIN_PX`), so a narrow
 window shrinks the rail first; the stacked layout hides the handle.
@@ -97,7 +98,6 @@ border; minus 15 under a 1100 px window). Today's switches:
 |---|---|---|
 | VoicePersona | wide (96 px portrait, Mute \| Character, picker under) from 300 | 321 |
 | RailSettings | 84 px label column from 279, 72 below; below 199 labels stack and it folds to its title | 300 / 220 |
-| TurnHistory | below 199 only the count and the bar | 220 |
 | RealtimeToggle | below 230 the word "Context" goes; below 180 "min" reads "m" | 251 / ~195 |
 
 Check a rail change by sweeping the composed rail (`ConversationRail ›

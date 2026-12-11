@@ -20,7 +20,6 @@ import EngineChoice from "./components/EngineChoice.vue";
 import SpeechSettings from "./components/SpeechSettings.vue";
 import HudPanel from "./components/HudPanel.vue";
 import HeaderVoiceControls from "./components/HeaderVoiceControls.vue";
-import TurnHistory from "./components/TurnHistory.vue";
 import ConversationRail from "./components/ConversationRail.vue";
 import RailSettings from "./components/RailSettings.vue";
 import AudioControls from "./components/AudioControls.vue";
@@ -555,10 +554,6 @@ function changeAudio({id,value}: AudioChange) {
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
               <RailSettings :status="status" :devices="devices" :cues-enabled="cuesEnabled" @change="changeAudio" @refresh-devices="loadDevices" />
-              <section class="railbox rail-history">
-                <div class="railtitle">Turn history</div>
-                <TurnHistory :utterances="utterances" />
-              </section>
             </ConversationRail>
           </div>
         </HudPanel>

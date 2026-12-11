@@ -5,7 +5,6 @@ import ConversationLog from "./ConversationLog.vue";
 import ConversationRail from "./ConversationRail.vue";
 import RailSettings from "./RailSettings.vue";
 import RealtimeToggle from "./RealtimeToggle.vue";
-import TurnHistory from "./TurnHistory.vue";
 import VoicePersona from "./VoicePersona.vue";
 import type { AudioChange, AudioControlId } from "./audioControls";
 import { RAIL_WIDTH } from "../composables/useColumnWidth";
@@ -41,7 +40,7 @@ const FEED: Utterance[] = [
  * arrows), or jump to a layout below; mute, change the voice, start real-time, choose settings. */
 export const Live: StoryObj<typeof ConversationRail> = {
   render: () => ({
-    components: { ConversationLog, ConversationRail, RailSettings, RealtimeToggle, TurnHistory, VoicePersona },
+    components: { ConversationLog, ConversationRail, RailSettings, RealtimeToggle, VoicePersona },
     setup() {
       const remount = ref(0);
       function pick(px: number) {
@@ -68,7 +67,6 @@ export const Live: StoryObj<typeof ConversationRail> = {
             @toggle-mute="persona.muted = !persona.muted" @change="persona.voice = $event" @character-change="Object.assign(persona.character, $event)" /></section>
           <section class="railbox"><RealtimeToggle :here="live" :meter="live ? meter : null" :disabled="false" @start="live = true" @stop="live = false" /></section>
           <RailSettings :status="status" :devices="DEVICES" :cues-enabled="cues" @change="change" />
-          <section class="railbox rail-history"><div class="railtitle">Turn history</div><TurnHistory :utterances="FEED" /></section>
         </ConversationRail>
       </div>
       <p style="display:flex;gap:6px;align-items:center;margin:0;font-size:12px;color:var(--muted)">Jump to
