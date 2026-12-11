@@ -20,6 +20,7 @@ import json
 from collections.abc import Callable
 
 from noisy_studio.harness.hook_contract import Delivery, Interpretation
+from noisy_studio.harness.claude_hooks.transcript_titles import TranscriptTitles
 from noisy_studio.harness.base import (
     Capabilities,
     Event,
@@ -36,14 +37,6 @@ from noisy_studio.harness.hook_common import (
 # How long the Stop-hook listener waits for voice before it expires. The
 # registered hook timeout must exceed this (install adds slack).
 DEFAULT_LISTEN_SECONDS = 14400.0  # 4h; U1 showed no platform cap, deaf state covers the rest
-
-
-def _read_file(path: str) -> str:
-    try:
-        with open(path, encoding="utf-8") as handle:
-            return handle.read()
-    except OSError:
-        return ""
 
 
 def title_from_transcript(text: str) -> str:
@@ -79,7 +72,7 @@ class ClaudeHooks:
     def __init__(
         self,
         listen_seconds: float = DEFAULT_LISTEN_SECONDS,
-        read_text: Callable[[str], str] = _read_file,
+        read_text: Callable[[str], str] | None = None,
     ) -> None:
         self.capabilities = Capabilities(
             wake="long_poll",
@@ -88,7 +81,10 @@ class ClaudeHooks:
             mid_turn_delivery=True,
             spawn=True,
         )
+        # Tests hand in a whole transcript as text; the daemon reads the file
+        # incrementally (TranscriptTitles), never all of it per hook event.
         self._read_text = read_text
+        self._titles = TranscriptTitles()
 
     def interpret(self, payload: dict) -> Interpretation:
         if not isinstance(payload, dict):
@@ -163,5 +159,7 @@ class ClaudeHooks:
         if explicit:
             return explicit
         if transcript:
-            return title_from_transcript(self._read_text(transcript))
+            if self._read_text is not None:
+                return title_from_transcript(self._read_text(transcript))
+            return self._titles.title(transcript)
         return ""
