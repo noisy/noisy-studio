@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PRESETS, presetById } from "./presets";
+import { checkTheme } from "./checks";
+import { LEGACY_ACCENTS, PRESETS, presetById } from "./presets";
 import {
   activeValues, discard, edit, INITIAL_STATE, loadState, migrateLegacy, MIGRATED_THEME_ID, nameProblem,
   overwriteSelected, parseState, remove, rename, saveDraft, select, selectedTheme, serialize,
@@ -222,6 +223,12 @@ describe("migrating the accent picker's choice", () => {
   it("keeps both sides when both were picked, periwinkle included", () => {
     const values = selectedTheme(migrateLegacy("rose", "periwinkle")).values;
     expect([values.you.accent, values.agent.accent, values.base]).toEqual(["#ecaabd", "#adb6f5", "classic"]);
+  });
+
+  it.each(Object.keys(LEGACY_ACCENTS))("keeps %s, on either side, readable everywhere: hue clashes warn, contrast never fails", (name) => {
+    for (const values of [selectedTheme(migrateLegacy(name, null)).values, selectedTheme(migrateLegacy(null, name)).values]) {
+      expect(checkTheme(values).filter((i) => i.level === "error").map((i) => i.message)).toEqual([]);
+    }
   });
 
   it("ignores a name it does not know", () => {
