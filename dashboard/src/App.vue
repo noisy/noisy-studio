@@ -90,14 +90,13 @@ function eventTime(ts: number): string {
 const { level } = useMicStream();
 
 
-// A dev instance is any daemon serving off the production port. The marker
-// is deliberately confined to the logo block — the rest of the theme stays
-// production-identical so prod colors can be tested on a local instance.
+// A dev instance is any daemon serving off the production port. The page
+// carries no label for it (the dev app's own yellowish icon says so) and
+// stays production-identical, so prod colors can be tested on it.
 const props = withDefaults(defineProps<{ instancePort?: string }>(), {
   instancePort: () => window.location.port,
 });
 const isDevInstance = computed(() => props.instancePort !== "" && props.instancePort !== "9765");
-const instanceLabel = computed(() => isDevInstance.value ? "DEV INSTANCE" : "");
 
 // Controls: fire the POST, then let the next 400 ms poll reflect reality —
 // no optimistic local state to get out of sync.
@@ -428,7 +427,6 @@ function changeAudio({id,value}: AudioChange) {
                 <div class="sub">Your voice, in the workflow</div>
               </div>
             </div>
-            <div v-if="instanceLabel" class="devbadge" title="Development instance — not production">{{ instanceLabel }}</div>
           </div>
 
           <div class="sysstate">
