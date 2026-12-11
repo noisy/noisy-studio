@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /** The app's mark, recoloured: the exact geometry of desktop/build/icon.svg
- *  (a rounded tile, four rounded bars) with a scheme's colours. A gradient
+ *  (a rounded tile, four rounded bars) with a theme's colours. A gradient
  *  tile runs top-left to bottom-right. Shipping one means editing the two
  *  fills in icon.svg / icon-dev.svg and running desktop/scripts/build-icons.cjs. */
 import { useId } from "vue";
-import type { MarkColors } from "./schemes";
+import type { MarkColors } from "./marks";
 
 withDefaults(defineProps<{ colors: MarkColors; size?: number }>(), { size: 46 });
 const gradient = `mark-${useId()}`;

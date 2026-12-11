@@ -1,0 +1,124 @@
+import type { Meta, StoryObj } from "@storybook/vue3";
+import AgentTabs from "../components/AgentTabs.vue";
+import Companion, { type CompanionAgent, type CompanionMessage } from "../components/Companion.vue";
+import ConversationLog from "../components/ConversationLog.vue";
+import ThemeScope from "../components/ThemeScope.vue";
+import "../styles/companion-window.css";
+import "../styles/dashboard.css";
+import { BASE_IDS } from "../theme/bases";
+import { PRESETS } from "../theme/presets";
+import { SETTLED_AGENTS } from "./agentTabs.fixture";
+import { FEED, LIST_ARGS } from "./themeShowcase.fixture";
+import ThemeShowcase from "./ThemeShowcase.vue";
+
+/** The built-in themes on real screens: the main window with its list,
+ *  conversation and rail, the rail's popovers, the bubbles, the list and
+ *  the widget, each in a ThemeScope - the way the app wears a theme on
+ *  <html>. Each theme fixes its own meaning colours (waiting, mute,
+ *  speaking, thinking): the accent never recolours them.
+ *
+ *  Any other story can wear a theme too, from the Theme toolbar or with
+ *  `&globals=theme:daylight` in its URL. Promoted from Lab/ColorSchemes. */
+const meta: Meta<typeof ThemeShowcase> = {
+  title: "Dashboard/ThemeShowcase",
+  component: ThemeShowcase,
+  parameters: { layout: "fullscreen" },
+  argTypes: {
+    theme: { control: "select", options: [...BASE_IDS] },
+    open: { control: "select", options: [null, "voices", "character"] },
+  },
+};
+export default meta;
+type Story = StoryObj<typeof ThemeShowcase>;
+
+const board = (theme: (typeof BASE_IDS)[number]): Story => ({ args: { theme } });
+
+/** Graphite and pastels, the look before themes. */
+export const Classic = board("classic");
+/** The same graphite, colours woken up: aqua you, pink agent. */
+export const Lift = board("lift");
+/** Warm charcoal; your words on paper, the agent on dark cards. */
+export const Hearth = board("hearth");
+/** Deep blue-teal instead of grey: pink you, aqua agent. */
+export const Tide = board("tide");
+/** Near-black, full chroma: solid lime bubbles, magenta agent. */
+export const Signal = board("signal");
+/** Light mode: warm paper, white panels, blue you, plum agent. */
+export const Daylight = board("daylight");
+
+/** A popover open over the rail, in the theme the Theme toolbar picks
+ *  (or `&globals=theme:signal`). */
+const popover = (open: "voices" | "character"): Story => ({
+  render: (_args, { globals }) => ({
+    components: { ThemeShowcase },
+    setup: () => ({ theme: globals.theme ?? "classic", open }),
+    template: `<ThemeShowcase :theme="theme" :open="open" />`,
+  }),
+});
+/** The voice list open over the rail: it must cover Real-time and Audio
+ *  settings, not slide under them. */
+export const VoiceList = popover("voices");
+/** The Character popover open over the rail. */
+export const Character = popover("character");
+
+/** The bubbles alone, every theme in a row: your bubbles and the agent's
+ *  should differ clearly in each. */
+export const Bubbles: Story = {
+  render: () => ({
+    components: { ConversationLog, ThemeScope },
+    setup: () => ({ presets: PRESETS, FEED }),
+    template: `<div style="display:grid;grid-template-columns:repeat(6, 420px);width:max-content">
+      <ThemeScope v-for="p in presets" :key="p.id" :theme="p.id" style="padding:16px 16px 24px">
+        <h3 style="margin:0 0 12px;font:600 14px var(--sans)">{{ p.name }}</h3>
+        <ConversationLog :utterances="FEED" :playing-id="4" />
+      </ThemeScope>
+    </div>`,
+  }),
+};
+
+/** The conversation list, every theme in a row: amber waits, red is muted
+ *  with unheard messages, green speaks, violet works. Settled is open, for
+ *  the faint ended rows. */
+export const ConversationList: Story = {
+  render: () => ({
+    components: { AgentTabs, ThemeScope },
+    setup: () => ({ presets: PRESETS, LIST_ARGS, SETTLED_AGENTS }),
+    template: `<div style="display:grid;grid-template-columns:repeat(6, 290px);width:max-content">
+      <ThemeScope v-for="p in presets" :key="p.id" :theme="p.id" style="padding:16px 11px">
+        <h3 style="margin:0 0 8px 8px;font:600 14px var(--sans)">{{ p.name }}</h3>
+        <AgentTabs v-bind="LIST_ARGS" :settled-open="true" :settled-agents="SETTLED_AGENTS" />
+      </ThemeScope>
+    </div>`,
+  }),
+};
+
+const WIDGET_FEED: CompanionMessage[] = [
+  { id: 1, role: "claude", text: "I'm ready." },
+  { id: 2, role: "user", text: "Show me the widget in every theme." },
+  { id: 3, role: "claude", text: "Here it is, opaque above and see-through over a desktop below." },
+];
+const WIDGET_AGENTS: CompanionAgent[] = [
+  { name: "stream-day-2", voice: "lux", active: true },
+  { name: "chat", voice: "eve", waiting: 2 },
+  { name: "talk-me-through", voice: "atlas" },
+];
+
+/** The widget in every theme: opaque, then transparent over a light and a
+ *  dark desktop (the frame and bar show on hover; here, always). */
+export const Widget: Story = {
+  render: () => ({
+    components: { Companion, ThemeScope },
+    setup: () => ({ presets: PRESETS, feed: WIDGET_FEED, agents: WIDGET_AGENTS, desktops: ["#e8e4dc", "#23262d"] }),
+    template: `<div style="display:grid;grid-template-columns:repeat(6, 400px);width:max-content">
+      <ThemeScope v-for="p in presets" :key="p.id" :theme="p.id" style="padding:16px;display:grid;gap:12px">
+        <h3 style="margin:0;font:600 14px var(--sans)">{{ p.name }}</h3>
+        <Companion voice="lux" mode="claude" :feed="feed" :agents="agents" :max-height="200" draggable />
+        <div v-for="bg in desktops" :key="bg" :style="{ background: bg, padding: '14px', borderRadius: '8px' }">
+          <div class="companion-transparent"><div class="companion-window" style="height:240px">
+            <div class="companion-host"><Companion voice="lux" mode="idle" :feed="feed" :agents="agents" :max-height="200" draggable /></div>
+          </div></div>
+        </div>
+      </ThemeScope>
+    </div>`,
+  }),
+};

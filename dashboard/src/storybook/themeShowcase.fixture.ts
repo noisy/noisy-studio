@@ -1,12 +1,12 @@
-/** Lab/ColorSchemes: one realistic moment, rendered under every scheme so
- *  they compare like for like. The conversation list reuses the AgentTabs
+/** Dashboard/ThemeShowcase: one realistic moment, rendered under every
+ *  built-in theme so they compare like for like. The conversation list reuses the AgentTabs
  *  fixture and adds what colour has to carry: a muted conversation with
  *  unheard messages (red count), one muted with none (red speaker), waiting
  *  counts and minutes (amber), one row speaking (green), three working
  *  (violet). Folds and the repository style are pinned: left out, AgentTabs
  *  reads the viewer's remembered ones and the board would differ per browser. */
-import { NOW, projectArgs } from "../../storybook/agentTabs.fixture";
-import type { Character, DaemonStatus, Utterance } from "../../types";
+import { NOW, projectArgs } from "./agentTabs.fixture";
+import type { Character, DaemonStatus, Utterance } from "../types";
 
 export const LIST_ARGS = {
   ...projectArgs(false),
@@ -37,10 +37,10 @@ const row = (id: number, fields: Partial<Utterance>): Utterance => ({
 });
 
 export const FEED: Utterance[] = [
-  row(1, { role: "user", status: "delivered", text: "The app looks serious, but sad. Can we try a few colour schemes?", detail: "STT 0.9 s · 5.1 s AUDIO", cost_usd: 0.0004 }),
-  row(2, { voice: "lux", text: "Five of them, side by side in the Lab. Your bubbles and mine should look **clearly different** in each.", detail: "TTS 1.2 s · 7.4 s AUDIO", cost_usd: 0.0031 }),
+  row(1, { role: "user", status: "delivered", text: "The app looks serious, but sad. Can I have themes, and change them?", detail: "STT 0.9 s · 5.1 s AUDIO", cost_usd: 0.0004 }),
+  row(2, { voice: "lux", text: "Six built-in ones. Change any value and it becomes **your** Custom theme, kept under a name.", detail: "TTS 1.2 s · 7.4 s AUDIO", cost_usd: 0.0031 }),
   row(3, { role: "user", status: "delivered", text: "And keep waiting amber, whatever accent I pick.", detail: "STT 0.7 s · 3.2 s AUDIO", cost_usd: 0.0003 }),
-  row(4, { voice: "lux", status: "playing", text: "Meaning colours are fixed per scheme: amber waits, red mutes, green speaks, violet thinks. The accent only paints taste.", detail: "TTS 1.4 s · 9.8 s AUDIO", cost_usd: 0.0042 }),
+  row(4, { voice: "lux", status: "playing", text: "Meaning colours are fixed in every theme: amber waits, red mutes, green speaks, violet thinks. The accent only paints taste.", detail: "TTS 1.4 s · 9.8 s AUDIO", cost_usd: 0.0042 }),
   row(5, { role: "user", status: "recording…", text: "Show me the bold one first, then", detail: "VAD OPEN · 2.4 s", started_at: NOW - 3, updated_at: NOW, committed_at: NOW - 3 }),
 ];
 
