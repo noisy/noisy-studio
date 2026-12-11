@@ -152,7 +152,7 @@ export const BASES: Record<BaseId, Base> = {
   },
   /* Light: rosy linen and plum-grey ink, after Rosé Pine Dawn. */
   linen: {
-    id: "linen", label: "Linen (light)", tone: "light",
+    id: "linen", label: "Rose cream (light)", tone: "light",
     bg0: "#f4ede8", bg1: "#f8f2ec", panel: "#faf4ed", surfaceHover: "#ece2da",
     line: "#e9dfd6", lineStrong: "#cfc3b9", ink: "#3f3a5c", muted: "#625d7d",
     cyan: "#3e5f78", cyanHi: "#243b4f", cyanDim: "#5a7890",
@@ -162,7 +162,7 @@ export const BASES: Record<BaseId, Base> = {
   },
   /* Light: cream paper and black ink, after Flexoki. */
   vellum: {
-    id: "vellum", label: "Vellum (light)", tone: "light",
+    id: "vellum", label: "Parchment (light)", tone: "light",
     bg0: "#f2f0e5", bg1: "#f7f5eb", panel: "#faf8ef", surfaceHover: "#e6e4d9",
     line: "#dad8ce", lineStrong: "#b7b5ac", ink: "#100f0f", muted: "#5c5b56",
     cyan: "#3d4d5c", cyanHi: "#1c2731", cyanDim: "#575653",

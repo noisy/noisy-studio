@@ -29,9 +29,3 @@ export const Overview: Story = {
     template: `<div style="width:max-content"><PresetRow v-for="id in ids" :key="id" :theme="id" /></div>`,
   }),
 };
-
-/** One preset's row, to look at it alone. */
-export const One: Story = {
-  args: { theme: "velvet" },
-  argTypes: { theme: { control: "select", options: [...NEW_PRESET_IDS] } },
-};

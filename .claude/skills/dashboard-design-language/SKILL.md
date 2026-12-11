@@ -45,9 +45,13 @@ refused (`src/theme/checks.ts`).
     2.3 is the original complaint.
   - Lightness survives colour-blindness and the see-through widget; two
     pastel hues of equal lightness merge under deuteranopia.
-  - On a dark theme, the dimmest swatch (magenta) caps the tint. Above
-    about 18%, or on a bubble lighter than about L 0.25, the editor
-    strikes most swatches out. A preset should refuse at most one.
+  - On a dark theme, the dimmest swatch (magenta) sets two limits.
+    - **Bubble lightness.** A base whose bubble is lighter than about
+      OKLCH L 0.26 fails the swatch spec outright: magenta at 8% no
+      longer reads as a name in the see-through widget. `#20242c`
+      (L 0.260) reads at 4.53:1; `#22262e` (L 0.268) at 4.39:1.
+    - **Tint strength.** A tint above about 18% greys most swatches out
+      in the editor. A preset should refuse at most one.
 - **No colour literals in components.** A literal is graphite on
   Daylight's paper. Use a token or a `color-mix` of one. Inside a bubble,
   Bubble.vue swaps in the speaker's own ink and meaning shades (`--you-*`,
