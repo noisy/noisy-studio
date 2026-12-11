@@ -24,10 +24,11 @@ widget, the Theme toolbar of every story. Where to look:
 - `Dashboard/AppearanceSettings › ToolbarTheme`: the settings page with the
   toolbar's theme chosen.
 
-No framework code changed: the review moved preset values and three base
-values (Hearth's paper and bubble, Daylight's panel). Classic is the
-default, so its new bubbles are also in `styles/tokens.css`, which paints
-it before the app runs.
+No framework code changed. The review moved preset values and five base
+values in two bases: Hearth's paper, bubble and edge, and Daylight's card
+surface and panel. A theme of yours standing on Hearth's or Daylight's
+base moves with them. Classic is the default, so its new bubbles are also
+in `styles/tokens.css`, which paints it before the app runs.
 
 ## Keep or merge: three near-duplicate pairs
 
@@ -119,7 +120,7 @@ notched corner, the agent's portrait, and the name in each bubble.
 | Inkwell | `#22222a` / `#343a4a` | 9.5 | 9.4 | 8.7 | magenta, on the agent's side |
 | Grove | `#31403c` / `#202523` | 9.9 *(was 8.6)* | 9.8 *(8.4)* | 8.9 *(7.6)* | magenta, on your side |
 | Fjord | `#323f48` / `#23252e` | 9.4 | 9.3 | 8.7 | magenta, on your side |
-| Hearth | `#ebe1cf` / `#25221e` | 65.9 | 65.6 | 61.1 | none |
+| Hearth | `#ebe1cf` / `#221d19` | 67.8 | 67.6 | 62.7 | none |
 | Tide | `#17232e` / `#1c3d48` | 9.2 *(was 4.3)* | 8.9 *(0.7)* | 8.5 *(4.1)* | magenta, on the agent's side |
 | Signal | `#c6f432` / `#1b1821` | 72.3 | 71.9 | 66.9 | none |
 | Lift | `#243c44` / `#211f26` | 10.1 *(was 5.6)* | 9.4 *(2.6)* | 9.3 *(5.2)* | magenta, on your side |
@@ -327,7 +328,7 @@ colour.
 | Surfaces | page `#1b1714`, panel `#28221e`, selected row `#362e28`, bubble `#221d19`, line `#40372f` |
 | Text | ink `#f6efe6`, muted `#b9ad9f`, chrome `#a9c0f0` |
 | You | `#f19ac4` on paper (`#ebe1cf`) → your name in deep rose `#6c214a` |
-| Agent | `#80d1cb` tinted 3% → bubble `#25221e` |
+| Agent | `#80d1cb` tinted 0% → bubble `#221d19` |
 | Meanings | waiting `#f4b54a`, mute `#ff8274`, speaking `#86d69c`, thinking `#bba5ff` |
 
 **Changed:**
@@ -337,12 +338,13 @@ colour.
   paper, quieter on a dark page.
 - **The agent's card was cold.** Aqua at 7% in warm charcoal made a grey-green
   card, and the aqua name fought the brown. The agent now takes the teal
-  swatch at 3%: its card is the warm charcoal itself, its name a softer teal.
+  swatch at 0%: its card is the warm charcoal itself, its name a softer teal.
 - **Edges were loud.** A tinted bubble's edge took 40% of its accent; it
   takes 22% now, like the other bases.
 - **Tinted bubbles sink a step.** They mixed into the panel's own colour, so
   a quiet card was the panel. They mix into the page's second step
-  (`#221d19`) now.
+  (`#221d19`) now, and the agent's card sits a step below the panel (ΔE 2.2,
+  as on Classic).
 
 ### Tide: deep water (dark)
 

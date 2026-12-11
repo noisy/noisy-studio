@@ -55,7 +55,7 @@ export const PRESETS: Preset[] = [
   {
     id: "hearth", name: "Hearth",
     idea: "A warm room: your words on cream paper, the agent on dark cards under a teal name.",
-    values: { base: "hearth", you: side("#f19ac4", "paper", 0), agent: side("#80d1cb", "tint", 3) },
+    values: { base: "hearth", you: side("#f19ac4", "paper", 0), agent: side("#80d1cb", "tint", 0) },
   },
   {
     id: "tide", name: "Tide",
