@@ -66,6 +66,7 @@ async function save() {
 h3 { font-size:15px; margin:0 0 6px; }
 .help { margin:0 0 10px; font-size:12px; line-height:1.5; color:var(--muted); }
 textarea { box-sizing:border-box; width:100%; padding:8px 10px; resize:vertical; font:12px/1.6 var(--mono); color:var(--ink); background:var(--panel-solid); border:1px solid var(--line); border-radius:6px; }
+textarea::placeholder { color:var(--muted); }
 .row { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:8px; }
 .count { font-size:11px; color:var(--muted); }
 .count.over { color:var(--waiting); }

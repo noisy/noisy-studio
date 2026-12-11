@@ -75,6 +75,8 @@ function onKeydown(event: KeyboardEvent) {
    panel around it, so the box reads as a field rather than more panel. */
 textarea { box-sizing:border-box; width:100%; padding:8px 10px; resize:none; font:13px/1.45 var(--sans); color:var(--ink); background:var(--bg0); border:1px solid var(--line-strong); border-radius:8px; }
 textarea:focus { outline:none; border-color:var(--line-strong); }
+/* The browser's own placeholder grey fell under 4.5:1 in every theme; muted is checked per theme. */
+textarea::placeholder { color:var(--muted); }
 .actions { display:flex; gap:6px; align-items:center; }
 .send { min-height:36px; padding:0 14px; font:12px var(--sans); color:var(--ink); background:var(--surface-hover); border:1px solid var(--line-strong); border-radius:8px; cursor:pointer; }
 .send:disabled { opacity:.5; cursor:default; }
