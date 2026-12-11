@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASES, BASE_IDS, MEANINGS } from "./bases";
 import { checkTheme } from "./checks";
-import { contrast, hueGap } from "./colour";
+import { contrast, hueGap, toOklch } from "./colour";
 import { PRESETS, presetById, SWATCHES, swatchesFor } from "./presets";
-import { SEE_THROUGH, themeTokens } from "./tokens";
+import { bubbleBackgrounds, SEE_THROUGH, themeTokens } from "./tokens";
 import type { ThemeValues } from "./types";
 
 const describeIssues = (values: ThemeValues) => checkTheme(values).map((i) => `${i.level} ${i.code}`);
@@ -72,6 +72,19 @@ describe("bubbles", () => {
   it("gives a tinted bubble the page's own ink", () => {
     const { vars } = themeTokens(presetById("lift")!.values);
     expect([vars["--you-ink"], vars["--agent-green"]]).toEqual([vars["--ink"], vars["--green"]]);
+  });
+
+  // OKLab distance ×100. Your bubbles and the agent's must differ at a glance,
+  // mostly in lightness: it survives colour-blindness and the see-through
+  // widget, where 6% of the desktop shows through and costs a little.
+  const oklab = (hex: string) => { const { l, c, h } = toOklch(hex); const r = (h * Math.PI) / 180; return [l, c * Math.cos(r), c * Math.sin(r)]; };
+  const deltaE = (a: string, b: string) => { const [p, q] = [oklab(a), oklab(b)]; return 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+
+  it.each(PRESETS.map((p) => p.id))("%s: your bubbles and the agent's are ΔE 8 apart, 7.5 in the see-through widget", (id) => {
+    const { vars } = themeTokens(presetById(id)!.values);
+    const [you, agent] = [bubbleBackgrounds(vars["--accent-surface"]), bubbleBackgrounds(vars["--agent-surface"])];
+    const [opaque, ...seeThrough] = you.map((surface, i) => deltaE(surface, agent[i]));
+    expect([opaque >= 8, Math.min(...seeThrough) >= 7.5], `ΔE ${opaque.toFixed(1)}, see-through ${Math.min(...seeThrough).toFixed(1)}`).toEqual([true, true]);
   });
 
   it("tells Classic's speakers apart: your teal card, the agent's quiet one (they were 8% and 5%, all but equal)", () => {

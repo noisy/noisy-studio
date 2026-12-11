@@ -60,7 +60,7 @@ export const PRESETS: Preset[] = [
   {
     id: "grove", name: "Grove",
     idea: "An evening forest: cream ink, your words in sage teal, the agent in blossom.",
-    values: { base: "grove", you: side("#a0dccf", "tint", 16), agent: side("#ebb0cc", "tint", 4) },
+    values: { base: "grove", you: side("#a0dccf", "tint", 16), agent: side("#ebb0cc", "tint", 2) },
   },
   {
     id: "inkwell", name: "Inkwell",
