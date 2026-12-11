@@ -1277,6 +1277,9 @@ class ListenerState:
     def record_delivery(self, speech: Speech, receipt: Receipt) -> None:
         if receipt.conversation != speech.conversation or receipt.utterance_id != speech.utterance_id:
             raise ValueError("provider receipt does not match the submitted utterance")
+        from noisy_studio.harness import delivery_log
+        delivery_log.record("provider_receipt", conversation=delivery_log.short(speech.conversation),
+                            utterance=speech.utterance_id, state=receipt.state, detail=str(receipt.detail or "")[:120])
         if not self.conversations.providers.for_conversation(speech.conversation):
             return
         with self._lock:

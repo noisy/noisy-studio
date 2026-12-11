@@ -9,6 +9,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from noisy_studio import harness
+from noisy_studio.harness import delivery_log
 from noisy_studio.harness.provider import Registration
 
 if TYPE_CHECKING:
@@ -108,7 +109,23 @@ def _apply_harness_event(
             response["listener_id"] = registry.listener_started(key, window=window)
             response["listen_seconds"] = window
             response["harness"] = name
+    _record_event(payload, key, provider, response)
     return response
+
+
+def _record_event(payload: dict, key: str, provider, response: dict) -> None:
+    """Which way this hook was sent: drain itself, listen, or leave it to the provider."""
+    delivery_log.record(
+        "hook_event",
+        event=payload.get("hook_event_name"), tool=str(payload.get("tool_name") or "")[-24:],
+        conversation=delivery_log.short(key), session=delivery_log.short(payload.get("session_id")),
+        provider=type(provider).__name__ if provider is not None else None,
+        hook_pickup=provider.allows_hook_pickup if provider is not None else None,
+        socket_given=isinstance(payload.get("noisy_studio_connection"), dict) and bool(payload["noisy_studio_connection"].get("socket")),
+        identity=bool(response.get("speech_identity")), may_drain=response.get("may_drain"),
+        listener=response.get("listener"), listener_id=response.get("listener_id"),
+        wake_delivery=bool(response.get("wake_delivery")) if "wake_delivery" in response else None,
+    )
 
 
 def _render_for(state: ListenerState, key: str, messages: list[str], moment: str) -> dict | None:
@@ -133,16 +150,21 @@ def _render_delivery(state: ListenerState, key: str, transcripts: list[dict], mo
     return _render_for(state, key, [t["text"] for t in transcripts], moment)
 
 
+def _stand_down(agent: str | None, listener_id: str | None, reason: str) -> dict:
+    delivery_log.record("drain_stand_down", conversation=delivery_log.short(agent), listener_id=listener_id, reason=reason)
+    return {"transcripts": [], "nudge": None, "stand_down": True}
+
+
 def drain(state: ListenerState, agent: str | None, listener_id: str | None) -> dict:
     provider = state.conversations.providers.for_conversation(agent or "")
     if agent is None and any(not state.conversations.providers.for_conversation(key).allows_hook_pickup
                              for key in state.conversations.keys()
                              if state.conversations.providers.for_conversation(key) is not None):
-        return {"transcripts": [], "nudge": None, "stand_down": True}
+        return _stand_down(agent, listener_id, "no conversation named; a provider delivers")
     if provider is not None and not provider.allows_hook_pickup:
-        return {"transcripts": [], "nudge": None, "stand_down": True}
+        return _stand_down(agent, listener_id, "the provider delivers, not hooks")
     if listener_id and not state.conversations.listener_alive(agent or "", listener_id):
-        return {"transcripts": [], "nudge": None, "stand_down": True}
+        return _stand_down(agent, listener_id, "listener replaced or gone")
     conversation = state.conversations.get(agent or "")
     hidden = bool(conversation and conversation.hidden)
     # Even an unnamed legacy poll can collect journaled speech. Group by
@@ -177,6 +199,12 @@ def drain(state: ListenerState, agent: str | None, listener_id: str | None) -> d
             state.add_event('delivery_storage_error', 'Hook pickup completed; its final receipt could not be saved')
     nudge = state.pop_due_nudge(agent) if agent else None
     moment = "wake" if listener_id else "mid_turn"
+    if transcripts:
+        delivery_log.record(
+            "drain_handout", conversation=delivery_log.short(agent), listener_id=listener_id, moment=moment,
+            utterances=[t["utterance_id"] for t in transcripts],
+            provider=type(provider).__name__ if provider is not None else None,
+        )
     return {
         "transcripts": transcripts,
         "nudge": nudge,

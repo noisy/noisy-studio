@@ -21,6 +21,7 @@ import time
 from urllib.parse import quote
 
 import _client
+import _hook_log
 import _registration_retry
 
 POLL_INTERVAL_SECONDS = 0.5
@@ -42,6 +43,19 @@ def read_payload() -> dict:
 
 def run(harness: str, payload: dict, listen_seconds: float | None = None) -> int:
     """Handle one hook invocation; returns the process exit code."""
+    _hook_log.begin(payload)
+    code = None
+    try:
+        code = _run(harness, payload, listen_seconds)
+        return code
+    except BaseException as error:
+        _hook_log.note("failed", error=type(error).__name__)
+        raise
+    finally:
+        _hook_log.note("exit", code=code)
+
+
+def _run(harness: str, payload: dict, listen_seconds: float | None = None) -> int:
     import _provider_usage
     provider = {"claude-hooks": "claude", "codex-hooks": "codex"}.get(harness)
     if provider:
@@ -52,6 +66,11 @@ def run(harness: str, payload: dict, listen_seconds: float | None = None) -> int
     reply = _client.post("/harness/event", body)
     if reply is None:
         reply = _registration_retry.wait_for_daemon(body, listen_seconds)
+    _hook_log.note(
+        "reply", daemon=reply is not None, error=bool(reply and "error" in reply),
+        identity=bool(reply and reply.get("speech_identity")), may_drain=bool(reply and reply.get("may_drain")),
+        listener=(reply or {}).get("listener"), wake=bool(reply and reply.get("wake_delivery")),
+    )
     event_name = str(payload.get("hook_event_name") or "")
     tool_name = str(payload.get("tool_name") or "")
     identity_call = event_name == "PreToolUse" and "noisy" in tool_name and (
@@ -71,6 +90,7 @@ def run(harness: str, payload: dict, listen_seconds: float | None = None) -> int
                 "permissionDecisionReason": message,
             }
         print(json.dumps(output))
+        _hook_log.note("printed", what="refusal")
         return 0
 
     if harness == "codex-hooks" and reply.get("conversation") and not reply.get("participant"):
@@ -91,6 +111,7 @@ def run(harness: str, payload: dict, listen_seconds: float | None = None) -> int
         print(json.dumps({'systemMessage': delivery['system_message'], 'hookSpecificOutput': {
             'hookEventName': event_name, 'additionalContext': delivery['context'],
         }}))
+        _hook_log.note("printed", what="wake_delivery")
         return 0
     if reply.get("registration_context") and event_name in ("SessionStart", "UserPromptSubmit"):
         print(json.dumps({"hookSpecificOutput": {
@@ -132,6 +153,7 @@ def _pre_tool_use(payload: dict, reply: dict) -> int:
         voice = str(arguments.get("voice_id") or "") or "voice"
         output["systemMessage"] = f"🔊 {voice}: „{text}”"
     print(json.dumps(output))
+    _hook_log.note("printed", what="identity")
     return 0
 
 
@@ -144,6 +166,8 @@ def _drain(conversation: str, listener_id: str | None) -> dict | None:
 
 def _deliver_mid_turn(reply: dict) -> int:
     drained = _drain(reply["conversation"], None)
+    _hook_log.note("drained", moment="mid_turn", utterances=[t.get("utterance_id") for t in (drained or {}).get("transcripts") or []],
+                   stand_down=bool(drained and drained.get("stand_down")))
     if not drained:
         return 0
     delivery = drained.get("delivery")
@@ -162,6 +186,7 @@ def _deliver_mid_turn(reply: dict) -> int:
         "additionalContext": "\n\n".join(parts),
     }
     print(json.dumps(output))
+    _hook_log.note("printed", what="mid_turn_delivery" if delivery else "nudge")
     return 0
 
 
@@ -172,18 +197,22 @@ def _listen(reply: dict) -> int:
     if window <= 0:
         return 0
     deadline = time.time() + window
+    _hook_log.note("listening", window=window, listener_id=listener_id)
     while time.time() < deadline:
         drained = _drain(conversation, listener_id)
         if drained is None:
             time.sleep(POLL_INTERVAL_SECONDS)
             continue
         if drained.get("stand_down"):
+            _hook_log.note("stand_down", listener_id=listener_id)
             return 0  # a newer listener took over - this one's job is done
         if drained.get("transcripts"):
+            _hook_log.note("drained", moment="wake", utterances=[t.get("utterance_id") for t in drained["transcripts"]])
             texts = [t["text"] for t in drained["transcripts"]]
             texts.extend(_collect_continuation(conversation, listener_id))
             return _wake(conversation, reply.get("harness", ""), texts, drained)
         time.sleep(POLL_INTERVAL_SECONDS)
+    _hook_log.note("listen_timeout", listener_id=listener_id)
     _client.post(
         "/harness/listener",
         {"conversation": conversation, "listener_id": listener_id, "reason": "timeout"},
@@ -236,4 +265,5 @@ def _wake(conversation: str, harness: str, texts: list[str], first_drain: dict) 
     _client.post("/activity", {"agent": conversation, "text": "THINKING…"}, timeout=0.3)
     print(json.dumps({"systemMessage": delivery["system_message"]}))
     print(delivery["context"], file=sys.stderr)
+    _hook_log.note("printed", what="wake", exit_code=int(delivery.get("exit_code", 2)), parts=len(texts))
     return int(delivery.get("exit_code", 2))

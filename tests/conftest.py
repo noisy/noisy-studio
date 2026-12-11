@@ -9,3 +9,5 @@ import os
 import tempfile
 
 os.environ["NOISY_STUDIO_CONFIG_DIR"] = tempfile.mkdtemp(prefix="noisy-studio-tests-")
+# The hooks' delivery trail too, or hook tests would write into ~/Library/Logs.
+os.environ["NOISY_STUDIO_HOOK_LOG"] = os.path.join(os.environ["NOISY_STUDIO_CONFIG_DIR"], "hooks.jsonl")
