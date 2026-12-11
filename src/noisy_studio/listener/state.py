@@ -91,7 +91,10 @@ def speaker_key(name: str) -> str:
 def hash_pick(seed: str, pool: tuple[str, ...]) -> str:
     # crc32, not hash(): stable across daemon restarts (PYTHONHASHSEED).
     return pool[zlib.crc32(seed.encode()) % len(pool)]
-DEFAULT_SPEED = 1.0
+# What a new conversation's voice starts at (Settings › Default speed, a
+# little faster than the voice's own pace); each conversation keeps its own
+# speed in its character afterwards, so changing the default moves no one.
+DEFAULT_SPEED = 1.2
 MIN_SPEED, MAX_SPEED = 0.7, 1.5
 DEFAULT_END_SILENCE_MS = 2000
 # Not below half a second: zero (and anything near it) ended an Auto turn at
@@ -250,6 +253,7 @@ class ListenerState:
         self._tts_mode = "live"
         self._end_silence_ms = DEFAULT_END_SILENCE_MS
         self._realtime_end_silence_ms = DEFAULT_REALTIME_END_SILENCE_MS
+        self._default_speed = DEFAULT_SPEED
         self._max_utterance_ms = DEFAULT_MAX_UTTERANCE_MS
         self._mic_sensitivity = DEFAULT_MIC_SENSITIVITY
         self._diagnostic_checks: dict | None = None  # live xAI check results
@@ -308,6 +312,9 @@ class ListenerState:
             seeded = dict(self._characters[""])
             if key:
                 seeded["voice"] = self._claim_voice_locked(key, VOICE_POOL, hash_pick)
+                # The speed the default is set to right now - not whatever
+                # the shared bucket happened to keep.
+                seeded["speed"] = self._default_speed
             self._characters[key] = seeded
         return key
 
@@ -629,6 +636,17 @@ class ListenerState:
                 MIN_REALTIME_END_SILENCE_MS, min(MAX_REALTIME_END_SILENCE_MS, int(value))
             )
             return self._realtime_end_silence_ms
+
+    @property
+    def default_speed(self) -> float:
+        """The speed a new conversation starts at; each keeps its own after."""
+        with self._lock:
+            return self._default_speed
+
+    def set_default_speed(self, value: float) -> float:
+        with self._lock:
+            self._default_speed = round(max(MIN_SPEED, min(MAX_SPEED, float(value))), 2)
+            return self._default_speed
 
     def set_diagnostic_checks(self, checks: dict | None) -> None:
         """Live per-endpoint xAI check results (partial while running) —

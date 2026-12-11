@@ -460,7 +460,7 @@ def test_resolve_options_uses_auto_language_when_nothing_configured(monkeypatch)
 
     resolved = speech.resolve_options(state)
 
-    assert resolved == ("carina", "auto", 1.0)
+    assert resolved == ("carina", "auto", 1.2)
 
 
 def test_resolve_options_uses_the_speaking_agents_character():

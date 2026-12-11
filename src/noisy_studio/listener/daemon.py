@@ -494,6 +494,8 @@ def run(config: VadConfig | None = None) -> None:
             state.set_end_silence_ms(saved["end_silence_ms"])
         if "realtime_end_silence_ms" in saved:
             state.set_realtime_end_silence_ms(saved["realtime_end_silence_ms"])
+        if "default_speed" in saved:
+            state.set_default_speed(saved["default_speed"])
         if "realtime_idle_minutes" in saved:
             state.set_realtime_idle_minutes(saved["realtime_idle_minutes"])
         if "realtime_delivery" in saved:

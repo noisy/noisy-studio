@@ -856,3 +856,20 @@ def test_real_time_end_silence_has_its_own_range_with_zero_allowed(asked, kept):
     default = state.realtime_end_silence_ms
 
     assert (default, state.set_realtime_end_silence_ms(asked), state.end_silence_ms) == (500, kept, 2000)
+
+
+@pytest.mark.parametrize(("asked", "kept"), [(0.5, 0.7), (1.0, 1.0), (3, 1.5)])
+def test_default_speed_starts_at_one_point_two_and_stays_in_the_voice_range(asked, kept):
+    state = ListenerState()
+    default = state.default_speed
+
+    assert (default, state.set_default_speed(asked)) == (1.2, kept)
+
+
+def test_a_new_conversation_starts_at_the_default_speed_of_that_moment():
+    # Changing the default moves no conversation that already has a speed.
+    state = ListenerState()
+    state.set_character({"speed": 0.9}, "older")
+    state.set_default_speed(1.4)
+
+    assert (state.character("older")["speed"], state.character("newer")["speed"]) == (0.9, 1.4)

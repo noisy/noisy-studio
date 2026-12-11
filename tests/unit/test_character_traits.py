@@ -20,14 +20,14 @@ def test_character_input_preserves_behavior_under_canonical_trait_names(values, 
 
     assert actual == {
         "humor": 20, "honesty": 60, "verbosity": verbosity,
-        "talkative": talkative, "voice": "carina", "speed": 1.0,
+        "talkative": talkative, "voice": "carina", "speed": 1.2,
     }
 
 
 def test_default_character_matches_the_existing_visible_slider_values():
     assert ListenerState().character() == {
         "humor": 20, "honesty": 60, "verbosity": 40,
-        "talkative": 40, "voice": "carina", "speed": 1.0,
+        "talkative": 40, "voice": "carina", "speed": 1.2,
     }
 
 

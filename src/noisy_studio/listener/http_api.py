@@ -407,6 +407,7 @@ def save_settings(state: ListenerState) -> None:
                 {
                     "end_silence_ms": state.end_silence_ms,
                     "realtime_end_silence_ms": state.realtime_end_silence_ms,
+                    "default_speed": state.default_speed,
                     "max_utterance_ms": state.max_utterance_ms,
                     "mic_sensitivity": state.mic_sensitivity,
                     "smart_turn": state.smart_turn,
@@ -604,6 +605,7 @@ def status_payload(state: ListenerState) -> dict:
                             "tts_mode": state.tts_mode,
                             "end_silence_ms": state.end_silence_ms,
                             "realtime_end_silence_ms": state.realtime_end_silence_ms,
+                            "default_speed": state.default_speed,
                             "max_utterance_ms": state.max_utterance_ms,
                             "mic_sensitivity": state.mic_sensitivity,
                             "smart_turn": state.smart_turn,
@@ -1140,6 +1142,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     result["realtime_end_silence_ms"] = state.set_realtime_end_silence_ms(
                         body["realtime_end_silence_ms"]
                     )
+                if "default_speed" in body:
+                    try:
+                        result["default_speed"] = state.set_default_speed(body["default_speed"])
+                    except (ValueError, TypeError, OverflowError):
+                        self._respond({"error": "default_speed must be a number"}, status=400)
+                        return
                 if "mic_sensitivity" in body:
                     result["mic_sensitivity"] = state.set_mic_sensitivity(
                         body["mic_sensitivity"]
