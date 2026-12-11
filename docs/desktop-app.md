@@ -100,4 +100,4 @@ Storybook, not a launch check.
 
 ## Zoom
 
-Ctrl+= (or Ctrl++) zooms in, Ctrl+- zooms out and Ctrl+0 returns to actual size, like a web page. Only Control works; Command does not. The dashboard and the widget zoom together, in steps from 67% to 200%. The level is remembered in the profile (`zoom.json`). It is Electron's native zoom (`desktop/zoom.js`, which catches the keys in `before-input-event`), so a zoomed-out dashboard still fills its window; scaling the page with CSS left dead space at the bottom. In a browser, the browser's own zoom applies.
+Command+= (or Command++) zooms in, Command+- zooms out and Command+0 returns to actual size, like a web page or VS Code. Control does nothing. The dashboard and the widget zoom together, in steps from 67% to 200%. The level is remembered in the profile (`zoom.json`). It is Electron's native zoom (`desktop/zoom.js`, which catches the keys in `before-input-event`), so a zoomed-out dashboard still fills its window; scaling the page with CSS left dead space at the bottom. In a browser, the browser's own zoom applies.

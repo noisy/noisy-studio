@@ -64,7 +64,7 @@ if (process.env.NOISY_SMOKE) {
   // the profile lock would make the second instance exit before it prints.
   app.setPath("userData", require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "noisy-smoke-")));
 }
-// Ctrl +/-/0: the dashboard and the widget zoom together, remembered in the
+// Command +/-/0: the dashboard and the widget zoom together, remembered in the
 // profile. Created with the first window: the profile path must not be read
 // before Electron is ready.
 let zoom = null;

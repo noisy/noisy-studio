@@ -4,10 +4,10 @@ const { createZoom, nextZoom, zoomDirection } = require("./zoom");
 
 const key = (keyName, mods = {}) => ({ type: "keyDown", key: keyName, control: false, meta: false, alt: false, ...mods });
 
-test("only Control with = + - 0 zooms; Command does not", () => {
+test("only Command with = + - 0 zooms; Control does not", () => {
   assert.deepEqual(
-    [key("=", { control: true }), key("+", { control: true }), key("-", { control: true }), key("0", { control: true }),
-      key("=", { meta: true }), key("=", { control: true, meta: true }), key("="), { ...key("=", { control: true }), type: "keyUp" }]
+    [key("=", { meta: true }), key("+", { meta: true }), key("-", { meta: true }), key("0", { meta: true }),
+      key("=", { control: true }), key("=", { control: true, meta: true }), key("="), { ...key("=", { meta: true }), type: "keyUp" }]
       .map(zoomDirection),
     [1, 1, -1, 0, null, null, null, null]);
 });
@@ -36,9 +36,9 @@ test("the dashboard and the widget zoom together and the level is remembered", (
   let prevented = 0;
   const press = (input) => dashboard.handlers["before-input-event"]({ preventDefault: () => (prevented += 1) }, input);
 
-  press(key("-", { control: true }));
-  press(key("-", { control: true }));
-  press(key("-", { meta: true }));  // Command: left alone
+  press(key("-", { meta: true }));
+  press(key("-", { meta: true }));
+  press(key("-", { control: true }));  // Control: left alone
 
   const reopened = createZoom({ file: "/profile/zoom.json", fs });
   assert.deepEqual([dashboard.zoom, widget.zoom, prevented, reopened.factor()], [0.8, 0.8, 2, 0.8]);
