@@ -17,7 +17,7 @@ const STATUS = {
 const DEVICES = [{ name: "Jabra Link 380", default: true }, { name: "MacBook Pro Microphone", default: false }, { name: "Elgato Wave:3 USB Condenser Microphone (Cam Link)", default: false }];
 // Which status field each control changes, so the story answers like the daemon.
 const STATUS_KEYS: Partial<Record<AudioControlId, string>> = {
-  microphone: "input_device", language: "language", turn: "detection_mode", agent: "tts_mode", recognition: "mode", length: "max_utterance_ms",
+  microphone: "input_device", language: "language", turn: "detection_mode", agent: "tts_mode", speed: "default_speed", recognition: "mode", length: "max_utterance_ms",
   silence: "end_silence_ms", liveSilence: "realtime_end_silence_ms", sensitivity: "mic_sensitivity", smart: "smart_turn", liveIdle: "realtime_idle_minutes", liveDelivery: "realtime_delivery",
 };
 

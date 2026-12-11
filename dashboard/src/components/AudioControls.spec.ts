@@ -55,3 +55,14 @@ describe('Real-time end silence', () => {
     expect([options[0], (row.get('select').element as HTMLSelectElement).value, w.emitted('change')]).toEqual(['0', '0', [[{ id: 'liveSilence', value: '0' }]]]);
   });
 });
+
+describe('Default speed', () => {
+  it('starts at 1.2× and sets the speed new conversations start at', async () => {
+    const w = mount(AudioControls, { props: { status: {} as DaemonStatus } });
+    const row = w.findAll('.audio-row').find(r => r.text().includes('Default speed'))!;
+    const shown = (row.get('select').element as HTMLSelectElement).selectedOptions[0].text;
+    await row.get('select').setValue('1.4');
+
+    expect([shown, w.emitted('change')]).toEqual(['1.2×', [[{ id: 'speed', value: '1.4' }]]]);
+  });
+});

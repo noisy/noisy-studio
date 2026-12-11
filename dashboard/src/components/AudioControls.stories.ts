@@ -9,11 +9,11 @@ export default {title:'Dashboard/AudioControls',component:AudioControls} satisfi
 function interactive(width: number): StoryObj {
   return {render:() => ({components:{AudioControls},setup(){
     const cues=ref(true);
-    const status=ref({input_device:'',language:'en',detection_mode:'auto',tts_mode:'live',mode:'live',end_silence_ms:2000,mic_sensitivity:50,smart_turn:0} as DaemonStatus);
+    const status=ref({input_device:'',language:'en',detection_mode:'auto',tts_mode:'live',mode:'live',end_silence_ms:2000,default_speed:1.2,mic_sensitivity:50,smart_turn:0} as DaemonStatus);
     function change({id,value}:AudioChange){
       if(id==='cues'){cues.value=value==='on';return;}
-      const keys={microphone:'input_device',language:'language',turn:'detection_mode',agent:'tts_mode',recognition:'mode',length:'max_utterance_ms',silence:'end_silence_ms',liveSilence:'realtime_end_silence_ms',sensitivity:'mic_sensitivity',smart:'smart_turn',liveIdle:'realtime_idle_minutes',liveDelivery:'realtime_delivery'};
-      status.value={...status.value,[keys[id]]:['length','silence','sensitivity','smart','liveIdle'].includes(id)?Number(value):value};
+      const keys={microphone:'input_device',language:'language',turn:'detection_mode',agent:'tts_mode',speed:'default_speed',recognition:'mode',length:'max_utterance_ms',silence:'end_silence_ms',liveSilence:'realtime_end_silence_ms',sensitivity:'mic_sensitivity',smart:'smart_turn',liveIdle:'realtime_idle_minutes',liveDelivery:'realtime_delivery'};
+      status.value={...status.value,[keys[id]]:['speed','length','silence','liveSilence','sensitivity','smart','liveIdle'].includes(id)?Number(value):value};
     }
     return {cues,status,change,width:width+'px'};
   },template:`<div :style="{width,maxWidth:'100%'}"><AudioControls :status="status" :cues-enabled="cues" @change="change" /></div>`})};
