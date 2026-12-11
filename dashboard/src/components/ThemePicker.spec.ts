@@ -18,14 +18,14 @@ describe("ThemePicker", () => {
     const wrapper = mount(ThemePicker);
     expect([names(wrapper, "Built-in themes"), checked(wrapper), wrapper.find('[aria-label="Your themes"]').exists()])
       .toEqual([[
-        "Classic", "Lift", "Hearth", "Tide", "Signal", "Velvet", "Fjord", "Grove", "Inkwell",
-        "Daylight", "Porcelain", "Linen", "Vellum",
+        "Classic", "Velvet", "Inkwell", "Grove", "Fjord", "Hearth", "Tide", "Signal", "Lift",
+        "Porcelain", "Vellum", "Linen", "Daylight",
       ], ["Classic"], false]);
   });
 
   it("chooses a theme with a click", async () => {
     const wrapper = mount(ThemePicker);
-    await wrapper.findAll(".card")[4].trigger("click");
+    await wrapper.findAll(".card").find((c) => c.get(".name").text() === "Signal")!.trigger("click");
     expect([theme.selected.value.id, checked(wrapper)]).toEqual(["signal", ["Signal"]]);
   });
 

@@ -28,9 +28,24 @@ export const PRESETS: Preset[] = [
     values: { base: "classic", you: side("#80d1cb", "tint", 16), agent: side("#e9a6d6", "tint", 0) },
   },
   {
-    id: "lift", name: "Lift",
-    idea: "Classic's graphite with every colour woken up: your words on aqua, the agent's name in pink.",
-    values: { base: "lift", you: side("#4fd0e6", "tint", 18), agent: side("#f58bd0", "tint", 3) },
+    id: "velvet", name: "Velvet",
+    idea: "Plum dusk: your words in dusty rose, the agent in sea-foam on a quiet card.",
+    values: { base: "velvet", you: side("#f2b8d4", "tint", 18), agent: side("#9ccfd8", "tint", 5) },
+  },
+  {
+    id: "inkwell", name: "Inkwell",
+    idea: "Sumi ink and parchment: the agent speaks on wave blue, you in parchment.",
+    values: { base: "inkwell", you: side("#dad6c2", "tint", 3), agent: side("#a2c0f2", "tint", 18) },
+  },
+  {
+    id: "grove", name: "Grove",
+    idea: "An evening forest: cream ink, your words in sage teal, the agent in blossom.",
+    values: { base: "grove", you: side("#a0dccf", "tint", 16), agent: side("#ebb0cc", "tint", 2) },
+  },
+  {
+    id: "fjord", name: "Fjord",
+    idea: "Arctic slate: your words in frost blue, the agent in aurora mauve on deep wells.",
+    values: { base: "fjord", you: side("#a3dbeb", "tint", 16), agent: side("#d9b6d3", "tint", 3) },
   },
   {
     id: "hearth", name: "Hearth",
@@ -48,29 +63,9 @@ export const PRESETS: Preset[] = [
     values: { base: "signal", you: side("#c6f432", "solid", 0), agent: side("#ff6ec7", "tint", 4) },
   },
   {
-    id: "velvet", name: "Velvet",
-    idea: "Plum dusk: your words in dusty rose, the agent in sea-foam on a quiet card.",
-    values: { base: "velvet", you: side("#f2b8d4", "tint", 18), agent: side("#9ccfd8", "tint", 5) },
-  },
-  {
-    id: "fjord", name: "Fjord",
-    idea: "Arctic slate: your words in frost blue, the agent in aurora mauve on deep wells.",
-    values: { base: "fjord", you: side("#a3dbeb", "tint", 16), agent: side("#d9b6d3", "tint", 3) },
-  },
-  {
-    id: "grove", name: "Grove",
-    idea: "An evening forest: cream ink, your words in sage teal, the agent in blossom.",
-    values: { base: "grove", you: side("#a0dccf", "tint", 16), agent: side("#ebb0cc", "tint", 2) },
-  },
-  {
-    id: "inkwell", name: "Inkwell",
-    idea: "Sumi ink and parchment: the agent speaks on wave blue, you in parchment.",
-    values: { base: "inkwell", you: side("#dad6c2", "tint", 3), agent: side("#a2c0f2", "tint", 18) },
-  },
-  {
-    id: "daylight", name: "Daylight",
-    idea: "Light mode: warm paper, your words on blue, the agent on white cards under a plum name.",
-    values: { base: "daylight", you: side("#1158b4", "tint", 16), agent: side("#982f81", "tint", 0) },
+    id: "lift", name: "Lift",
+    idea: "Classic's graphite with every colour woken up: your words on aqua, the agent's name in pink.",
+    values: { base: "lift", you: side("#4fd0e6", "tint", 18), agent: side("#f58bd0", "tint", 3) },
   },
   {
     id: "porcelain", name: "Porcelain",
@@ -78,14 +73,19 @@ export const PRESETS: Preset[] = [
     values: { base: "porcelain", you: side("#0055ba", "tint", 16), agent: side("#a8306f", "tint", 0) },
   },
   {
+    id: "vellum", name: "Vellum",
+    idea: "Light: cream paper, your words in teal ink, the agent in black ink.",
+    values: { base: "vellum", you: side("#075f59", "tint", 16), agent: side("#403e3c", "tint", 0) },
+  },
+  {
     id: "linen", name: "Linen",
     idea: "Light: rosy linen and plum ink, your words in rose, the agent in pine.",
     values: { base: "linen", you: side("#923870", "tint", 16), agent: side("#286983", "tint", 0) },
   },
   {
-    id: "vellum", name: "Vellum",
-    idea: "Light: cream paper, your words in teal ink, the agent in black ink.",
-    values: { base: "vellum", you: side("#075f59", "tint", 16), agent: side("#403e3c", "tint", 0) },
+    id: "daylight", name: "Daylight",
+    idea: "Light mode: warm paper, your words on blue, the agent on white cards under a plum name.",
+    values: { base: "daylight", you: side("#1158b4", "tint", 16), agent: side("#982f81", "tint", 0) },
   },
 ];
 

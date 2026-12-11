@@ -35,30 +35,30 @@ const board = (theme: (typeof BASE_IDS)[number]): Story => ({ args: { theme } })
 
 /** Graphite and pastels, the first look: your words on soft teal, the agent's on a quiet card. */
 export const Classic = board("classic");
-/** Classic's graphite, colours woken up: your words on aqua, the agent's name in pink. */
-export const Lift = board("lift");
+/** Plum dusk, after Rosé Pine: dusty rose you, sea-foam agent. */
+export const Velvet = board("velvet");
+/** Sumi ink, after Kanagawa: the agent on wave blue, you in parchment. */
+export const Inkwell = board("inkwell");
+/** An evening forest, after Everforest: sage teal you, blossom agent. */
+export const Grove = board("grove");
+/** Arctic slate, after Nord: frost you, aurora-mauve agent on deep wells. */
+export const Fjord = board("fjord");
 /** Warm charcoal; your words on cream paper, the agent on dark cards under a teal name. */
 export const Hearth = board("hearth");
 /** Deep water: the agent on aqua-lit cards, your words quiet under a pink name. */
 export const Tide = board("tide");
 /** Near-black, full chroma: your words on solid lime, the agent calm under a magenta name. */
 export const Signal = board("signal");
-/** Plum dusk, after Rosé Pine: dusty rose you, sea-foam agent. */
-export const Velvet = board("velvet");
-/** Arctic slate, after Nord: frost you, aurora-mauve agent on deep wells. */
-export const Fjord = board("fjord");
-/** An evening forest, after Everforest: sage teal you, blossom agent. */
-export const Grove = board("grove");
-/** Sumi ink, after Kanagawa: the agent on wave blue, you in parchment. */
-export const Inkwell = board("inkwell");
-/** Light mode: warm paper, your words on blue, the agent on white cards under a plum name. */
-export const Daylight = board("daylight");
+/** Classic's graphite, colours woken up: your words on aqua, the agent's name in pink. */
+export const Lift = board("lift");
 /** Light: crisp white, after GitHub's Primer: blue you, white agent cards. */
 export const Porcelain = board("porcelain");
-/** Light: rosy linen, after Rosé Pine Dawn: rose you, pine agent. */
-export const Linen = board("linen");
 /** Light: cream paper, after Flexoki: teal ink you, black ink agent. */
 export const Vellum = board("vellum");
+/** Light: rosy linen, after Rosé Pine Dawn: rose you, pine agent. */
+export const Linen = board("linen");
+/** Light mode: warm paper, your words on blue, the agent on white cards under a plum name. */
+export const Daylight = board("daylight");
 
 /** A popover open over the rail, or the text box, in the theme the Theme toolbar picks
  *  (or `&globals=theme:signal`). */
