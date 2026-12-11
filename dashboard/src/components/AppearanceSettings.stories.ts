@@ -78,3 +78,9 @@ export const MigratedAccent = story(THEME_STATES.migrated);
 
 /** The light theme, on its own paper. */
 export const Daylight = story({ selected: "daylight", draft: null, mine: [] });
+
+/** The built-in theme the Theme toolbar picks, chosen here too (or
+ *  `&globals=theme:velvet` in the URL): any preset, on its own settings. */
+export const ToolbarTheme: Story = {
+  render: (_args, { globals }) => story({ selected: String(globals.theme ?? "classic"), draft: null, mine: [] }).render!(_args, { globals } as never),
+};

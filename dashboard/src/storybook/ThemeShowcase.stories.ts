@@ -45,6 +45,20 @@ export const Tide = board("tide");
 export const Signal = board("signal");
 /** Light mode: warm paper, white panels, blue you, plum agent. */
 export const Daylight = board("daylight");
+/** Plum dusk, after Rosé Pine: dusty rose you, sea-foam agent. */
+export const Velvet = board("velvet");
+/** Arctic slate, after Nord: frost you, aurora-mauve agent on deep wells. */
+export const Fjord = board("fjord");
+/** An evening forest, after Everforest: sage teal you, blossom agent. */
+export const Grove = board("grove");
+/** Sumi ink, after Kanagawa: the agent on wave blue, you in parchment. */
+export const Inkwell = board("inkwell");
+/** Light: crisp white, after GitHub's Primer: blue you, white agent cards. */
+export const Porcelain = board("porcelain");
+/** Light: rosy linen, after Rosé Pine Dawn: rose you, pine agent. */
+export const Linen = board("linen");
+/** Light: cream paper, after Flexoki: teal ink you, black ink agent. */
+export const Vellum = board("vellum");
 
 /** A popover open over the rail, in the theme the Theme toolbar picks
  *  (or `&globals=theme:signal`). */
@@ -67,7 +81,7 @@ export const Bubbles: Story = {
   render: () => ({
     components: { ConversationLog, ThemeScope },
     setup: () => ({ presets: PRESETS, FEED }),
-    template: `<div style="display:grid;grid-template-columns:repeat(6, 420px);width:max-content">
+    template: `<div style="display:grid;grid-template-columns:repeat(${PRESETS.length}, 420px);width:max-content">
       <ThemeScope v-for="p in presets" :key="p.id" :theme="p.id" style="padding:16px 16px 24px">
         <h3 style="margin:0 0 12px;font:600 14px var(--sans)">{{ p.name }}</h3>
         <ConversationLog :utterances="FEED" :playing-id="4" />
@@ -83,7 +97,7 @@ export const ConversationList: Story = {
   render: () => ({
     components: { AgentTabs, ThemeScope },
     setup: () => ({ presets: PRESETS, LIST_ARGS, SETTLED_AGENTS }),
-    template: `<div style="display:grid;grid-template-columns:repeat(6, 290px);width:max-content">
+    template: `<div style="display:grid;grid-template-columns:repeat(${PRESETS.length}, 290px);width:max-content">
       <ThemeScope v-for="p in presets" :key="p.id" :theme="p.id" style="padding:16px 11px">
         <h3 style="margin:0 0 8px 8px;font:600 14px var(--sans)">{{ p.name }}</h3>
         <AgentTabs v-bind="LIST_ARGS" :settled-open="true" :settled-agents="SETTLED_AGENTS" />
@@ -109,7 +123,7 @@ export const Widget: Story = {
   render: () => ({
     components: { Companion, ThemeScope },
     setup: () => ({ presets: PRESETS, feed: WIDGET_FEED, agents: WIDGET_AGENTS, desktops: ["#e8e4dc", "#23262d"] }),
-    template: `<div style="display:grid;grid-template-columns:repeat(6, 400px);width:max-content">
+    template: `<div style="display:grid;grid-template-columns:repeat(${PRESETS.length}, 400px);width:max-content">
       <ThemeScope v-for="p in presets" :key="p.id" :theme="p.id" style="padding:16px;display:grid;gap:12px">
         <h3 style="margin:0;font:600 14px var(--sans)">{{ p.name }}</h3>
         <Companion voice="lux" mode="claude" :feed="feed" :agents="agents" :max-height="200" draggable />
