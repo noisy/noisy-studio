@@ -4,20 +4,23 @@
  *  carry - the conversation (your bubbles and the agent's), the list with
  *  its waiting counts, the rail's Audio settings, and the widget, opaque and
  *  see-through over a desktop that is white on the left and black on the
- *  right (the two cases the contrast checks judge). */
+ *  right (the two cases the contrast checks judge).
+ *
+ *  With `before`, the row wears that frozen paint instead: the preset as it
+ *  was before the review (before.ts), for the BeforeAfter board. */
 import { computed } from "vue";
 import AgentTabs from "../../components/AgentTabs.vue";
 import Companion, { type CompanionAgent, type CompanionMessage } from "../../components/Companion.vue";
 import ConversationLog from "../../components/ConversationLog.vue";
 import RailSettings from "../../components/RailSettings.vue";
-import ThemeScope from "../../components/ThemeScope.vue";
-import { BASES } from "../../theme/bases";
+import { BASES, type BaseId } from "../../theme/bases";
 import { presetById } from "../../theme/presets";
-import { themeTokens } from "../../theme/tokens";
+import { themeStyle } from "../../theme/tokens";
 import { DEVICES, FEED, MINI_LIST_ARGS, RAIL_STATUS } from "../../storybook/themeShowcase.fixture";
-import { INSPIRATION, type NewPresetId } from "./newPresets";
+import type { Before } from "./before";
+import { INSPIRATION } from "./newPresets";
 
-const props = defineProps<{ theme: NewPresetId }>();
+const props = defineProps<{ theme: BaseId; before?: Before }>();
 
 /** Your words, the agent speaking, you speaking again. */
 const CONVERSATION = [FEED[0], FEED[3], FEED[4]];
@@ -35,7 +38,11 @@ const SEE_THROUGH_WINDOW_PX = 260;
 
 const preset = computed(() => presetById(props.theme)!);
 const base = computed(() => BASES[props.theme]);
-const vars = computed(() => themeTokens(preset.value.values).vars);
+const style = computed(() => props.before?.style ?? themeStyle(preset.value.values));
+const v = (side: "you" | "agent") => preset.value.values[side];
+const values = computed(() => props.before?.values
+  ?? `${v("you").accent} ${v("you").bubble} ${v("you").strength} / ${v("agent").accent} ${v("agent").bubble} ${v("agent").strength}`);
+const inspiration = computed(() => INSPIRATION[props.theme]);
 const CHIPS = [
   ["--bg0", "page"], ["--panel", "panel"], ["--accent-surface", "you"], ["--agent-surface", "agent"],
   ["--brand-accent", "your accent"], ["--agent-accent", "its accent"], ["--cyan", "chrome"],
@@ -44,13 +51,14 @@ const MEANING_DOTS = ["--waiting", "--red", "--green", "--violet"] as const;
 </script>
 
 <template>
-  <ThemeScope :theme="theme" class="preset-row">
+  <div class="theme-scope preset-row" :class="{ before }" :style="style" :data-theme-tone="style.colorScheme">
     <div class="about">
-      <h2>{{ preset.name }}</h2>
-      <p class="tone">{{ base.label }} · after {{ INSPIRATION[theme] }}</p>
-      <p class="idea">{{ preset.idea }}</p>
+      <h2>{{ preset.name }}<span v-if="before" class="when">before</span></h2>
+      <p class="tone">{{ base.label }}<template v-if="inspiration"> · after {{ inspiration }}</template></p>
+      <p v-if="!before" class="idea">{{ preset.idea }}</p>
+      <p class="values" title="Your side / the agent's: accent, bubble style, strength">{{ values }}</p>
       <div class="chips">
-        <span v-for="[token, label] in CHIPS" :key="token" class="chip" :title="`${token} ${vars[token]}`">
+        <span v-for="[token, label] in CHIPS" :key="token" class="chip" :title="`${token} ${style[token]}`">
           <i :style="{ background: `var(${token})` }" />{{ label }}
         </span>
       </div>
@@ -70,7 +78,7 @@ const MEANING_DOTS = ["--waiting", "--red", "--green", "--violet"] as const;
         <div class="companion-host"><Companion voice="lux" mode="idle" :feed="WIDGET_FEED" :agents="WIDGET_AGENTS" :max-height="WIDGET_HEIGHT_PX" draggable /></div>
       </div></div>
     </div>
-  </ThemeScope>
+  </div>
 </template>
 
 <style scoped>
@@ -78,6 +86,10 @@ const MEANING_DOTS = ["--waiting", "--red", "--green", "--violet"] as const;
 .about h2 { margin:0; font:600 20px/1.2 var(--sans); letter-spacing:-.3px; color:var(--ink); }
 .tone { margin:4px 0 0; font-size:11px; color:var(--muted); }
 .idea { margin:10px 0 12px; font-size:12px; line-height:1.5; color:var(--ink); }
+.when { margin-left:8px; font:600 10px/1 var(--sans); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); vertical-align:middle; }
+.values { margin:8px 0 12px; font:10px/1.4 var(--mono); color:var(--muted); }
+/* A before row sits right above its after row: one hairline between them. */
+.preset-row.before { border-bottom-style:dashed; }
 .chips { display:flex; flex-wrap:wrap; gap:4px 10px; }
 .chip { display:inline-flex; align-items:center; gap:5px; font-size:10px; color:var(--muted); }
 .chip i { width:14px; height:14px; border-radius:4px; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent); }
