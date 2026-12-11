@@ -2,6 +2,7 @@
 
 import io
 import wave
+from collections.abc import Sequence
 
 import httpx
 import numpy as np
@@ -26,9 +27,15 @@ def encode_wav(samples: np.ndarray, sample_rate: int) -> bytes:
     return buffer.getvalue()
 
 
-def transcribe(wav_bytes: bytes, language: str = "") -> str:
-    """Transcribe a WAV utterance; returns the transcript text ("" if silence)."""
-    data = {"language": language, "format": "true"} if language else {}
+def transcribe(wav_bytes: bytes, language: str = "", keyterms: Sequence[str] = ()) -> str:
+    """Transcribe a WAV utterance; returns the transcript text ("" if silence).
+
+    keyterms bias recognition towards words the speech is likely to hold
+    ("merge request", a company name): one repeated keyterm field each,
+    which httpx writes before the file - fields after it may be ignored."""
+    data: dict[str, str | list[str]] = {"language": language, "format": "true"} if language else {}
+    if keyterms:
+        data["keyterm"] = list(keyterms)
     response = httpx.post(
         f"{tts.XAI_API_BASE}/stt",
         headers={"Authorization": f"Bearer {tts._api_key()}"},

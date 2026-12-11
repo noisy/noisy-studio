@@ -214,10 +214,11 @@ def _log(message: str) -> None:
 class RecognitionRequest:
     provider: providers.STTProvider
     language: str
+    keyterms: tuple[str, ...] = ()
 
     @classmethod
     def capture(cls, state: ListenerState) -> "RecognitionRequest":
-        return cls(providers.active_stt(), state.language)
+        return cls(providers.active_stt(), state.language, tuple(state.keyterms))
 
 
 def _transcribe_and_enqueue(
@@ -244,7 +245,7 @@ def _transcribe_and_enqueue(
     stt_started = time.monotonic()
     wav_bytes = stt.encode_wav(samples, sample_rate)
     try:
-        text = provider.transcribe(wav_bytes, request.language)
+        text = provider.transcribe(wav_bytes, request.language, request.keyterms)
         state.set_latency("stt", (time.monotonic() - stt_started) * 1000)
     except providers.STTError as error:
         _log(f"[stt-error] {error}")
@@ -309,6 +310,7 @@ def _start_stream(
             on_partial,
             smart_turn=smart_turn,
             on_turn_end=on_turn_end if smart_turn > 0 else None,
+            keyterms=request.keyterms,
         )
     except providers.STTError as error:
         _log(f"[stream-error] {error} — falling back to batch for this utterance")
@@ -496,6 +498,8 @@ def run(config: VadConfig | None = None) -> None:
             state.set_realtime_end_silence_ms(saved["realtime_end_silence_ms"])
         if "default_speed" in saved:
             state.set_default_speed(saved["default_speed"])
+        if "keyterms" in saved:
+            state.set_keyterms(saved["keyterms"])
         if "realtime_idle_minutes" in saved:
             state.set_realtime_idle_minutes(saved["realtime_idle_minutes"])
         if "realtime_delivery" in saved:

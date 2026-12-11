@@ -104,6 +104,10 @@ MIN_END_SILENCE_MS, MAX_END_SILENCE_MS = 500, 10000
 # Real-time sessions have their own, faster rhythm (Krzysztof, 2026-12-10): a
 # shorter default, and zero allowed - to be tried out.
 DEFAULT_REALTIME_END_SILENCE_MS = 500
+# Key terms: words your speech is likely to hold ("merge request", a company
+# name) that recognition should prefer. Grok's limits (docs.x.ai, 2026-12):
+# at most 100 terms, each up to 50 characters.
+MAX_KEYTERMS, MAX_KEYTERM_CHARS = 100, 50
 MIN_REALTIME_END_SILENCE_MS, MAX_REALTIME_END_SILENCE_MS = 0, 10000
 # An agent with NO sign of life for this long is shown OFFLINE — never
 # deleted (#11). The flip back to online is immediate on the next
@@ -254,6 +258,7 @@ class ListenerState:
         self._end_silence_ms = DEFAULT_END_SILENCE_MS
         self._realtime_end_silence_ms = DEFAULT_REALTIME_END_SILENCE_MS
         self._default_speed = DEFAULT_SPEED
+        self._keyterms: list[str] = []
         self._max_utterance_ms = DEFAULT_MAX_UTTERANCE_MS
         self._mic_sensitivity = DEFAULT_MIC_SENSITIVITY
         self._diagnostic_checks: dict | None = None  # live xAI check results
@@ -636,6 +641,27 @@ class ListenerState:
                 MIN_REALTIME_END_SILENCE_MS, min(MAX_REALTIME_END_SILENCE_MS, int(value))
             )
             return self._realtime_end_silence_ms
+
+    @property
+    def keyterms(self) -> list[str]:
+        """Words recognition should expect, for every conversation."""
+        with self._lock:
+            return list(self._keyterms)
+
+    def set_keyterms(self, values: object) -> list[str]:
+        """Keep what Grok accepts: trimmed, single-spaced, case-insensitively
+        unique, up to MAX_KEYTERM_CHARS each and MAX_KEYTERMS in all. Longer
+        terms are dropped, not cut - half a word would bias towards nonsense."""
+        kept: list[str] = []
+        seen: set[str] = set()
+        for value in values if isinstance(values, list) else []:
+            term = " ".join(str(value).split()) if isinstance(value, str) else ""
+            if term and len(term) <= MAX_KEYTERM_CHARS and term.casefold() not in seen:
+                seen.add(term.casefold())
+                kept.append(term)
+        with self._lock:
+            self._keyterms = kept[:MAX_KEYTERMS]
+            return list(self._keyterms)
 
     @property
     def default_speed(self) -> float:

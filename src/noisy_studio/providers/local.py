@@ -28,7 +28,7 @@ import re
 import tempfile
 import threading
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import httpx
@@ -91,7 +91,8 @@ class LocalSTT:
                 LocalSTT._model_name = model_name
             return LocalSTT._model
 
-    def transcribe(self, wav_bytes: bytes, language: str = "") -> str:
+    def transcribe(self, wav_bytes: bytes, language: str = "", keyterms: Sequence[str] = ()) -> str:
+        # Key terms are Grok's biasing; the local model does not use them yet.
         model = self._load_model()
         samples = _wav_to_float32(wav_bytes)
         try:
@@ -111,6 +112,7 @@ class LocalSTT:
         on_partial: Callable[[str], None],
         smart_turn: float = 0.0,
         on_turn_end: Callable[[], None] | None = None,
+        keyterms: Sequence[str] = (),
     ) -> STTStreamSession | None:
         return None  # batch fallback
 

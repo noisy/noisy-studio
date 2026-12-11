@@ -10,7 +10,7 @@ knowing which. Two rules keep that swap safe:
   the pipeline falls back to its batch path instead of failing.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -96,7 +96,11 @@ class STTProvider(Protocol):
     @property
     def capabilities(self) -> AudioCapabilities: ...
 
-    def transcribe(self, wav_bytes: bytes, language: str = "") -> str: ...
+    def transcribe(self, wav_bytes: bytes, language: str = "", keyterms: Sequence[str] = ()) -> str:
+        """The utterance's text. keyterms are words the speech is likely to
+        contain (Settings › Audio › Key terms); a provider without biasing
+        ignores them."""
+        ...
 
     def open_stream(
         self,
@@ -105,6 +109,7 @@ class STTProvider(Protocol):
         on_partial: Callable[[str], None],
         smart_turn: float = 0.0,
         on_turn_end: Callable[[], None] | None = None,
+        keyterms: Sequence[str] = (),
     ) -> STTStreamSession | None:
         """A live session, or None when this provider cannot stream —
         the daemon then batches the utterance instead."""

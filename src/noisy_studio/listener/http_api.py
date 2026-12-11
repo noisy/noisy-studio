@@ -408,6 +408,7 @@ def save_settings(state: ListenerState) -> None:
                     "end_silence_ms": state.end_silence_ms,
                     "realtime_end_silence_ms": state.realtime_end_silence_ms,
                     "default_speed": state.default_speed,
+                    "keyterms": state.keyterms,
                     "max_utterance_ms": state.max_utterance_ms,
                     "mic_sensitivity": state.mic_sensitivity,
                     "smart_turn": state.smart_turn,
@@ -606,6 +607,7 @@ def status_payload(state: ListenerState) -> dict:
                             "end_silence_ms": state.end_silence_ms,
                             "realtime_end_silence_ms": state.realtime_end_silence_ms,
                             "default_speed": state.default_speed,
+                            "keyterms": state.keyterms,
                             "max_utterance_ms": state.max_utterance_ms,
                             "mic_sensitivity": state.mic_sensitivity,
                             "smart_turn": state.smart_turn,
@@ -1142,6 +1144,8 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     result["realtime_end_silence_ms"] = state.set_realtime_end_silence_ms(
                         body["realtime_end_silence_ms"]
                     )
+                if "keyterms" in body:
+                    result["keyterms"] = state.set_keyterms(body["keyterms"])
                 if "default_speed" in body:
                     try:
                         result["default_speed"] = state.set_default_speed(body["default_speed"])
@@ -1236,7 +1240,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                             raise ValueError('Use a short mono 16 kHz speech sample.')
                     provider = stt_provider(candidate['provider'], selection.options_for(candidate))
                     started = time.monotonic()
-                    text = provider.transcribe(audio, '' if state.language == 'auto' else state.language)
+                    text = provider.transcribe(audio, '' if state.language == 'auto' else state.language, state.keyterms)
                     self._respond({'text': text, 'elapsed_ms': round((time.monotonic() - started)*1000)})
                 except (ValueError, RuntimeError, wave.Error, EOFError) as error:
                     self._respond({'error': str(error)}, status=400)

@@ -5,7 +5,7 @@ listener/stt.py, listener/stt_stream.py); this module only gives them
 the provider shape, so the daemon can stop naming Grok directly.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 import re
 import json
 from noisy_studio.providers.capabilities import AudioCapabilities
@@ -73,8 +73,8 @@ class GrokSTT:
     def capabilities(self) -> AudioCapabilities:
         return grok_capabilities.stt_capabilities()
 
-    def transcribe(self, wav_bytes: bytes, language: str = "") -> str:
-        return stt.transcribe(wav_bytes, language)
+    def transcribe(self, wav_bytes: bytes, language: str = "", keyterms: Sequence[str] = ()) -> str:
+        return stt.transcribe(wav_bytes, language, keyterms)
 
     def open_stream(
         self,
@@ -83,10 +83,11 @@ class GrokSTT:
         on_partial: Callable[[str], None],
         smart_turn: float = 0.0,
         on_turn_end: Callable[[], None] | None = None,
+        keyterms: Sequence[str] = (),
     ) -> STTStreamSession | None:
         return stt_stream.StreamingSession(
             sample_rate, language, on_partial,
-            smart_turn=smart_turn, on_turn_end=on_turn_end,
+            smart_turn=smart_turn, on_turn_end=on_turn_end, keyterms=keyterms,
         )
 
     def cost_usd(self, audio_seconds: float) -> float:

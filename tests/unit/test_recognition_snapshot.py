@@ -12,6 +12,7 @@ from noisy_studio.listener.state import ListenerState
 def captured_recognition(monkeypatch):
     state = ListenerState()
     state.set_language('en')
+    state.set_keyterms(['merge request'])
     original = Mock(label='Original recognizer')
     original.cost_usd.return_value = 0.1
     original.streaming_cost_usd.return_value = 0.2
@@ -19,19 +20,20 @@ def captured_recognition(monkeypatch):
     monkeypatch.setattr(providers, 'active_stt', lambda: original)
     request = daemon.RecognitionRequest.capture(state)
     state.set_language('pl')
+    state.set_keyterms(['Kubernetes'])
     replacement = Mock()
     monkeypatch.setattr(providers, 'active_stt', lambda: replacement)
     return state, request, original, replacement
 
 
-def test_batch_turn_uses_engine_and_language_captured_before_settings_changed(captured_recognition):
+def test_batch_turn_uses_engine_language_and_key_terms_captured_before_settings_changed(captured_recognition):
     state, request, original, replacement = captured_recognition
     samples = np.zeros(1600, dtype=np.int16)
     utterance = state.create_utterance('user', 'recording…')
 
     daemon._transcribe_and_enqueue(samples, 16000, state, utterance, request)
 
-    original.transcribe.assert_called_once_with(stt.encode_wav(samples, 16000), 'en')
+    original.transcribe.assert_called_once_with(stt.encode_wav(samples, 16000), 'en', ('merge request',))
     replacement.transcribe.assert_not_called()
 
 

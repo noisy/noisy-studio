@@ -8,8 +8,9 @@ Partial transcripts arrive during speech via the on_partial callback.
 import json
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from urllib.parse import quote_plus
 
 from websockets.sync.client import connect
 
@@ -93,10 +94,13 @@ class StreamingSession:
         on_partial: Callable[[str], None],
         smart_turn: float = 0.0,
         on_turn_end: Callable[[], None] | None = None,
+        keyterms: Sequence[str] = (),
     ) -> None:
         query = f"sample_rate={sample_rate}&encoding=pcm&interim_results=true"
         if language:
             query += f"&language={language}"
+        # Words the speech is likely to hold: one repeated parameter each.
+        query += "".join(f"&keyterm={quote_plus(term)}" for term in keyterms)
         if os.environ.get("NOISY_STUDIO_STT_DEBUG"):
             print(f"[stt-debug] connecting lang={language!r} query={query}", flush=True)
         # smart_turn > 0 asks the server for prosody/semantics-aware end-of-turn

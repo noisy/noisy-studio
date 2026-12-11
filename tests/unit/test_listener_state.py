@@ -873,3 +873,20 @@ def test_a_new_conversation_starts_at_the_default_speed_of_that_moment():
     state.set_default_speed(1.4)
 
     assert (state.character("older")["speed"], state.character("newer")["speed"]) == (0.9, 1.4)
+
+
+def test_key_terms_keep_what_grok_accepts():
+    # Trimmed and single-spaced, unique ignoring case, none over 50
+    # characters (dropped, not cut), at most 100; anything not text is ignored.
+    asked = ["  merge   request ", "Kubernetes", "kubernetes", "", 7, "x" * 51, *[f"term {i}" for i in range(120)]]
+
+    kept = ListenerState().set_keyterms(asked)
+
+    assert (kept[:3], len(kept)) == (["merge request", "Kubernetes", "term 0"], 100)
+
+
+def test_key_terms_must_be_a_list():
+    state = ListenerState()
+    state.set_keyterms(["Kubernetes"])
+
+    assert (state.set_keyterms("Kubernetes, merge request"), state.keyterms) == ([], [])
