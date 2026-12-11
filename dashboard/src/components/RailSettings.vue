@@ -92,8 +92,11 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 .setting { display:grid; grid-template-columns:var(--label) minmax(0,1fr); align-items:center; gap:4px 8px; padding:6px 0; font-size:12px; }
 .setting-name { min-width:0; color:var(--muted); line-height:1.3; }
 .setting-select { width:100%; min-width:0; min-height:28px; padding:4px 5px; font:12px var(--sans); color:var(--ink); text-overflow:ellipsis; background:var(--panel-solid); border:1px solid var(--line); border-radius:4px; }
-.setting-choices { display:flex; gap:4px; min-width:0; }
-.setting-choices button { flex:1; min-width:0; min-height:28px; padding:4px 5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:11px var(--sans); color:var(--ink); background:var(--panel-solid); border:1px solid var(--line); border-radius:4px; cursor:pointer; }
+/* Two options: equal buttons while both labels fit, else each as wide as its
+   label ("Push to talk" in the compact rail). A label is never cut; a group
+   too wide for one line would wrap rather than spill. */
+.setting-choices { display:flex; flex-wrap:wrap; gap:4px; min-width:0; }
+.setting-choices button { flex:1; min-width:max-content; min-height:28px; padding:4px 5px; white-space:nowrap; font:11px var(--sans); color:var(--ink); background:var(--panel-solid); border:1px solid var(--line); border-radius:4px; cursor:pointer; }
 .setting-choices button[aria-pressed="true"] { border-color:var(--cyan); background:color-mix(in srgb, var(--cyan) 12%, transparent); }
 .setting :disabled { opacity:.5; cursor:default; }
 .setting-notice { grid-column:1 / -1; margin:0; font-size:11px; line-height:1.4; color:var(--warning); }

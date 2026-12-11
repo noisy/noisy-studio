@@ -54,10 +54,12 @@ export const EveryControl: Story = { render: rails([340, 260, 200], AUDIO_CONTRO
 
 /** Every control at the rail's tightest widths, opened (the minimal rail folds): 180, the
  * narrowest, where the title reads "Audio"; 197, the narrowest with "Audio settings" beside
- * Adjust and the cog; 219, the widest minimal one. Push to talk and At pauses are on, so the
- * longest options are the lit ones and End silence shows its notice. */
+ * Adjust and the cog; 219, the widest minimal one; 220, the narrowest compact one, where
+ * "Push to talk" takes its full width beside a narrower "Auto"; 252, where the two are equal
+ * again. Push to talk and At pauses are on, so the longest options are the lit ones and End
+ * silence shows its notice. */
 export const EveryControlAtTheEdges: Story = {
-  render: rails([180, 197, 219], AUDIO_CONTROL_IDS, { detection_mode: "ptt", realtime_delivery: "pauses" } as Partial<DaemonStatus>),
+  render: rails([180, 197, 219, 220, 252], AUDIO_CONTROL_IDS, { detection_mode: "ptt", realtime_delivery: "pauses" } as Partial<DaemonStatus>),
   play: ({ canvasElement }) => canvasElement.querySelectorAll<HTMLButtonElement>(".fold").forEach((fold) => fold.click()),
 };
 
