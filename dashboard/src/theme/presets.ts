@@ -34,8 +34,8 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "hearth", name: "Hearth",
-    idea: "A warm room: your words on paper, the agent on dark cards.",
-    values: { base: "hearth", you: side("#f19ac4", "paper", 0), agent: side("#6fd3e0", "tint", 7) },
+    idea: "A warm room: your words on cream paper, the agent on dark cards under a teal name.",
+    values: { base: "hearth", you: side("#f19ac4", "paper", 0), agent: side("#80d1cb", "tint", 3) },
   },
   {
     id: "tide", name: "Tide",
@@ -69,8 +69,8 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "daylight", name: "Daylight",
-    idea: "Light mode: warm paper, white panels, blue you, plum agent.",
-    values: { base: "daylight", you: side("#1158b4", "tint", 11), agent: side("#982f81", "tint", 0) },
+    idea: "Light mode: warm paper, your words on blue, the agent on white cards under a plum name.",
+    values: { base: "daylight", you: side("#1158b4", "tint", 16), agent: side("#982f81", "tint", 0) },
   },
   {
     id: "porcelain", name: "Porcelain",

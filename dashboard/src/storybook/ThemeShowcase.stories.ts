@@ -37,7 +37,7 @@ const board = (theme: (typeof BASE_IDS)[number]): Story => ({ args: { theme } })
 export const Classic = board("classic");
 /** Classic's graphite, colours woken up: your words on aqua, the agent's name in pink. */
 export const Lift = board("lift");
-/** Warm charcoal; your words on paper, the agent on dark cards. */
+/** Warm charcoal; your words on cream paper, the agent on dark cards under a teal name. */
 export const Hearth = board("hearth");
 /** Deep water: the agent on aqua-lit cards, your words quiet under a pink name. */
 export const Tide = board("tide");
@@ -51,7 +51,7 @@ export const Fjord = board("fjord");
 export const Grove = board("grove");
 /** Sumi ink, after Kanagawa: the agent on wave blue, you in parchment. */
 export const Inkwell = board("inkwell");
-/** Light mode: warm paper, white panels, blue you, plum agent. */
+/** Light mode: warm paper, your words on blue, the agent on white cards under a plum name. */
 export const Daylight = board("daylight");
 /** Light: crisp white, after GitHub's Primer: blue you, white agent cards. */
 export const Porcelain = board("porcelain");

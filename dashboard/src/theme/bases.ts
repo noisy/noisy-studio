@@ -62,7 +62,8 @@ export const BASES: Record<BaseId, Base> = {
     violet: "#b9a1ff", violetHi: "#ddd2ff", violetDim: "#9a85d6",
     paper: "#eceef3", bubble: "#1a1c21", edge: 18,
   },
-  /* Warm charcoal and cream ink. */
+  /* Warm charcoal and cream ink. Paper a shade below white, so your cards
+     do not glare; tinted bubbles sink a step below the panel. */
   hearth: {
     id: "hearth", label: "Warm charcoal", tone: "dark",
     bg0: "#1b1714", bg1: "#221d19", panel: "#28221e", surfaceHover: "#362e28",
@@ -70,7 +71,7 @@ export const BASES: Record<BaseId, Base> = {
     cyan: "#a9c0f0", cyanHi: "#dce6fb", cyanDim: "#8ea6d6",
     waiting: "#f4b54a", waitingDim: "#b5873a", red: "#ff8274", green: "#86d69c", warning: "#f2cf66",
     violet: "#bba5ff", violetHi: "#ded3ff", violetDim: "#9b88d6",
-    paper: "#f2e8d9", bubble: "#28221e", edge: 40,
+    paper: "#ebe1cf", bubble: "#221d19", edge: 22,
   },
   /* Deep blue-teal neutrals with ice chrome. */
   tide: {
@@ -132,10 +133,11 @@ export const BASES: Record<BaseId, Base> = {
     violet: "#a99bd6", violetHi: "#d6cff0", violetDim: "#8c80b5",
     paper: "#f2ecd2", bubble: "#1c1c25", edge: 18,
   },
-  /* Light mode: warm paper, white panels, dark ink, slate chrome. */
+  /* Light mode: warm paper, dark ink, slate chrome. The panel is a paper a
+     shade lighter than the page, so white bubbles stand on it as cards. */
   daylight: {
     id: "daylight", label: "Paper (light)", tone: "light",
-    bg0: "#f3f0e9", bg1: "#fbfaf6", panel: "#ffffff", surfaceHover: "#e9e4d9",
+    bg0: "#f3f0e9", bg1: "#f8f6f0", panel: "#fbf9f4", surfaceHover: "#e9e4d9",
     line: "#ddd6c9", lineStrong: "#b5ab9b", ink: "#1f1d1a", muted: "#5a534b",
     cyan: "#3f5068", cyanHi: "#1f2a3a", cyanDim: "#56657a",
     waiting: "#8f5000", waitingDim: "#c79a5a", red: "#b8262c", green: "#17693a", warning: "#7a5a00",
