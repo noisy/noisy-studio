@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** One built-in theme on the whole product: the header, the conversation
- *  list, the conversation with its rail, and below it the palette. Real components and the production layout styles,
+ *  list, the conversation with its text box and its rail, and below it the palette. Real components and the production layout styles,
  *  inside a ThemeScope - exactly how the app wears a theme on <html>.
- *  `open` opens one of the rail's popovers, for overlay checks. */
+ *  `open` opens one of the rail's popovers, for overlay checks, or the
+ *  text box under the conversation (closed, it is the "T" icon). */
 import { nextTick, onMounted, ref } from "vue";
 import AgentTabs from "../components/AgentTabs.vue";
 import ConversationLog from "../components/ConversationLog.vue";
@@ -12,14 +13,16 @@ import HeaderVoiceControls from "../components/HeaderVoiceControls.vue";
 import HudPanel from "../components/HudPanel.vue";
 import RailSettings from "../components/RailSettings.vue";
 import RealtimeToggle from "../components/RealtimeToggle.vue";
+import TextComposer from "../components/TextComposer.vue";
 import ThemeScope from "../components/ThemeScope.vue";
 import VoicePersona from "../components/VoicePersona.vue";
+import { useTextComposer } from "../composables/useTextComposer";
 import type { BaseId } from "../theme/bases";
 import type { DaemonStatus } from "../types";
 import ThemePalette from "./ThemePalette.vue";
 import { CHARACTER, DEVICES, FEED, LIST_ARGS, RAIL_STATUS, REALTIME_METER } from "./themeShowcase.fixture";
 
-const props = withDefaults(defineProps<{ theme: BaseId; open?: "voices" | "character" | null }>(), { open: null });
+const props = withDefaults(defineProps<{ theme: BaseId; open?: "voices" | "character" | "text" | null }>(), { open: null });
 
 // A fixed desktop size, pinned to the desktop layout in the styles below:
 // this board compares colour, not layout.
@@ -30,6 +33,13 @@ const status = ref<DaemonStatus>(RAIL_STATUS);
 const persona = ref({ muted: false, character: { ...CHARACTER } });
 const live = ref(true);
 const root = ref<HTMLElement | null>(null);
+
+// The text box's open state is remembered per conversation: set it on every
+// mount, so a board never inherits another story's.
+const COMPOSER_AGENT = "theme-showcase";
+const composer = useTextComposer();
+composer.setOpen(COMPOSER_AGENT, props.open === "text");
+composer.drafts[COMPOSER_AGENT] = props.open === "text" ? "Quietly, I'm in a meeting:\nis the release build green?" : "";
 
 onMounted(async () => {
   await nextTick();
@@ -69,6 +79,7 @@ onMounted(async () => {
               <div class="convo-body">
                 <div class="convo-main">
                   <ConversationLog :utterances="FEED" :playing-id="4" />
+                  <TextComposer :agent="COMPOSER_AGENT" />
                   <ConversationTelemetry :stt-latency-ms="820" :tts-latency-ms="1430" :user-cost-usd="0.0011" :claude-cost-usd="0.0073" :stt-seconds="10.7" :tts-chars="214" />
                 </div>
                 <ConversationRail>

@@ -25,7 +25,7 @@ const meta: Meta<typeof ThemeShowcase> = {
   parameters: { layout: "fullscreen" },
   argTypes: {
     theme: { control: "select", options: [...BASE_IDS] },
-    open: { control: "select", options: [null, "voices", "character"] },
+    open: { control: "select", options: [null, "voices", "character", "text"] },
   },
 };
 export default meta;
@@ -60,9 +60,9 @@ export const Linen = board("linen");
 /** Light: cream paper, after Flexoki: teal ink you, black ink agent. */
 export const Vellum = board("vellum");
 
-/** A popover open over the rail, in the theme the Theme toolbar picks
+/** A popover open over the rail, or the text box, in the theme the Theme toolbar picks
  *  (or `&globals=theme:signal`). */
-const popover = (open: "voices" | "character"): Story => ({
+const popover = (open: "voices" | "character" | "text"): Story => ({
   render: (_args, { globals }) => ({
     components: { ThemeShowcase },
     setup: () => ({ theme: globals.theme ?? "classic", open }),
@@ -74,6 +74,9 @@ const popover = (open: "voices" | "character"): Story => ({
 export const VoiceList = popover("voices");
 /** The Character popover open over the rail. */
 export const Character = popover("character");
+/** The text box open under the conversation, with an unsent draft: a field
+ *  sunk into the panel. */
+export const TextBox = popover("text");
 
 /** The bubbles alone, every theme in a row: your bubbles and the agent's
  *  should differ clearly in each. */
