@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { BASES, BASE_IDS, MEANINGS } from "./bases";
 import { checkTheme } from "./checks";
 import { contrast, hueGap } from "./colour";
@@ -91,5 +94,19 @@ describe("accent swatches", () => {
 
   it("has a shade of each family for both tones, lime aside (as a tint on paper it goes olive)", () => {
     expect(SWATCHES.filter((s) => !s.light).map((s) => s.id)).toEqual(["lime"]);
+  });
+});
+
+describe("tokens.css", () => {
+  // Vitest blanks CSS imports (even ?raw), so the spec reads the file itself.
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../styles/tokens.css"), "utf8");
+  const root = Object.fromEntries([...css.matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)].map((m) => [m[1], m[2].toLowerCase()]));
+
+  it("paints Classic before the app runs: its :root equals the Classic theme, token for token", () => {
+    expect(root).toEqual(themeTokens(presetById("classic")!.values).vars);
+  });
+
+  it("has no per-accent blocks left: one theme model", () => {
+    expect(css).not.toMatch(/data-(agent-)?accent/);
   });
 });

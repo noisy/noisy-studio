@@ -1,4 +1,4 @@
-import { initializeAccentPalette } from "./composables/useAccentPalette";
+import { initializeTheme } from "./composables/useTheme";
 import { createApp } from "vue";
 import App from "./App.vue";
 import CompanionView from "./components/CompanionView.vue";
@@ -28,5 +28,7 @@ function rootView() {
   if (path.startsWith("/dictate")) return DictationOverlayView;
   return App;
 }
-initializeAccentPalette();
+// Before mounting, so the first paint already wears the theme - in every
+// view, the widget and the dictation bubble included.
+initializeTheme();
 createApp(rootView()).mount("#app");

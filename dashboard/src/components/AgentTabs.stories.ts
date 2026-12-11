@@ -4,6 +4,10 @@ import AgentTabs from "./AgentTabs.vue";
 import HudPanel from "./HudPanel.vue";
 import { projectArgs, SETTLED_AGENTS } from "../storybook/agentTabs.fixture";
 import "../styles/dashboard.css";
+import ThemeScope from "./ThemeScope.vue";
+import { presetById } from "../theme/presets";
+
+const CLASSIC = presetById("classic")!.values;
 
 const meta: Meta<typeof AgentTabs> = {
   component: AgentTabs,
@@ -200,12 +204,17 @@ export const FoldedProjectWaiting: StoryObj<typeof AgentTabs> = {
   args: { ...projectArgs(false), foldedProjects: ['bucky'] },
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
 };
-/** What waits for you keeps its amber under any accent: the same folded project under the
- *  blue and the rose accent. The counts and the minutes mean "waiting", so the accent you
- *  pick never recolours them (it used to: --amber is the accent's legacy alias). */
+/** What waits for you keeps its amber under any accent: the same folded project on Classic
+ *  with a blue and with a magenta accent of yours. The counts and the minutes mean "waiting",
+ *  so the accent you pick never recolours them (it used to: --amber is the accent's legacy
+ *  alias). */
 export const WaitingKeepsItsColor: StoryObj<typeof AgentTabs> = {
   args: { ...projectArgs(false), foldedProjects: ['bucky'] },
-  decorators: [() => ({ template: '<div style="display:flex;gap:24px"><div data-accent="blue" style="width:268px"><story /></div><div data-accent="rose" style="width:268px"><story /></div></div>' })],
+  decorators: [() => ({
+    components: { ThemeScope },
+    setup: () => ({ accents: ['#8fb8ff', '#ff6ec7'].map((accent) => ({ ...CLASSIC, you: { ...CLASSIC.you, accent } })) }),
+    template: '<div style="display:flex;gap:24px"><ThemeScope v-for="v in accents" :key="v.you.accent" :theme="v" style="width:268px"><story /></ThemeScope></div>',
+  })],
 };
 /** A folded project never hides what needs you: the mic row (dashboard)
  *  and the speaking row (QA docs) stay under the folded "noisy-studio"

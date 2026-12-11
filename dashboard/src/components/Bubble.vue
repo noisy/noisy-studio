@@ -133,12 +133,31 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
 .mbody { min-width:0; flex:1; }
 .portrait { flex:none; }
 .accent-amber { --accent:var(--amber); }
-.accent-violet { --accent:var(--agent-accent, var(--violet)); }
-.side-left { align-self:flex-start; --message-surface:var(--accent-surface); border-color:var(--accent-border); border-top-left-radius:4px; }
-.side-right { --message-surface:color-mix(in srgb, var(--agent-accent, var(--violet)) 5%, var(--bg1)); border-color:color-mix(in srgb, var(--agent-accent, var(--violet)) 18%, var(--line)); align-self:flex-end; border-top-right-radius:4px; }
-.variant-guest { --accent:var(--green); border-left:3px solid var(--accent); --message-surface:#232c27; }
-.variant-guest.tint-purple { --accent:var(--violet); --message-surface:#2a2633; }
-.variant-guest.tint-red { --accent:var(--red); --message-surface:#302526; }
+.accent-violet { --accent:var(--agent-name); }
+/* Each speaker's bubble is the theme's: its surface and edge, and inside it
+   that speaker's own ink and meaning shades (--you-* / --agent-*). On a
+   tinted bubble those are the page's; on a paper or solid one the theme
+   computes them to read on the fill (src/theme/tokens.ts). */
+.side-left {
+  align-self:flex-start; border-top-left-radius:4px;
+  --message-surface:var(--accent-surface); border-color:var(--accent-border);
+  --ink:var(--you-ink); --muted:var(--you-muted); --amber:var(--you-name);
+  --surface-hover:var(--you-chip); --line:var(--you-rule); --line-strong:var(--you-rule);
+  --cyan:var(--you-cyan); --cyan-hi:var(--you-cyan); --green:var(--you-green); --red:var(--you-red);
+  --violet:var(--you-violet); --warning:var(--you-warning);
+}
+.side-right { align-self:flex-end; border-top-right-radius:4px; --message-surface:var(--agent-surface); border-color:var(--agent-border); }
+.side-right:not(.variant-guest) {
+  --ink:var(--agent-ink); --muted:var(--agent-muted);
+  --surface-hover:var(--agent-chip); --line:var(--agent-rule); --line-strong:var(--agent-rule);
+  --cyan:var(--agent-cyan); --cyan-hi:var(--agent-cyan); --green:var(--agent-green); --red:var(--agent-red);
+  --violet:var(--agent-violet); --warning:var(--agent-warning);
+}
+/* A guest (a viewer, a subagent) speaks through the agent but is not it: a
+   tint of its platform's colour on the page's own bubble, the page's ink. */
+.variant-guest { --accent:var(--green); border-left:3px solid var(--accent); --message-surface:color-mix(in srgb, var(--green) 8%, var(--bg1)); }
+.variant-guest.tint-purple { --accent:var(--violet); --message-surface:color-mix(in srgb, var(--violet) 8%, var(--bg1)); }
+.variant-guest.tint-red { --accent:var(--red); --message-surface:color-mix(in srgb, var(--red) 8%, var(--bg1)); }
 .mhead { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
 .who { font-size:12px; font-weight:600; color:var(--accent); }
 .st { font-size:10px; font-weight:500; padding:2px 6px; border-radius:4px; background:var(--surface-hover); color:var(--muted); }

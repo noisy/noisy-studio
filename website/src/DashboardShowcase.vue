@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { accentPreviewQuery } from './previewAccent';
+import { themePreviewQuery } from './previewTheme';
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 const props = defineProps<{ previewUrl?: string }>();
 const frame = ref<HTMLElement | null>(null);
 const scale = ref(1);
 const width = 1440;
 const height = 900;
-const url = props.previewUrl ?? `${import.meta.env.BASE_URL}dashboard-demo.html${accentPreviewQuery}`;
+const url = props.previewUrl ?? `${import.meta.env.BASE_URL}dashboard-demo.html${themePreviewQuery}`;
 let observer: ResizeObserver | undefined;
 onMounted(() => {
   if (!frame.value) return;

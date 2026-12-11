@@ -3,6 +3,9 @@ import type { Utterance } from "../types";
 import AgentBubble from "./AgentBubble.vue";
 import FeedRow from "./FeedRow.vue";
 import UserBubble from "./UserBubble.vue";
+import Bubble from "./Bubble.vue";
+import ThemeScope from "./ThemeScope.vue";
+import { presetById } from "../theme/presets";
 
 const meta: Meta = { title: "Dashboard/Bubble" };
 export default meta;
@@ -234,5 +237,37 @@ export const AnswerVoicedByRealTime: StoryObj = {
       ],
     }),
     template: `<div style="${feedStyle}"><AgentBubble v-for="u in rows" :key="u.id" :utterance="u" /></div>`,
+  }),
+};
+
+/** Each speaker's bubble wears its theme: tinted, paper or solid. On a paper
+ *  or solid bubble the ink and every status chip take shades computed to
+ *  read on that fill (green still green, only darker). A guest speaking
+ *  through the agent keeps the page's ink, even beside a solid agent bubble.
+ *  Left to right: Hearth (you on paper), Signal (you solid lime), Lift with
+ *  the agent solid magenta, Daylight with you solid blue. */
+export const Fills: StoryObj = {
+  render: () => ({
+    components: { Bubble, ThemeScope },
+    setup: () => {
+      const values = (id: string) => presetById(id)!.values;
+      const frames = [
+        { name: "Hearth", theme: values("hearth") },
+        { name: "Signal", theme: values("signal") },
+        { name: "Lift, agent solid", theme: { ...values("lift"), agent: { accent: "#ff6ec7", bubble: "solid", strength: 0 } } },
+        { name: "Daylight, you solid", theme: { ...values("daylight"), you: { accent: "#1d63c4", bubble: "solid", strength: 0 } } },
+      ];
+      const you = [["done", "delivered"], ["rec", "recording"], ["fail", "failed"]];
+      const agent = [["spoken", "spoken"], ["work", "synthesizing"], ["warn", "not delivered"]];
+      return { frames, you, agent };
+    },
+    template: `<div style="display:grid;grid-template-columns:repeat(4, 380px);width:max-content">
+      <ThemeScope v-for="f in frames" :key="f.name" :theme="f.theme" style="padding:16px;display:flex;flex-direction:column;gap:10px">
+        <h3 style="margin:0;font:600 13px var(--sans)">{{ f.name }}</h3>
+        <Bubble v-for="[kind, label] in you" :key="kind" side="left" accent="amber" who="YOU" text="Ship it when the **tests** pass, and keep \`main\` green." :status-kind="kind" :status-label="label" time="2m" detail="STT 0.9 s" cost="$0.0004" cancelable />
+        <Bubble v-for="[kind, label] in agent" :key="kind" side="right" accent="violet" who="Agent" voice="lux" text="Both tests pass. The fix is ready." :status-kind="kind" :status-label="label" time="1m" detail="TTS 1.2 s" cost="$0.0031" replayable />
+        <Bubble side="right" accent="violet" who="viewer · twitch" variant="guest" tint="purple" text="nice colours!" status-kind="off" status-label="" time="now" />
+      </ThemeScope>
+    </div>`,
   }),
 };

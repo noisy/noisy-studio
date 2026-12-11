@@ -510,7 +510,8 @@ const capture = useKeyCapture((name, result) => {
   /* Row surfaces are opaque so the hover actions can fade over the text. */
   --row-hover: color-mix(in srgb, var(--surface-hover) 55%, var(--bg0));
   --row-selected: var(--surface-hover);
-  --faint: color-mix(in srgb, var(--muted) 72%, var(--bg0));
+  /* --faint (ended rows, the Settled count) is the theme's: on paper it
+     needs more of the muted ink than on graphite to stay readable. */
 }
 
 /* The shared grid: lead | text | meta. */

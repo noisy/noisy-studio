@@ -40,6 +40,21 @@ export function useDocumentPip(
     }
   }
 
+  /** The theme is painted as inline custom properties on <html>, which no
+   *  stylesheet copy carries: mirror them, and keep mirroring while the
+   *  floating window is open, so a theme change reaches it too. */
+  function followTheme(target: Document) {
+    const mirror = () => {
+      target.documentElement.style.cssText = document.documentElement.style.cssText;
+      target.documentElement.style.height = "100%";
+      target.documentElement.dataset.themeTone = document.documentElement.dataset.themeTone ?? "";
+    };
+    mirror();
+    const watcher = new MutationObserver(mirror);
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme-tone"] });
+    target.defaultView?.addEventListener("pagehide", () => watcher.disconnect(), { once: true });
+  }
+
   async function popOut() {
     if (!supported || !host.value || open.value) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,6 +80,7 @@ export function useDocumentPip(
       overflow: "hidden",
     });
     doc.body.classList.add(...document.body.classList);
+    followTheme(doc);
     doc.body.append(host.value);
     /* A floor for the floating window: below 280px the widget's content
      * cannot shrink further (its own min-width) and starts CLIPPING, which

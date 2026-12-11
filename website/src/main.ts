@@ -1,10 +1,10 @@
 import { createApp } from "vue";
-import { applyPreviewAccent } from "./previewAccent";
+import { applyPreviewTheme } from "./previewTheme";
 import App from "./App.vue";
 import "./style.css";
 import { websiteAnalytics } from './analytics';
 
-applyPreviewAccent();
+applyPreviewTheme();
 websiteAnalytics.start();
 
 createApp(App).mount("#app");

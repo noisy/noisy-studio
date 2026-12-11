@@ -1,4 +1,11 @@
-/* Shared product tokens. Legacy color names remain compatible with consumers. */
+/* Shared product tokens: the Classic theme, painted before the app runs and
+ * wherever no theme is applied (the website imports this file).
+ *
+ * The app paints the user's theme over these: src/theme/ resolves every
+ * token below from the theme's values and sets them on <html> (or on a
+ * preview's wrapper). Keep the two in step - theme.spec.ts fails when this
+ * block and the Classic preset disagree. Token names are legacy-compatible:
+ * --cyan is the chrome, --amber the user's accent; --waiting is the meaning. */
 :root {
   color-scheme: dark;
   --ui-scale: 1;
@@ -9,30 +16,64 @@
   --surface-hover: #2c2f35;
   --line: #363940;
   --line-strong: #565c67;
+  --ink: #edeef0;
+  --muted: #a3a8b2;
+  /* Ended rows and the Settled count: muted, faded towards the page. */
+  --faint: #7b7f87;
   --cyan: #9ebcf5;
   --cyan-hi: #d7e4fc;
   --cyan-dim: #8eabdb;
+  /* A picked option (.ctl.on) and selected text. */
+  --selected-surface: #2d394d;
+  --selection-bg: #455b7f;
+  --selection-ink: #ffffff;
+  /* The user's accent: interface highlights and your bubbles. */
   --brand-accent: #80d1cb;
-  --brand-accent-dim: #5ba5a0;
-  --agent-accent: #adb6f5;
-  --amber: var(--brand-accent);
-  --amber-dim: var(--brand-accent-dim);
-  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
-  --accent-surface: color-mix(in srgb, var(--brand-accent) 8%, var(--bg1));
-  --accent-border: color-mix(in srgb, var(--brand-accent) 22%, var(--line));
-  /* A meaning, not a taste: messages waiting for you, and degraded but
-     working. Fixed - the accent you pick never recolours it (--amber is the
-     accent's legacy alias and did, turning "waiting" teal or blue). */
+  --brand-accent-dim: #65a29f;
+  --amber: #80d1cb;
+  --amber-dim: #65a29f;
+  --accent-hover: #a0ddd8;
+  --on-accent: #151619;
+  --accent-surface: #232b2f;
+  --accent-border: #465a5f;
+  /* The agent's accent and bubbles. */
+  --agent-accent: #e9a6d6;
+  --agent-surface: #25242a;
+  --agent-border: #564d5b;
+  /* Meanings, fixed per theme: the accent you pick never recolours them.
+     Messages waiting for you / degraded but working; mute and errors;
+     speaking; the agent thinking. */
   --waiting: #e2bd88;
   --waiting-dim: #a98a62;
+  --red: #f0a1a1;
+  --green: #9bceb1;
+  --warning: #f2cf66;
   --violet: #c3b7e6;
   --violet-hi: #e0d9f3;
   --violet-dim: #a99bc9;
-  --green: #9bceb1;
-  --red: #f0a1a1;
-  --warning: #f2cf66;
-  --muted: #a3a8b2;
-  --ink: #edeef0;
+  /* Inside a bubble, Bubble.vue reads its speaker's own ink and meaning
+     shades. On a tinted bubble they are the page's; on a paper or solid one
+     the theme computes them to read on the fill. */
+  --you-ink: #edeef0;
+  --you-muted: #a3a8b2;
+  --you-name: #80d1cb;
+  --you-chip: #2c2f35;
+  --you-rule: #363940;
+  --you-cyan: #9ebcf5;
+  --you-green: #9bceb1;
+  --you-red: #f0a1a1;
+  --you-violet: #c3b7e6;
+  --you-warning: #f2cf66;
+  --agent-ink: #edeef0;
+  --agent-muted: #a3a8b2;
+  --agent-name: #e9a6d6;
+  --agent-chip: #2c2f35;
+  --agent-rule: #363940;
+  --agent-cyan: #9ebcf5;
+  --agent-green: #9bceb1;
+  --agent-red: #f0a1a1;
+  --agent-violet: #c3b7e6;
+  --agent-warning: #f2cf66;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   --glow-cyan: none;
@@ -40,36 +81,3 @@
   --glow-violet: none;
   --radius: 12px;
 }
-
-/* Applied to a preview root, or the document for an application-wide accent. */
-[data-accent="amber"] { --brand-accent: #e2bd88; --brand-accent-dim: #a98a62; }
-[data-accent="blue"] { --brand-accent: #9cbfff; --brand-accent-dim: #789bd5; }
-[data-accent="teal"] { --brand-accent: #80d1cb; --brand-accent-dim: #5ba5a0; }
-[data-accent="mint"] { --brand-accent: #b0dba0; --brand-accent-dim: #88b478; }
-[data-accent="lavender"] { --brand-accent: #c8b5f4; --brand-accent-dim: #a18ccc; }
-[data-accent="rose"] { --brand-accent: #ecaabd; --brand-accent-dim: #c48397; }
-/* Redeclare aliases on scoped roots so they resolve against the local palette. */
-[data-accent] {
-  --amber: var(--brand-accent);
-  --amber-dim: var(--brand-accent-dim);
-  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
-  --accent-surface: color-mix(in srgb, var(--brand-accent) 8%, var(--bg1));
-  --accent-border: color-mix(in srgb, var(--brand-accent) 22%, var(--line));
-}
-
-[data-accent="peach"] { --brand-accent: #f0bd9e; --brand-accent-dim: #c19477; }
-[data-accent="coral"] { --brand-accent: #efaaa0; --brand-accent-dim: #bf8279; }
-[data-accent="periwinkle"] { --brand-accent: #adb6f5; --brand-accent-dim: #858ec9; }
-[data-accent="silver"] { --brand-accent: #c8cdd6; --brand-accent-dim: #969da9; }
-
-/* Agent messages have their own accent; interface highlights use the user palette. */
-[data-agent-accent="amber"] { --agent-accent: #e2bd88; }
-[data-agent-accent="blue"] { --agent-accent: #9cbfff; }
-[data-agent-accent="teal"] { --agent-accent: #80d1cb; }
-[data-agent-accent="mint"] { --agent-accent: #b0dba0; }
-[data-agent-accent="lavender"] { --agent-accent: #c8b5f4; }
-[data-agent-accent="rose"] { --agent-accent: #ecaabd; }
-[data-agent-accent="peach"] { --agent-accent: #f0bd9e; }
-[data-agent-accent="coral"] { --agent-accent: #efaaa0; }
-[data-agent-accent="periwinkle"] { --agent-accent: #adb6f5; }
-[data-agent-accent="silver"] { --agent-accent: #c8cdd6; }

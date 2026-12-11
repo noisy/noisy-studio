@@ -195,7 +195,4 @@ watch(
 }
 .jumpdown:hover { color: var(--cyan-hi); border-color: var(--cyan); text-shadow: none; }
 
-.liveslot :deep(.msg) {
-  background-color: var(--bg1);
-}
 </style>

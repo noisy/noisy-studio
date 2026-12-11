@@ -1,20 +1,23 @@
-import { previewAccent, previewAgentAccent, useAccentPalette } from "../src/composables/useAccentPalette";
-import { accentPalettes, resolveAccent, DEFAULT_USER_ACCENT } from "../src/styles/accentPalettes";
+import { useTheme } from "../src/composables/useTheme";
+import { DEFAULT_PRESET, PRESETS, presetById } from "../src/theme/presets";
 import type { Preview } from "@storybook/vue3";
 import "../src/styles/hud.css";
 import "./preview.css";
 
-// Render the same graphite surfaces as the desktop product.
+// Every story wears a built-in theme, Classic unless the Theme toolbar (or a
+// story's own `globals: { theme }`) says otherwise. Shown, never stored: the
+// Storybook origin's localStorage keeps no theme of its own.
 const preview: Preview = {
-  initialGlobals: { accent: DEFAULT_USER_ACCENT },
+  initialGlobals: { theme: DEFAULT_PRESET },
   globalTypes: {
-    accent: { description: 'Shared app and website accent palette', toolbar: {
-      title: 'Accent', icon: 'paintbrush', dynamicTitle: true, items: [...accentPalettes],
+    theme: { description: 'Built-in theme', toolbar: {
+      title: 'Theme', icon: 'paintbrush', dynamicTitle: true,
+      items: PRESETS.map((p) => ({ value: p.id, title: p.name })),
     } },
   },
   decorators: [(story, context) => {
-    previewAccent(resolveAccent(context.globals.accent));
-    previewAgentAccent(useAccentPalette().agentAccent.value);
+    const selected = presetById(String(context.globals.theme))?.id ?? DEFAULT_PRESET;
+    useTheme().show({ selected, draft: null, mine: [] });
     return { components: { story }, template: '<story />' };
   }],
   parameters: {
