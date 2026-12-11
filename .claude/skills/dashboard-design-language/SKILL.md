@@ -26,8 +26,11 @@ language; deviations are a conversation, not a default.
 
 ### Themes (2026-12-11)
 
-The app wears a theme: six built-in ones (Classic, Lift, Hearth, Tide,
-Signal, Daylight) and the user's own, made by changing a few values (the
+The app wears a theme: a built-in one or the user's own. The first six
+built-in ones are Classic, Lift, Hearth, Tide, Signal and Daylight. Seven
+more were proposed on 2026-12-11 for Krzysztof to prune: Velvet, Fjord,
+Grove, Inkwell, Porcelain, Linen and Vellum (`Lab/ThemePresets` and its
+README). The user's own is made by changing a few values (the
 base, each side's accent, how each side fills its bubbles). `src/theme/`
 resolves every token to a literal and paints it on `<html>`;
 `styles/tokens.css` is Classic's fallback and a spec keeps the two equal.
@@ -36,6 +39,15 @@ An accent keeps 30° of OKLCH hue from them (a clash is a warning). Text
 reaches AA wherever a theme puts it, and an edit that breaks that is
 refused (`src/theme/checks.ts`).
 
+- **Tell the speakers apart by fill lightness, not by hue.** One speaker
+  is a coloured card and the other a calm neutral one.
+  - Aim for an OKLab ΔE of 8 or more between the two bubbles. Classic's
+    2.3 is the original complaint.
+  - Lightness survives colour-blindness and the see-through widget; two
+    pastel hues of equal lightness merge under deuteranopia.
+  - On a dark theme, the dimmest swatch (magenta) caps the tint. Above
+    about 18%, or on a bubble lighter than about L 0.25, the editor
+    strikes most swatches out. A preset should refuse at most one.
 - **No colour literals in components.** A literal is graphite on
   Daylight's paper. Use a token or a `color-mix` of one. Inside a bubble,
   Bubble.vue swaps in the speaker's own ink and meaning shades (`--you-*`,
