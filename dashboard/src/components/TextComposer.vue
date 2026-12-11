@@ -10,13 +10,15 @@ import { useTextComposer } from "../composables/useTextComposer";
 const props = defineProps<{ agent: string; disabled?: boolean }>();
 const { isOpen, setOpen, drafts } = useTextComposer();
 
+// Two lines to start (Krzysztof, 2026-12-11: one looked cramped), growing to six.
+const MIN_ROWS = 2;
 const MAX_ROWS = 6;
 const open = computed(() => isOpen(props.agent));
 const text = computed({ get: () => drafts[props.agent] ?? "", set: (value: string) => { drafts[props.agent] = value; } });
 const sending = ref(false);
 const failed = ref(false);
 const box = ref<HTMLTextAreaElement | null>(null);
-const rows = computed(() => Math.min(MAX_ROWS, Math.max(1, text.value.split("\n").length)));
+const rows = computed(() => Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.value.split("\n").length)));
 
 async function expand() {
   setOpen(props.agent, true);
@@ -69,7 +71,9 @@ function onKeydown(event: KeyboardEvent) {
 .type-toggle { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; color:var(--muted); background:transparent; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
 .type-toggle:hover { color:var(--ink); border-color:var(--line-strong); background:var(--surface-hover); }
 .composer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; align-items:end; }
-textarea { box-sizing:border-box; width:100%; min-height:36px; padding:8px 10px; resize:none; font:13px/1.45 var(--sans); color:var(--ink); background:var(--panel-solid); border:1px solid var(--line); border-radius:8px; }
+/* Sunk into the panel: the page's own ground colour, a step darker than the
+   panel around it, so the box reads as a field rather than more panel. */
+textarea { box-sizing:border-box; width:100%; padding:8px 10px; resize:none; font:13px/1.45 var(--sans); color:var(--ink); background:var(--bg0); border:1px solid var(--line-strong); border-radius:8px; }
 textarea:focus { outline:none; border-color:var(--line-strong); }
 .actions { display:flex; gap:6px; align-items:center; }
 .send { min-height:36px; padding:0 14px; font:12px var(--sans); color:var(--ink); background:var(--surface-hover); border:1px solid var(--line-strong); border-radius:8px; cursor:pointer; }
