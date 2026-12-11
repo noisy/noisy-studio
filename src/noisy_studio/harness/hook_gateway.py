@@ -5,6 +5,7 @@ here; the shared HTTP server only dispatches requests and persists app settings.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import asdict
 from typing import TYPE_CHECKING
 
@@ -33,14 +34,18 @@ def _apply_harness_event(
     ListenerState is kept in step (same key) so speech routing, activity and
     the dashboard keep working while they migrate to /status.conversations.
     """
+    clock = _Clock()
     adapter = _adapter(name)
     result = adapter.interpret(payload)
+    clock.lap("interpret")
     registry = state.conversations
     conversation = registry.apply(name, result, adapter.capabilities)
     key = conversation.key
+    clock.lap("registry")
     state.places.track(registry, key)
     if result.participant is None:
         state.provider_usage.bind(key, payload.get("noisy_studio_usage_scope", ""))
+    clock.lap("places_usage")
     provider = registry.providers.get(name)
     if provider is not None:
         connection = payload.get("noisy_studio_connection") if payload.get("hook_event_name") in ("SessionStart", "UserPromptSubmit") else None
@@ -52,6 +57,7 @@ def _apply_harness_event(
         if connection is not None and result.participant is None and not provider.allows_hook_pickup:
             for speech in state.pending_send(key):
                 state.submit_speech(speech)
+    clock.lap("provider")
     if conversation.hidden:
         # The user closed this tab. Routine hooks from a still-running
         # session must not resurrect it; only a new session or a new user
@@ -67,6 +73,7 @@ def _apply_harness_event(
         }
     already = key in state.agents
     state.register_agent(key, conversation.label())
+    clock.lap("register")
     if not already:
         state.add_event("agent", f"'{conversation.label()}' registered ({adapter.label})")
     for event in result.events:
@@ -84,6 +91,7 @@ def _apply_harness_event(
         "participant": result.participant,
         "label": conversation.label(),
     }
+    clock.lap("events")
     if (payload.get('hook_event_name') == 'UserPromptSubmit' and result.participant is None
             and isinstance(payload.get('noisy_studio_connection'), dict)
             and payload['noisy_studio_connection'].get('hook_protocol') == 2
@@ -109,11 +117,29 @@ def _apply_harness_event(
             response["listener_id"] = registry.listener_started(key, window=window)
             response["listen_seconds"] = window
             response["harness"] = name
-    _record_event(payload, key, provider, response)
+    clock.lap("listener")
+    _record_event(payload, key, provider, response, clock)
     return response
 
 
-def _record_event(payload: dict, key: str, provider, response: dict) -> None:
+class _Clock:
+    """Where one hook event's time goes, in ms per step - the hooks give up after a second."""
+
+    def __init__(self) -> None:
+        self._start = self._last = time.perf_counter()
+        self.laps: dict[str, float] = {}
+
+    def lap(self, name: str) -> None:
+        now = time.perf_counter()
+        self.laps[name] = round((now - self._last) * 1000, 1)
+        self._last = now
+
+    @property
+    def total(self) -> float:
+        return round((time.perf_counter() - self._start) * 1000, 1)
+
+
+def _record_event(payload: dict, key: str, provider, response: dict, clock: _Clock | None = None) -> None:
     """Which way this hook was sent: drain itself, listen, or leave it to the provider."""
     delivery_log.record(
         "hook_event",
@@ -125,6 +151,7 @@ def _record_event(payload: dict, key: str, provider, response: dict) -> None:
         identity=bool(response.get("speech_identity")), may_drain=response.get("may_drain"),
         listener=response.get("listener"), listener_id=response.get("listener_id"),
         wake_delivery=bool(response.get("wake_delivery")) if "wake_delivery" in response else None,
+        ms=clock.total if clock else None, laps=clock.laps if clock else None,
     )
 
 

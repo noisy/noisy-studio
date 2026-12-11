@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from noisy_studio.listener.audio_capabilities import audio_capabilities
 from noisy_studio import credentials, diagnostics, harness, playback
 from noisy_studio.harness.hook_gateway import _apply_harness_event, _render_for
-from noisy_studio.harness import hook_gateway
+from noisy_studio.harness import delivery_log, hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import settings, stt_lab
@@ -768,6 +768,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 )
                 self._respond({"accepted": bool(accepted)}, status=200 if accepted else 422)
             elif self.path == "/harness/event":
+                arrived, arrived_at = time.perf_counter(), round(time.time(), 3)
                 body = self._read_json_body()
                 name = str(body.get("harness") or "")
                 payload = body.get("payload")
@@ -788,6 +789,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if state.active_agent != active_before:
                     save_settings(state)
                 self._respond(response)
+                delivery_log.record("hook_event_answered", conversation=delivery_log.short(response.get("conversation")),
+                                    event=payload.get("hook_event_name"), arrived=arrived_at,
+                                    ms=round((time.perf_counter() - arrived) * 1000, 1))
             elif self.path == "/harness/render":
                 body = self._read_json_body()
                 key = state.conversations.resolve(str(body.get("conversation") or "")) or ""
