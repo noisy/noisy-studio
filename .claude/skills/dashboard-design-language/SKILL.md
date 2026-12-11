@@ -31,7 +31,7 @@ thirteen built-in ones, listed dark first, then light, wherever they
 appear: Classic, Velvet, Inkwell, Grove, Fjord, Hearth, Tide, Signal, Lift;
 Porcelain, Vellum, Linen, Daylight (`BASE_IDS`). All were reviewed on
 2026-12-11; three pairs are near-duplicates waiting for Krzysztof to prune
-(`Lab/ThemePresets` and its README). The user's own is made by changing a
+(`src/theme/PRESETS.md`). The user's own is made by changing a
 few values (the
 base, each side's accent, how each side fills its bubbles). `src/theme/`
 resolves every token to a literal and paints it on `<html>`;

@@ -25,7 +25,7 @@ const side = (accent: string, bubble: ThemeValues["you"]["bubble"], strength: nu
  *  must read on their bubbles in the see-through widget too, which caps the
  *  coloured side near 18% and made Daylight's blue and plum a shade darker
  *  (they are the light swatches). Why each one looks as it does:
- *  src/lab/theme-presets/README.md. */
+ *  PRESETS.md beside this file. */
 export const PRESETS: Preset[] = [
   {
     id: "classic", name: "Classic",

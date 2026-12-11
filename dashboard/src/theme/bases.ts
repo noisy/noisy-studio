@@ -11,7 +11,7 @@ export const BASE_IDS = [
   // Dark ones first, then light: the theme picker, the Background row and
   // the stories all list them in this order. In each group the most refined
   // lead (Classic first); Lift and Daylight, near-duplicates of Classic and
-  // Porcelain, close their groups (Lab/ThemePresets README).
+  // Porcelain, close their groups (PRESETS.md beside this file).
   "classic", "velvet", "inkwell", "grove", "fjord", "hearth", "tide", "signal", "lift",
   "porcelain", "vellum", "linen", "daylight",
 ] as const;

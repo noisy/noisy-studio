@@ -1,4 +1,4 @@
-# Lab/ThemePresets
+# The built-in theme presets
 
 All thirteen built-in presets, reviewed on 2026-12-11. The six older ones
 (Classic, Lift, Hearth, Tide, Signal, Daylight) were "nice and interesting,
@@ -12,12 +12,6 @@ They are ordinary data in `src/theme/` (a base in `bases.ts` and a preset in
 `presets.ts` each), so they work everywhere: Settings › Appearance, the
 widget, the Theme toolbar of every story. Where to look:
 
-- `Lab/ThemePresets › Overview`: all thirteen in picker order, one row each,
-  in its own theme. A row shows the conversation, the list with its waiting
-  counts, the rail's Audio settings, and the widget, opaque and see-through
-  over a desktop that is half white and half black.
-- `Lab/ThemePresets › BeforeAfter`: the six presets changed most, each as it
-  was (dashed, frozen paint from `before.ts`) above how it is now.
 - `Dashboard/ThemeShowcase › Classic … Daylight`: each one on the whole
   window. `VoiceList`, `Character` and `TextBox` open a popover or the text
   box in whichever theme the toolbar picks.
@@ -68,8 +62,8 @@ pairs after the review; the next pair is well behind them.
   further apart.
 
 To retire one: delete its base (`bases.ts`), its preset (`presets.ts`), its
-`MARKS` entry (`lab/theme-logos/marks.ts`), its `Dashboard/ThemeShowcase`
-board and its row in `before.ts`, and take its name out of the picker's
+`MARKS` entry (`lab/theme-logos/marks.ts`) and its `Dashboard/ThemeShowcase`
+board, and take its name out of the picker's
 order spec (`ThemePicker.spec.ts`). A saved theme of yours that stood on a
 deleted base no longer parses and is dropped, so a migration may be worth it.
 
@@ -598,16 +592,14 @@ app's own. None of them is a source theme's name.
 ## Not done, and open questions
 
 - **Which pairs to merge** is Krzysztof's call ("Keep or merge" above). When
-  he has chosen, delete the presets he drops, then fold this folder away: the
-  Overview could become a `Dashboard/ThemeShowcase` board, and `before.ts`
-  goes.
+  he has chosen, delete the presets he drops ("To retire one" above).
 - **Loud meaning colours stay.** Hearth's, Tide's and Lift's meanings are
   more saturated (OKLCH chroma 0.14–0.16) than the calm palettes'
   (0.08–0.12). Softening them is a base change of its own: it moves the
   30° arcs and can strike swatches, so it was left for a separate decision.
-- **The see-through widget hides the first bubble.** In the Overview's
-  desktop cell the widget's top fade covers most of your bubble, so the
-  see-through pair is judged by the numbers above as much as by eye.
+- **The see-through widget hides the first bubble.** Over a desktop the
+  widget's top fade covers most of your bubble, so the see-through pair is
+  judged by the numbers above as much as by eye.
 - **No app icons.** The app icons per theme in `Lab/ThemeLogos` have a mark
   for each preset, but that remains a proposal.
 - **Thirteen backgrounds.** The editor's Background row offers all 13. It
