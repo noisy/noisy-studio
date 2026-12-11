@@ -1,0 +1,206 @@
+/* Lab/ColorSchemes: five colour schemes as token overrides, each scoped to
+ * a wrapper element exactly as [data-accent] is in styles/tokens.css. A
+ * proposal - nothing here is imported by the app.
+ *
+ * Rules every block keeps (schemes.spec.ts asserts them):
+ *   - It declares every token, derived ones too: the Storybook decorator sets
+ *     data-accent on <html>, and a derived token resolves where it is declared.
+ *   - Meaning colours (--waiting, --red, --green, --violet, --warning) are
+ *     literals. They never reference an accent, so no accent can recolour them.
+ *   - Body text reaches WCAG AA (4.5:1) on every surface it sits on.
+ *
+ * Token names are today's. --cyan is the chrome (structure, resting text,
+ * a picked mode), whatever its hue in a scheme. --amber is the accent's
+ * legacy alias; --waiting is the fixed meaning (main, 2026-12-11).
+ *
+ * Three groups of tokens do not exist in production yet. They are marked
+ * NEW and listed in the README:
+ *   --agent-surface / --agent-border   the agent's bubble, today 5% / 18% mixes inside Bubble.vue
+ *   --you-*                            a filled user bubble (Hearth, Signal): its own ink and meaning shades
+ */
+
+/* ── Today: main as of 2026-12-11, the reference ─────────────────────── */
+[data-scheme="today"] {
+  color-scheme: dark;
+  --bg0: #151619; --bg1: #1b1d21; --panel: #202226; --panel-solid: #202226;
+  --surface-hover: #2c2f35; --line: #363940; --line-strong: #565c67;
+  --ink: #edeef0; --muted: #a3a8b2;
+  --cyan: #9ebcf5; --cyan-hi: #d7e4fc; --cyan-dim: #8eabdb;
+  --brand-accent: #80d1cb; --brand-accent-dim: #5ba5a0;
+  --amber: var(--brand-accent); --amber-dim: var(--brand-accent-dim);
+  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
+  --accent-surface: color-mix(in srgb, var(--brand-accent) 8%, var(--bg1));
+  --accent-border: color-mix(in srgb, var(--brand-accent) 22%, var(--line));
+  --agent-accent: #adb6f5;
+  --agent-surface: color-mix(in srgb, var(--agent-accent) 5%, var(--bg1)); /* NEW: as Bubble.vue mixes it */
+  --agent-border: color-mix(in srgb, var(--agent-accent) 18%, var(--line)); /* NEW */
+  --waiting: #e2bd88; --waiting-dim: #a98a62;
+  --red: #f0a1a1; --green: #9bceb1; --warning: #f2cf66;
+  --violet: #c3b7e6; --violet-hi: #e0d9f3; --violet-dim: #a99bc9;
+}
+
+/* ── Lift: today's graphite, the colours woken up ─────────────────────
+ * Same neutrals. Every colour gains chroma; the teal moves to aqua, clear
+ * of the speaking green. You are aqua, the agent is pink: opposite sides
+ * of the wheel, both tinted at about twice today's strength. */
+[data-scheme="lift"] {
+  color-scheme: dark;
+  --bg0: #141519; --bg1: #1a1c21; --panel: #1f2127; --panel-solid: #1f2127;
+  --surface-hover: #2b2e36; --line: #343843; --line-strong: #565c6a;
+  --ink: #f0f1f4; --muted: #a9aebb;
+  --cyan: #93bcff; --cyan-hi: #d6e5ff; --cyan-dim: #7a9fd8;
+  --brand-accent: #4fd0e6; --brand-accent-dim: #3a9fb0;
+  --amber: var(--brand-accent); --amber-dim: var(--brand-accent-dim);
+  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
+  --accent-surface: color-mix(in srgb, var(--brand-accent) 18%, var(--bg1));
+  --accent-border: color-mix(in srgb, var(--brand-accent) 45%, var(--line));
+  --agent-accent: #f58bd0;
+  --agent-surface: color-mix(in srgb, var(--agent-accent) 14%, var(--bg1));
+  --agent-border: color-mix(in srgb, var(--agent-accent) 40%, var(--line));
+  --waiting: #f5b748; --waiting-dim: #b8883a;
+  --red: #ff7f86; --green: #6fdc98; --warning: #f5d36b;
+  --violet: #b9a1ff; --violet-hi: #ddd2ff; --violet-dim: #9a85d6;
+}
+
+/* ── Hearth: a warm room, your words on paper ────────────────────────
+ * Warm charcoal and cream ink. Your bubbles are paper - a light fill with
+ * dark ink - and the agent speaks from dark warm cards edged in aqua. The
+ * difference is lightness, the strongest one the eye has. */
+[data-scheme="hearth"] {
+  color-scheme: dark;
+  --bg0: #1b1714; --bg1: #221d19; --panel: #28221e; --panel-solid: #28221e;
+  --surface-hover: #362e28; --line: #40372f; --line-strong: #64584d;
+  --ink: #f6efe6; --muted: #b9ad9f;
+  --cyan: #a9c0f0; --cyan-hi: #dce6fb; --cyan-dim: #8ea6d6;
+  --brand-accent: #f19ac4; --brand-accent-dim: #bf7699;
+  --amber: var(--brand-accent); --amber-dim: var(--brand-accent-dim);
+  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
+  --accent-surface: #f2e8d9;
+  --accent-border: #d6c4ab;
+  --agent-accent: #6fd3e0;
+  --agent-surface: color-mix(in srgb, var(--agent-accent) 7%, var(--panel));
+  --agent-border: color-mix(in srgb, var(--agent-accent) 45%, var(--line));
+  --waiting: #f4b54a; --waiting-dim: #b5873a;
+  --red: #ff8274; --green: #86d69c; --warning: #f2cf66;
+  --violet: #bba5ff; --violet-hi: #ded3ff; --violet-dim: #9b88d6;
+  /* NEW: the paper bubble's own ink, and the meaning colours in their light-surface shades */
+  --you-ink: #2a211b; --you-muted: #66584b; --you-name: #9c2f68; --you-chip: #eadfcd; --you-rule: #d6c4ab;
+  --you-green: #15652f; --you-red: #b3262d; --you-violet: #5f43b8; --you-cyan: #2b5ea8; --you-warning: #7a5a00;
+}
+
+/* ── Tide: deep water, not grey ──────────────────────────────────────
+ * The neutrals carry colour: a deep blue-teal instead of graphite, ice
+ * chrome. You are pink, the agent aqua - the sea's own colour. Serious,
+ * but with something alive in it. */
+[data-scheme="tide"] {
+  color-scheme: dark;
+  --bg0: #0c1820; --bg1: #102029; --panel: #142631; --panel-solid: #142631;
+  --surface-hover: #1d3441; --line: #24404f; --line-strong: #3d6275;
+  --ink: #eaf5f9; --muted: #9db8c5;
+  --cyan: #8fcff2; --cyan-hi: #d5effd; --cyan-dim: #74afd0;
+  --brand-accent: #f892d6; --brand-accent-dim: #c26fa6;
+  --amber: var(--brand-accent); --amber-dim: var(--brand-accent-dim);
+  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
+  --accent-surface: color-mix(in srgb, var(--brand-accent) 16%, var(--bg1));
+  --accent-border: color-mix(in srgb, var(--brand-accent) 42%, var(--line));
+  --agent-accent: #5ad8e8;
+  --agent-surface: color-mix(in srgb, var(--agent-accent) 13%, var(--bg1));
+  --agent-border: color-mix(in srgb, var(--agent-accent) 38%, var(--line));
+  --waiting: #ffbe55; --waiting-dim: #bf8d3f;
+  --red: #ff7d7d; --green: #6ee0a0; --warning: #ffd866;
+  --violet: #b8a4ff; --violet-hi: #ddd4ff; --violet-dim: #9886d6;
+}
+
+/* ── Signal: the bold one ────────────────────────────────────────────
+ * Near-black and full chroma. Your bubbles are solid lime with black ink,
+ * like a chat app's; the agent's are deep magenta. Lightness and hue both
+ * split them, as far apart as the palette goes. */
+[data-scheme="signal"] {
+  color-scheme: dark;
+  --bg0: #0b0c10; --bg1: #12141a; --panel: #161921; --panel-solid: #161921;
+  --surface-hover: #222633; --line: #2a2f3d; --line-strong: #474e63;
+  --ink: #f7f8fc; --muted: #a8aec2;
+  --cyan: #7fb0ff; --cyan-hi: #cfe0ff; --cyan-dim: #6a94d6;
+  --brand-accent: #c6f432; --brand-accent-dim: #94b821;
+  --amber: var(--brand-accent); --amber-dim: var(--brand-accent-dim);
+  --accent-hover: color-mix(in srgb, var(--brand-accent), white 25%);
+  --accent-surface: #c6f432;
+  --accent-border: #c6f432;
+  --agent-accent: #ff6ec7;
+  --agent-surface: color-mix(in srgb, var(--agent-accent) 24%, var(--bg1));
+  --agent-border: color-mix(in srgb, var(--agent-accent) 60%, var(--line));
+  --waiting: #ffb31f; --waiting-dim: #c0861a;
+  --red: #ff5263; --green: #3fe08a; --warning: #ffd23f;
+  --violet: #a98bff; --violet-hi: #d6c9ff; --violet-dim: #8a70d6;
+  /* NEW: the lime bubble's own ink, and the meaning colours dark enough to read on it */
+  --you-ink: #10140a; --you-muted: #3b4a0d; --you-name: #2b3a00; --you-chip: #b3e021; --you-rule: #9cc41c;
+  --you-green: #14532d; --you-red: #8a1020; --you-violet: #43279a; --you-cyan: #183f80; --you-warning: #4f3b00;
+}
+
+/* ── Daylight: light mode ────────────────────────────────────────────
+ * Warm paper, white panels, dark ink. Your bubbles are a blue tint, the
+ * agent's are white cards edged in plum. Chrome turns slate, so blue is
+ * yours alone. Meaning colours darken until they read as text on paper. */
+[data-scheme="daylight"] {
+  color-scheme: light;
+  --bg0: #f3f0e9; --bg1: #fbfaf6; --panel: #ffffff; --panel-solid: #ffffff;
+  --surface-hover: #e9e4d9; --line: #ddd6c9; --line-strong: #b5ab9b;
+  --ink: #1f1d1a; --muted: #5a534b;
+  --cyan: #3f5068; --cyan-hi: #1f2a3a; --cyan-dim: #56657a;
+  --brand-accent: #1d63c4; --brand-accent-dim: #4f84cf;
+  --amber: var(--brand-accent); --amber-dim: var(--brand-accent-dim);
+  --accent-hover: color-mix(in srgb, var(--brand-accent), black 18%);
+  --accent-surface: color-mix(in srgb, var(--brand-accent) 11%, white);
+  --accent-border: color-mix(in srgb, var(--brand-accent) 35%, var(--line));
+  --agent-accent: #a3398a;
+  --agent-surface: #ffffff;
+  --agent-border: color-mix(in srgb, var(--agent-accent) 30%, var(--line));
+  --waiting: #8f5000; --waiting-dim: #c79a5a;
+  --red: #b8262c; --green: #17693a; --warning: #7a5a00;
+  --violet: #6a3fc0; --violet-hi: #4a2896; --violet-dim: #8d72d4;
+}
+
+/* ── Shims: what components would read if these tokens existed ────── */
+
+/* The agent's bubble: today Bubble.vue mixes 5% of --agent-accent itself,
+   so no token can strengthen it. Wrapper-scoped, these outrank that rule. */
+[data-scheme] .msg.side-right {
+  --message-surface: var(--agent-surface);
+  border-color: var(--agent-border);
+}
+
+/* A filled user bubble (Hearth, Signal) is a light surface on a dark UI:
+   inside it, ink and every meaning colour take their light-surface shades.
+   The hue stays - a green chip is still green - only the lightness moves. */
+[data-scheme="hearth"] .msg.side-left,
+[data-scheme="signal"] .msg.side-left {
+  --ink: var(--you-ink);
+  --muted: var(--you-muted);
+  --accent: var(--you-name);
+  --amber: var(--you-name);
+  --surface-hover: var(--you-chip);
+  --line: var(--you-rule);
+  --line-strong: var(--you-rule);
+  --cyan: var(--you-cyan);
+  --cyan-hi: var(--you-cyan);
+  --green: var(--you-green);
+  --red: var(--you-red);
+  --violet: var(--you-violet);
+  --warning: var(--you-warning);
+}
+/* ConversationLog paints the recording bubble --bg1, an opaque backdrop
+   over the feed. Today that is close to the 8% tint; with stronger tints
+   (and a white-ish --bg1 in Daylight, dark ink in Hearth and Signal) the
+   bubble you are speaking would change colour. Every proposal keeps the
+   fill, which is opaque already. */
+[data-scheme]:not([data-scheme="today"]) .liveslot .msg.side-left {
+  background-color: var(--accent-surface);
+}
+
+/* AgentTabs derives --faint (ended rows, the Settled count) inside itself:
+   72% of --muted toward the page. Light on dark that keeps 4.5:1; on paper
+   it fades to 3.5:1, so a light scheme needs more of the muted ink. The
+   element selector outranks the component's own .tabs rule. */
+[data-scheme="daylight"] nav.tabs {
+  --faint: color-mix(in srgb, var(--muted) 85%, var(--bg0));
+}
