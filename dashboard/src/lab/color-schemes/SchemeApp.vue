@@ -25,8 +25,8 @@ import { SCHEMES, type SchemeId } from "./schemes";
 const props = defineProps<{ scheme: SchemeId }>();
 const meta = computed(() => SCHEMES.find((s) => s.id === props.scheme)!);
 
-// The window is drawn at a fixed desktop size: dashboard.css stacks the rail
-// under 900 px of viewport width, and this board compares colour, not layout.
+// The window is drawn at a fixed desktop size (and pinned to the desktop
+// layout in the styles below): this board compares colour, not layout.
 const WINDOW_HEIGHT_PX = 820;
 const SETTINGS_HEIGHT_PX = 380;
 
@@ -106,6 +106,16 @@ const live = ref(true);
 <style scoped>
 .board { width:1440px; padding-bottom:20px; }
 .window { min-height:0; }
+/* The window keeps the desktop layout whatever the canvas: dashboard.css
+   stacks the rail under a viewport 700 px tall or 900 px wide, and a
+   Storybook canvas with the addons panel open is often shorter. These
+   restate the desktop rules one class stronger. */
+.window .cols { display:grid; grid-template-columns:var(--left-column-width, 268px) minmax(0, 1fr); gap:20px; flex:1; }
+.window .col-left { overflow-y:auto; }
+.window .convo-body { flex-direction:row; overflow:visible; }
+.window .convo-main { flex:1; min-height:0; }
+.window :deep(.rail-shell) { width:var(--rail-width, 260px); max-width:max(var(--rail-min, 180px), calc(100% - var(--log-min, 384px))); }
+.window :deep(.convo-rail) { overflow-y:auto; border-top:0; border-left:1px solid var(--line); padding:0 0 0 20px; }
 .below { display:grid; grid-template-columns:minmax(0, 1fr) 420px; gap:24px; padding:8px 20px 0; }
 .settings-glimpse { padding:0; overflow:hidden; border-radius:var(--radius); }
 .side { display:grid; align-content:start; gap:20px; }

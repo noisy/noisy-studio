@@ -75,7 +75,7 @@ describe("Lab/ColorSchemes contrast (WCAG AA, 4.5:1)", () => {
 describe("Lab/ColorSchemes hue separation", () => {
   it.each(PROPOSALS.map((s) => s.id))("%s: both accents keep 30° of OKLCH hue from every meaning colour", (id) => {
     const c = schemeColors(id);
-    const close = ACCENTS.flatMap((a) => MEANINGS.filter((m) => m !== "--warning")
+    const close = ACCENTS.flatMap((a) => MEANINGS
       .map((m) => ({ a, m, gap: hueGap(c[a], c[m]) })))
       .filter((p) => p.gap < 30)
       .map((p) => `${p.a} ~ ${p.m} ${p.gap.toFixed(0)}°`);

@@ -1,19 +1,23 @@
 /** Lab/ColorSchemes: one realistic moment, rendered under every scheme so
  *  they compare like for like. The conversation list reuses the AgentTabs
  *  fixture and adds what colour has to carry: a muted conversation with
- *  unheard messages (red), waiting counts and minutes (amber), one row
- *  speaking (green), three working (violet). */
+ *  unheard messages (red count), one muted with none (red speaker), waiting
+ *  counts and minutes (amber), one row speaking (green), three working
+ *  (violet). Folds and the repository style are pinned: left out, AgentTabs
+ *  reads the viewer's remembered ones and the board would differ per browser. */
 import { NOW, projectArgs } from "../../storybook/agentTabs.fixture";
 import type { Character, DaemonStatus, Utterance } from "../../types";
 
 export const LIST_ARGS = {
   ...projectArgs(false),
   queued: { bucky: 2, release: 1, mobile: 3 },
-  muted: ["mobile"],
+  muted: ["mobile", "diet"],
+  foldedProjects: [] as string[],
+  repoListStyle: "hover" as const,
 };
 
-/** The overview's excerpt: five rows, one of each signal. */
-const MINI_IDS = ["dash", "bucky", "qa", "bugs", "mobile"];
+/** The overview's excerpt: six rows, one of each signal. */
+const MINI_IDS = ["dash", "bucky", "qa", "bugs", "mobile", "diet"];
 const pick = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([id]) => MINI_IDS.includes(id)));
 export const MINI_LIST_ARGS = {
   ...LIST_ARGS,

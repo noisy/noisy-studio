@@ -29,11 +29,12 @@ declared. No production file changes.
   page and on the selected row, each speaker's name on its own bubble, and
   inside a filled bubble every chip.
 - **Accents keep at least 30° of OKLCH hue from every meaning colour.** The
-  meanings occupy red (about 20°), amber (75°), green (155°) and violet
-  (295°). That leaves two free arcs: aqua to blue (200–260°) and pink to
-  magenta (330–345°). Lime (123°) works only as a fill, because lime tints
-  turn olive on dark. So every scheme puts you on one arc and the agent on
-  the other, or splits you by lightness. The schemes differ mainly in their
+  meanings occupy red (about 20°), amber (75°), warning yellow (90°), green
+  (155°) and violet (295°). That leaves two free arcs: aqua to blue
+  (200–260°) and pink to magenta (330–345°). Lime (123°) works only as a
+  fill: as a tint it goes olive on dark. For example, 16% of `#c6f432` over
+  Lift's `--bg1` computes to `#363f24`. So every scheme puts you on one arc
+  and the agent on the other, or splits you by lightness. The schemes differ mainly in their
   neutrals, chroma, lightness and bubble treatment, less in hue.
 
 ### Shims: tokens production does not have yet
@@ -158,7 +159,8 @@ violet, and the teal sits 30° from the speaking green.
 The spec covers the token pairs. In the browser, every visible text element
 in every story was measured against its composited background: 188 elements
 per full window and 45 per conversation list with Settled open. Dimmed
-elements (opacity below 1) were skipped. Nothing is below AA. The lowest
+elements (opacity below 1) were skipped. At rest, nothing is below AA.
+Hover, open popups and the muted states were not measured. The lowest
 ratio per scheme:
 
 | Scheme | Lowest | Where |
