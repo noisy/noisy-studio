@@ -39,6 +39,7 @@ function leaveReviewPage() {
   window.location.assign(url.href);
 }
 import SettingsView from "./components/SettingsView.vue";
+import { useSettingsNav } from "./composables/useSettingsNav";
 import ShutdownBanner from "./components/ShutdownBanner.vue";
 import { useTabStatus } from "./composables/useTabStatus";
 import ShowWidgetButton from "./components/ShowWidgetButton.vue";
@@ -175,7 +176,7 @@ onUnmounted(() => {
 // API key setup: full-screen gate when unconfigured; later managed from
 // the SETTINGS view (which swaps in for the comm log).
 const keyInput = ref("");
-const showSettings = ref(false);
+const { open: showSettings } = useSettingsNav();
 const showStage = ref(false);
 // Stage is opened from Settings > Appearance; leaving it returns focus to
 // the Settings toggle, the nearest control that is always on screen.

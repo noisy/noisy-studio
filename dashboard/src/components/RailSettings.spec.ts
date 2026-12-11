@@ -1,6 +1,8 @@
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import RailSettings from "./RailSettings.vue";
+import SettingsView from "./SettingsView.vue";
+import { useSettingsNav } from "../composables/useSettingsNav";
 import type { DaemonStatus } from "../types";
 
 const STATUS = { detection_mode: "auto", end_silence_ms: 2000, input_device: "" } as DaemonStatus;
@@ -24,6 +26,21 @@ describe("RailSettings", () => {
     await wrapper.findAll(".chooser label").find((l) => l.text() === "Language")!.get("input").setValue(true);
 
     expect(names(mount(RailSettings, { props: { status: STATUS } }))).toEqual(["Microphone", "Language", "Turn detection", "End silence"]);
+  });
+
+  it("asks for Settings › Audio from its cog", async () => {
+    const nav = useSettingsNav();
+    nav.open.value = false;
+    await mount(RailSettings, { props: { status: STATUS } }).get('button[aria-label="Open Settings › Audio"]').trigger("click");
+
+    expect([nav.open.value, nav.takeRequestedTab()]).toEqual([true, "AUDIO"]);
+  });
+
+  it("Settings opens on the tab asked for, else on its first", () => {
+    const active = () => mount(SettingsView, { props: { apiKeyHint: "····kRc9" }, shallow: true }).get('.tabbtn[aria-pressed="true"]').text();
+    useSettingsNav().openAt("SYSTEM");
+
+    expect([active(), active()]).toEqual(["System", "Audio"]);
   });
 
   it("says when End silence applies while push to talk is on", () => {

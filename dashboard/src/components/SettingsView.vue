@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import AppearanceSettings from "./AppearanceSettings.vue";
+import { SETTINGS_TABS as TABS, useSettingsNav, type SettingsTab } from "../composables/useSettingsNav";
 
-// The panel got crowded - a toolbar splits it into four homes. AUDIO is
-// first: it's what gets touched mid-session.
-const TABS = ["AUDIO", "SOUNDS", "HOTKEYS", "APPEARANCE", "SPEECH", "SYSTEM"] as const;
-const tab = ref<(typeof TABS)[number]>("AUDIO");
+// The panel got crowded - a toolbar splits it into homes; it opens on the
+// first, or on the tab a shortcut asked for (the rail's cog: Audio).
+const tab = ref<SettingsTab>(useSettingsNav().takeRequestedTab() ?? TABS[0]);
 
 import type { DiagnosticChecks } from "../api/client";
 import type { DictationState, InputDevice, HotkeyState } from "../types";

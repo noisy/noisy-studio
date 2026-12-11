@@ -5,6 +5,7 @@ import App from './App.vue';
 import StageLive from './components/StageLive.vue';
 import SettingsView from './components/SettingsView.vue';
 import { setPtt } from './api/client';
+import { useSettingsNav } from './composables/useSettingsNav';
 import { getStatus, getUtterances, resetScenario } from './storybook/daemon.fixture';
 
 let daemon: Record<string, unknown>;
@@ -18,6 +19,7 @@ beforeEach(async () => {
   const status = await getStatus();
   daemon = { status: ref(status), utterances: ref([]), allUtterances: ref(await getUtterances()), utterancesFor: ref('codex'), character: ref({ voice:'lux' }), characterPending: ref(false), characterError: ref(''), offline: ref(false), viewedAgent: ref('codex'), errors: ref([]), changeCharacter: vi.fn(), selectAgent: vi.fn(), dismissAgent: vi.fn(), restoreAgent: vi.fn(), snoozeAgent: vi.fn(), reorderAgents: vi.fn(), clearErrors: vi.fn() };
   vi.mocked(setPtt).mockClear();
+  useSettingsNav().open.value = false; // one per window: each test is a fresh window
 });
 afterEach(() => vi.useRealTimers());
 // Stage lives in Settings > Appearance now, not in the header. HudPanel

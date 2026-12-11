@@ -84,8 +84,10 @@ width = the bubbles column only, never under the rail.
 ### The conversation rail (2026-12-10)
 
 Right of the log (`ConversationRail`), top to bottom: voice (portrait,
-Mute, Character, voice picker) · Real-time · tasks · Settings (the audio
-controls you choose with "Choose…"; all of them stay in Settings › Audio).
+Mute, Character, voice picker) · Real-time · tasks · Audio settings (the
+audio controls you choose with "Adjust"; all of them stay in Settings ›
+Audio, which its outline cog opens - never the ⚙ character, an emoji on
+macOS).
 Turn history left the rail on 2026-12-11 - an early curiosity he does not
 need there; `TurnHistory` and its stories stay. The rail's width is the user's: drag its
 left edge or use the arrows, 180-460 px, default 260, per browser

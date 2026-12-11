@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// The rail's Settings: the audio controls picked with "Choose…", for quick
-// changes beside the conversation; every control stays in Settings › Audio.
+// The rail's Audio settings: the audio controls picked with "Adjust", for
+// quick changes beside the conversation; every control stays in Settings ›
+// Audio, which the cog opens.
 // Lays itself out by its own width (container queries below):
 //   - a label column beside each control, narrower below 279 px;
 //   - below 199 px (the minimal rail) each label sits above its control and
@@ -9,6 +10,7 @@ import { computed, ref, useId } from "vue";
 import type { DaemonStatus, InputDevice } from "../types";
 import { audioControls, type AudioChange, type AudioControlId } from "./audioControls";
 import { useRailControls } from "../composables/useRailControls";
+import { useSettingsNav } from "../composables/useSettingsNav";
 
 const props = withDefaults(defineProps<{ status: DaemonStatus | null; devices?: InputDevice[]; cuesEnabled?: boolean }>(), { devices: () => [], cuesEnabled: true });
 const emit = defineEmits<{ change: [change: AudioChange]; refreshDevices: [] }>();
@@ -20,11 +22,12 @@ const MAX_WIDTH_PX = 440; // the stacked layout gives the rail the window's widt
 const geometry = { "--label": `${LABEL_PX}px`, "--narrow-label": `${NARROW_LABEL_PX}px`, "--max-width": `${MAX_WIDTH_PX}px` };
 
 // Shorter names where the full one would take three lines beside its control;
-// the tooltip and the "Choose…" list keep the full name.
+// the tooltip and the "Adjust" list keep the full name.
 const SHORT_LABELS: Partial<Record<AudioControlId, string>> = { length: "Message limit", liveSilence: "Real-time silence", liveIdle: "Real-time idle", liveDelivery: "Reasoning model" };
 
 const prefix = useId();
 const { chosen, toggle } = useRailControls();
+const { openAt } = useSettingsNav();
 const choosing = ref(false);
 const open = ref(false);
 const controls = computed(() => audioControls(props.status, props.devices, props.cuesEnabled));
@@ -34,10 +37,18 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 </script>
 
 <template>
-  <section class="railbox rail-settings" :class="{ open }" :style="geometry" aria-label="Settings">
+  <section class="railbox rail-settings" :class="{ open }" :style="geometry" aria-label="Audio settings">
     <div class="railtitle heading">
-      <button class="fold" type="button" :aria-expanded="open" @click="open = !open">Settings<span class="count">{{ shown.length }} {{ open ? "▾" : "▸" }}</span></button>
-      <button class="choose" type="button" :aria-pressed="choosing" title="Choose the controls shown here" @click="choosing = !choosing">⚙ Choose…</button>
+      <button class="fold" type="button" :aria-expanded="open" @click="open = !open">Audio settings<span class="count">{{ shown.length }} {{ open ? "▾" : "▸" }}</span></button>
+      <span class="actions">
+        <button class="choose" type="button" :aria-pressed="choosing" title="Choose the controls shown here" @click="choosing = !choosing">Adjust</button>
+        <button class="all" type="button" aria-label="Open Settings › Audio" title="All audio settings - Settings › Audio" @click="openAt('AUDIO')">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      </span>
     </div>
     <div class="body">
       <div v-if="choosing" class="chooser" role="group" aria-label="Controls shown here">
@@ -65,8 +76,13 @@ const hint = (c: Control) => `${c.label}: ${c.notice || (c.disabled ? "Used in A
 .heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .fold { padding:0; border:0; background:none; color:inherit; font:inherit; cursor:default; }
 .count { display:none; margin-left:6px; color:var(--cyan); }
+.actions { display:flex; align-items:center; gap:10px; }
 .choose { padding:0; border:0; background:none; color:var(--cyan); font:12px var(--sans); white-space:nowrap; cursor:pointer; }
 .choose[aria-pressed="true"] { text-decoration:underline; }
+/* The cog: an outline icon, not the ⚙ character - that one renders as a
+   coloured emoji on macOS. */
+.all { display:inline-flex; padding:0; border:0; background:none; color:var(--muted); cursor:pointer; }
+.all:hover { color:var(--cyan); }
 .body { max-width:var(--max-width); }
 .chooser { display:grid; gap:4px; margin:0 0 6px; padding:8px; font-size:12px; border:1px solid var(--line); border-radius:6px; }
 .chooser label { display:flex; align-items:center; gap:6px; min-width:0; }

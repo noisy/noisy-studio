@@ -43,7 +43,7 @@ Design and provider research:
 
 ## Settings (Settings > Audio)
 
-Both can also sit in the conversation rail's Settings (⚙ Choose…), where they
+Both can also sit in the conversation rail's Audio settings (Adjust), where they
 read "Real-time idle" and "Reasoning model".
 
 | Setting | Default | What it does |
