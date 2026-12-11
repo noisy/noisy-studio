@@ -6,7 +6,7 @@ import { BASES, BASE_IDS, MEANINGS } from "./bases";
 import { checkTheme } from "./checks";
 import { contrast, hueGap } from "./colour";
 import { PRESETS, presetById, SWATCHES, swatchesFor } from "./presets";
-import { themeTokens } from "./tokens";
+import { SEE_THROUGH, themeTokens } from "./tokens";
 import type { ThemeValues } from "./types";
 
 const describeIssues = (values: ThemeValues) => checkTheme(values).map((i) => `${i.level} ${i.code}`);
@@ -94,6 +94,14 @@ describe("accent swatches", () => {
 
   it("has a shade of each family for both tones, lime aside (as a tint on paper it goes olive)", () => {
     expect(SWATCHES.filter((s) => !s.light).map((s) => s.id)).toEqual(["lime"]);
+  });
+});
+
+describe("the see-through widget", () => {
+  it("is judged at the share it really paints a bubble at (Companion.vue)", () => {
+    const vue = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../components/Companion.vue"), "utf8");
+    const share = vue.match(/companion-transparent \.msg \{ background:color-mix\(in srgb, var\(--message-surface\) (\d+)%/)?.[1];
+    expect(Number(share) / 100).toBe(SEE_THROUGH);
   });
 });
 

@@ -21,8 +21,8 @@ export const THEME_STATES: Record<string, ThemeState> = {
       { id: "mine-warm", name: "Warm orchid", values: hearthStronger },
     ],
   },
-  /** Classic with your teal at 30%: as strong as it reads. */
-  strongTint: { selected: "classic", draft: { ...values("classic"), you: { ...values("classic").you, strength: 30 } }, mine: [] },
+  /** Classic with your teal at 22%: near as strong as it reads. */
+  strongTint: { selected: "classic", draft: { ...values("classic"), you: { ...values("classic").you, strength: 22 } }, mine: [] },
   /** An amber accent kept from the old picker: on the waiting colour. */
   migrated: {
     selected: MIGRATED_THEME_ID,

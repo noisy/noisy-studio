@@ -14,7 +14,7 @@
  *  edit. One rule, so a preset and a user's theme are judged alike. */
 import { BASES, MEANINGS, MEANING_LABELS, type Base } from "./bases";
 import { contrast, hueGap, NEUTRAL_CHROMA, toOklch } from "./colour";
-import { themeTokens } from "./tokens";
+import { bubbleBackgrounds, themeTokens } from "./tokens";
 import type { Side, ThemeValues } from "./types";
 
 export const AA = 4.5;
@@ -32,7 +32,9 @@ const WHO: Record<Side, { owner: string; bubble: string }> = {
   agent: { owner: "The agent's", bubble: "the agent's bubble" },
 };
 
-interface Pair { fg: string; bg: string; what: string; on: string }
+/** `bubble`: the background is a bubble's surface, which the see-through
+ *  widget also shows over the desktop. */
+interface Pair { fg: string; bg: string; what: string; on: string; bubble?: boolean }
 
 /** Truncated, never rounded up: 4.49 must not print as "4.5". */
 const ratio = (n: number) => `${(Math.floor(n * 100) / 100).toFixed(2)}:1`;
@@ -67,9 +69,9 @@ function bubblePairs(values: ThemeValues, side: Side): Pair[] {
   const { owner, bubble } = WHO[side];
   const filled = values[side].bubble !== "tint";
   const pairs: Pair[] = [
-    { fg: `${p}-ink`, bg: surface, what: "Text", on: bubble },
-    { fg: `${p}-muted`, bg: surface, what: "Quiet text", on: bubble },
-    { fg: `${p}-name`, bg: surface, what: `${owner} name`, on: bubble },
+    { fg: `${p}-ink`, bg: surface, what: "Text", on: bubble, bubble: true },
+    { fg: `${p}-muted`, bg: surface, what: "Quiet text", on: bubble, bubble: true },
+    { fg: `${p}-name`, bg: surface, what: `${owner} name`, on: bubble, bubble: true },
   ];
   if (filled) {
     for (const m of ["muted", "cyan", "green", "red", "violet", "warning"]) {
@@ -85,12 +87,14 @@ export function checkTheme(values: ThemeValues): ThemeIssue[] {
   const pairs = [...pagePairs(), ...accentPairs(), ...bubblePairs(values, "you"), ...bubblePairs(values, "agent")];
   const issues: ThemeIssue[] = [];
   const seen = new Set<string>();
-  for (const { fg, bg, what, on } of pairs) {
-    const r = contrast(vars[fg], vars[bg]);
+  for (const { fg, bg, what, on, bubble } of pairs) {
+    const opaque = contrast(vars[fg], vars[bg]);
+    const r = bubble ? Math.min(...bubbleBackgrounds(vars[bg]).map((b) => contrast(vars[fg], b))) : opaque;
     const code = `${fg}|${bg}`;
     if (r >= AA || seen.has(code)) continue;
     seen.add(code);
-    issues.push({ level: "error", code, message: `${what} on ${on} would read at ${ratio(r)}; text needs ${AA}:1.` });
+    const where = r < opaque ? `${on} in the see-through widget` : on;
+    issues.push({ level: "error", code, message: `${what} on ${where} would read at ${ratio(r)}; text needs ${AA}:1.` });
   }
   for (const side of ["you", "agent"] as const) issues.push(...hueClashes(base, values, side));
   return issues;

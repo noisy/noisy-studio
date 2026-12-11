@@ -17,7 +17,9 @@ const side = (accent: string, bubble: ThemeValues["you"]["bubble"], strength: nu
 /** Built-in themes, in picker order. Each stands on the base of its own id.
  *  Every accent keeps 30° of OKLCH hue from every meaning colour of its base
  *  (checks.ts), which is why Classic's agent left periwinkle: 19° from the
- *  thinking violet. */
+ *  thinking violet. Names must read on their bubbles in the see-through
+ *  widget too, which set Signal's agent tint at 18% (the Lab had 24%) and
+ *  Daylight's blue and plum a shade darker (they are the light swatches). */
 export const PRESETS: Preset[] = [
   {
     id: "classic", name: "Classic",
@@ -42,12 +44,12 @@ export const PRESETS: Preset[] = [
   {
     id: "signal", name: "Signal",
     idea: "The bold one: near-black, solid lime bubbles, magenta agent.",
-    values: { base: "signal", you: side("#c6f432", "solid", 0), agent: side("#ff6ec7", "tint", 24) },
+    values: { base: "signal", you: side("#c6f432", "solid", 0), agent: side("#ff6ec7", "tint", 18) },
   },
   {
     id: "daylight", name: "Daylight",
     idea: "Light mode: warm paper, white panels, blue you, plum agent.",
-    values: { base: "daylight", you: side("#1d63c4", "tint", 11), agent: side("#a3398a", "tint", 0) },
+    values: { base: "daylight", you: side("#1158b4", "tint", 11), agent: side("#982f81", "tint", 0) },
   },
 ];
 
@@ -57,21 +59,22 @@ export const presetById = (id: string) => PRESETS.find((p) => p.id === id);
 
 /** Accent swatches: one colour family each, a shade per tone, so changing
  *  from a dark base to Daylight keeps "your teal" a teal that reads on
- *  paper. Every hue sits in a free arc - aqua to blue, pink to magenta, or
+ *  paper - as a name on its own bubble up to a 16% tint, see-through over a
+ *  black desktop included. Every hue sits in a free arc - aqua to blue, pink to magenta, or
  *  lime - away from the meaning colours. A base offers only the swatches
  *  that keep clear of its own meanings (lime is too close to Hearth's
  *  green, so Hearth does not offer it). */
 export interface Swatch { id: string; title: string; dark: string; light?: string }
 
 export const SWATCHES: Swatch[] = [
-  { id: "teal", title: "Teal", dark: "#80d1cb", light: "#0f766e" },
-  { id: "aqua", title: "Aqua", dark: "#4fd0e6", light: "#0e7490" },
-  { id: "blue", title: "Blue", dark: "#8fb8ff", light: "#1d63c4" },
-  { id: "orchid", title: "Orchid", dark: "#e9a6d6", light: "#9d2f8c" },
-  { id: "pink", title: "Pink", dark: "#f58bd0", light: "#a3398a" },
-  { id: "magenta", title: "Magenta", dark: "#ff6ec7", light: "#a21caf" },
+  { id: "teal", title: "Teal", dark: "#80d1cb", light: "#00665f" },
+  { id: "aqua", title: "Aqua", dark: "#4fd0e6", light: "#00637c" },
+  { id: "blue", title: "Blue", dark: "#8fb8ff", light: "#1158b4" },
+  { id: "orchid", title: "Orchid", dark: "#e9a6d6", light: "#9a2c89" },
+  { id: "pink", title: "Pink", dark: "#f58bd0", light: "#982f81" },
+  { id: "magenta", title: "Magenta", dark: "#ff6ec7", light: "#9b0fa8" },
   { id: "lime", title: "Lime", dark: "#c6f432" },
-  { id: "silver", title: "Silver", dark: "#c8cdd6", light: "#5b6472" },
+  { id: "silver", title: "Silver", dark: "#c8cdd6", light: "#545d6b" },
 ];
 
 const HUE_GAP = 30;

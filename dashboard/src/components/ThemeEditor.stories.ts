@@ -22,7 +22,7 @@ export const Classic = story(THEME_STATES.presets);
 export const Solid = story({ selected: "signal", draft: null, mine: [] });
 /** Daylight: the light background offers each swatch in its darker shade. */
 export const Daylight = story({ selected: "daylight", draft: null, mine: [] });
-/** Your teal at 30%: the stronger swatches would be refused there. */
+/** Your teal at 22%: the stronger swatches would be refused there. */
 export const StrongTint = story(THEME_STATES.strongTint);
 /** An old amber accent: applied, with a warning. */
 export const Clash = story(THEME_STATES.migrated);

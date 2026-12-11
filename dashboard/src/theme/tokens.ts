@@ -24,6 +24,15 @@ const CHIP_SHARE = 0.08;
 const RULE_SHARE = 0.2;
 const MAX_EDGE = 60;
 
+/** The see-through widget paints a bubble at this share of its surface over
+ *  whatever desktop is behind (Companion.vue, .companion-transparent .msg;
+ *  theme.spec.ts keeps the two equal). Text on a bubble must read there too. */
+export const SEE_THROUGH = 0.94;
+
+/** A bubble's surface as every window can show it: opaque, and see-through
+ *  over a white or a black desktop. */
+export const bubbleBackgrounds = (surface: string) => [surface, mix(surface, "#ffffff", SEE_THROUGH), mix(surface, "#000000", SEE_THROUGH)];
+
 /** The colours a speaker's bubble paints with. */
 export interface SidePalette {
   surface: string; border: string; name: string;
@@ -41,7 +50,7 @@ export function sidePalette(base: Base, side: SideValues): SidePalette {
     return {
       surface, border: mix(accent, base.line, edge), name: accent,
       // Quiet text lightens (or darkens) as far as a strong tint needs.
-      ink: base.ink, muted: readableOn(base.muted, [surface], READABLE), chip: base.surfaceHover, rule: base.line,
+      ink: base.ink, muted: readableOn(base.muted, bubbleBackgrounds(surface), READABLE), chip: base.surfaceHover, rule: base.line,
       cyan: base.cyan, green: base.green, red: base.red, violet: base.violet, warning: base.warning,
     };
   }
@@ -53,10 +62,10 @@ export function sidePalette(base: Base, side: SideValues): SidePalette {
  *  meaning colour in a shade that reads on it. The hue stays - a green chip
  *  is still green - only the lightness moves. */
 function filledPalette(base: Base, accent: string, surface: string): SidePalette {
-  const ink = readableOn(surface, [surface], INK_ON_FILL);
+  const ink = readableOn(surface, bubbleBackgrounds(surface), INK_ON_FILL);
   const chip = mix(ink, surface, CHIP_SHARE);
   const rule = mix(ink, surface, RULE_SHARE);
-  const on = (color: string, target = READABLE) => readableOn(color, [surface, chip], target);
+  const on = (color: string, target = READABLE) => readableOn(color, [...bubbleBackgrounds(surface), chip], target);
   return {
     surface, border: surface === accent ? accent : rule, name: on(accent, NAME_ON_FILL),
     ink, muted: on(mix(ink, surface, 0.55)), chip, rule,

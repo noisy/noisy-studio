@@ -12,8 +12,9 @@
  *  - A change that would make text unreadable is refused, not applied. */
 import { BASES, BASE_IDS, type BaseId } from "./bases";
 import { AA, checkTheme, errorsIn, type ThemeIssue } from "./checks";
-import { isHex, mix, normalizeHex, readableOn } from "./colour";
+import { fromOklch, isHex, mix, normalizeHex, readableOn, toOklch } from "./colour";
 import { counterpart, DEFAULT_PRESET, LEGACY_ACCENTS, PRESETS, presetById } from "./presets";
+import { bubbleBackgrounds } from "./tokens";
 import { BUBBLE_STYLES, MAX_STRENGTH, type BubbleStyle, type Side, type SideValues, type ThemeEdit, type ThemeValues } from "./types";
 
 export interface SavedTheme { id: string; name: string; values: ThemeValues }
@@ -91,19 +92,45 @@ export function applyEdit(values: ThemeValues, patch: ThemeEdit): ThemeValues {
     agent: normaliseSide({ ...values.agent, ...patch.agent }),
   };
   if (patch.base && patch.base !== values.base) {
-    for (const side of SIDES) if (!patch[side]?.accent) next[side] = { ...next[side], accent: fitAccent(next[side], next.base) };
+    for (const side of SIDES) {
+      if (patch[side]?.accent) continue;
+      next[side] = { ...next[side], accent: fitAccent(next[side], next.base) };
+      next[side] = { ...next[side], accent: settleAccent(next, side) };
+    }
   }
   return next;
 }
 
+/** Which errors belong to a side: its bubble, its chips, its accent as text. */
+const SIDE_CODES: Record<Side, RegExp> = { you: /--you-|--accent-surface|brand-accent|--on-accent/, agent: /--agent-/ };
+const STEPS = 24;
+
+/** Last resort for a new base: move the accent's lightness away from the
+ *  page, a step at a time, until that side's own text passes every check
+ *  (a solid lime bubble taken to paper must darken until its ink reads). */
+function settleAccent(values: ThemeValues, side: Side): string {
+  const failing = (accent: string) => errorsIn(checkTheme({ ...values, [side]: { ...values[side], accent } })).some((i) => SIDE_CODES[side].test(i.code));
+  const start = values[side].accent;
+  if (!failing(start)) return start;
+  const light = BASES[values.base].tone === "light";
+  const color = toOklch(start);
+  for (let i = 1; i <= STEPS; i += 1) {
+    const l = light ? color.l * (1 - i / STEPS) : color.l + ((1 - color.l) * i) / STEPS;
+    const candidate = fromOklch({ ...color, l });
+    if (!failing(candidate)) return candidate;
+  }
+  return start;
+}
+
 /** The accent on a new base: readable on the page, and as the name on its
- *  own tinted bubble (whose colour moves with it, hence a few rounds). */
+ *  own tinted bubble, see-through included (the bubble's colour moves with
+ *  the accent, hence a few rounds). */
 function fitAccent(side: SideValues, baseId: BaseId): string {
   const base = BASES[baseId];
   let accent = counterpart(side.accent, base.tone) ?? side.accent;
-  for (let round = 0; round < 4; round += 1) {
+  for (let round = 0; round < 6; round += 1) {
     const backgrounds = [base.bg0, base.panel];
-    if (side.bubble === "tint") backgrounds.push(mix(accent, base.bubble, side.strength / 100));
+    if (side.bubble === "tint") backgrounds.push(...bubbleBackgrounds(mix(accent, base.bubble, side.strength / 100)));
     const next = readableOn(accent, backgrounds, AA + 0.1);
     if (next === accent) break;
     accent = next;

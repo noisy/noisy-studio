@@ -35,8 +35,8 @@ describe("a theme in one window", () => {
     const storage = sharedStorage();
     const w = openWindow(storage);
     w.theme.select("tide");
-    w.theme.edit({ you: { strength: 25 } });
-    expect([w.theme.isCustom.value, w.last().you.strength, JSON.parse(storage.getItem(THEME_STORAGE_KEY)!).draft.you.strength]).toEqual([true, 25, 25]);
+    w.theme.edit({ you: { strength: 18 } });
+    expect([w.theme.isCustom.value, w.last().you.strength, JSON.parse(storage.getItem(THEME_STORAGE_KEY)!).draft.you.strength]).toEqual([true, 18, 18]);
   });
 
   it("neither paints nor stores a refused edit", () => {

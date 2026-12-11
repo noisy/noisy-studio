@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { presetById } from "./presets";
+import { PRESETS, presetById } from "./presets";
 import {
   activeValues, discard, edit, INITIAL_STATE, loadState, migrateLegacy, MIGRATED_THEME_ID, nameProblem,
   overwriteSelected, parseState, remove, rename, saveDraft, select, selectedTheme, serialize,
@@ -120,12 +120,12 @@ describe("refusing unreadable text", () => {
   it("refuses a tint so strong your own name fades into it: 40% teal on Classic", () => {
     const outcome = edit(INITIAL_STATE, { you: { strength: 40 } });
     expect([outcome.ok, outcome.issues.filter((i) => i.level === "error").map((i) => i.message)])
-      .toEqual([false, ["Your name on your bubble would read at 3.61:1; text needs 4.5:1."]]);
+      .toEqual([false, ["Your name on your bubble in the see-through widget would read at 3.14:1; text needs 4.5:1."]]);
   });
 
   it("lets a weaker tint through, its quiet text lightened to stay readable", () => {
-    const state = edited(INITIAL_STATE, { you: { strength: 30 } });
-    expect(activeValues(state).you).toEqual({ accent: "#80d1cb", bubble: "tint", strength: 30 });
+    const state = edited(INITIAL_STATE, { you: { strength: 22 } });
+    expect(activeValues(state).you).toEqual({ accent: "#80d1cb", bubble: "tint", strength: 22 });
   });
 
   it("applies an accent close to a meaning colour, with a warning", () => {
@@ -143,12 +143,23 @@ describe("refusing unreadable text", () => {
 describe("changing the base", () => {
   it("brings a swatch accent along to the light base as the same family's darker shade", () => {
     const state = edited(INITIAL_STATE, { base: "daylight" });
-    expect([activeValues(state).you.accent, activeValues(state).agent.accent]).toEqual(["#0f766e", "#9d2f8c"]);
+    expect([activeValues(state).you.accent, activeValues(state).agent.accent]).toEqual(["#00665f", "#9a2c89"]);
   });
 
   it("and back to a dark one", () => {
     const state = edited(edited(INITIAL_STATE, { base: "daylight" }), { base: "classic" });
     expect(state.draft).toBeNull();
+  });
+
+  it("can take every built-in theme to every base", () => {
+    const refused = PRESETS.flatMap((from) => PRESETS.map((to) => ({ from: from.id, to: to.id, ok: edit(select(INITIAL_STATE, from.id), { base: to.values.base }).ok })))
+      .filter((r) => !r.ok).map((r) => `${r.from} -> ${r.to}`);
+    expect(refused).toEqual([]);
+  });
+
+  it("darkens a solid lime taken to paper until its ink reads, see-through too", () => {
+    const you = activeValues(edited(select(INITIAL_STATE, "signal"), { base: "daylight" })).you;
+    expect([you.bubble, you.accent]).toEqual(["solid", "#576e00"]);
   });
 
   it("darkens an accent of no family until it reads on paper, keeping its hue", () => {

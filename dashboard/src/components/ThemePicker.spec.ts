@@ -37,7 +37,7 @@ describe("ThemePicker", () => {
 
   it("saves the Custom under a suggested name, then it is yours and chosen", async () => {
     theme.select("tide");
-    theme.edit({ you: { strength: 22 } });
+    theme.edit({ you: { strength: 18 } });
     const wrapper = mount(ThemePicker);
     await button(wrapper, "Save as new…").trigger("click");
     expect((wrapper.get("#theme-name").element as HTMLInputElement).value).toBe("My Tide");

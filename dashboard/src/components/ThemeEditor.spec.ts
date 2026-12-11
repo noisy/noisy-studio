@@ -34,7 +34,7 @@ describe("ThemeEditor", () => {
     const wrapper = mount(ThemeEditor);
     await wrapper.findAll(".base").find((b) => b.text() === "Paper (light)")!.trigger("click");
     expect([root.style.colorScheme, theme.active.value.you.accent, block(wrapper, "You").get(".swatch.on").attributes("aria-label")])
-      .toEqual(["light", "#0f766e", "Teal"]);
+      .toEqual(["light", "#00665f", "Teal"]);
   });
 
   it("refuses a strength that would make your name unreadable: says why and puts the slider back", async () => {
@@ -42,7 +42,7 @@ describe("ThemeEditor", () => {
     const slider = block(wrapper, "You").get<HTMLInputElement>('input[type="range"]');
     await slider.setValue("40");
     expect([slider.element.value, theme.active.value.you.strength, theme.isCustom.value]).toEqual(["8", 8, false]);
-    expect(block(wrapper, "You").get('[role="alert"]').text()).toBe("Not applied.Your name on your bubble would read at 3.61:1; text needs 4.5:1.");
+    expect(block(wrapper, "You").get('[role="alert"]').text()).toBe("Not applied.Your name on your bubble in the see-through widget would read at 3.14:1; text needs 4.5:1.");
   });
 
   it("refuses an unreadable colour from the free picker, and the next good one clears the message", async () => {
@@ -50,15 +50,15 @@ describe("ThemeEditor", () => {
     const wrapper = mount(ThemeEditor);
     const picker = block(wrapper, "You").get<HTMLInputElement>('input[type="color"]');
     await picker.setValue("#9fd8ff");
-    expect([picker.element.value, theme.active.value.you.accent, wrapper.find('[role="alert"]').exists()]).toEqual(["#1d63c4", "#1d63c4", true]);
+    expect([picker.element.value, theme.active.value.you.accent, wrapper.find('[role="alert"]').exists()]).toEqual(["#1158b4", "#1158b4", true]);
     await picker.setValue("#7a2a99");
     expect([theme.active.value.you.accent, wrapper.find('[role="alert"]').exists()]).toEqual(["#7a2a99", false]);
   });
 
   it("greys out the swatches a strong tint would refuse, before they are tried", () => {
-    expect(theme.edit({ you: { strength: 30 } }).ok).toBe(true);
+    expect(theme.edit({ you: { strength: 22 } }).ok).toBe(true);
     const disabled = block(mount(ThemeEditor), "You").findAll(".swatch[disabled]").map((s) => s.attributes("aria-label"));
-    expect(disabled).toEqual(["Blue", "Orchid", "Pink", "Magenta"]);
+    expect(disabled).toEqual(["Blue", "Pink", "Magenta"]);
   });
 
   it("turns off Strength for a solid bubble", async () => {
