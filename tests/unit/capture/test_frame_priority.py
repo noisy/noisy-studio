@@ -95,3 +95,12 @@ def test_ptt_ignores_idle_audio_holds_through_silence_and_keeps_release_audio(re
     # Soft close waits for 14 quiet frames (420 ms), even after release.
     assert replay.batches == [first.tobytes() + pause.tobytes() + last.tobytes() + silence(14).tobytes()]
     assert not state.recording
+
+
+def test_immediate_restart_after_abort_cannot_reuse_cancelled_audio(replay):
+    first, second = signal(20), signal(20, seed=2)
+
+    state = replay.run(first, lambda s: s.request_recording_abort(), silence(1), second, silence(75))
+
+    assert replay.batches == [second.tobytes() + silence(67).tobytes()]
+    assert [t.utterance_id for t in state.drain("agent1")] == [2]

@@ -88,9 +88,17 @@ class UtteranceSegmenter:
         whether something was actually discarded."""
         if not self.is_recording:
             return False
-        self._recording = []
-        self._close_requested = False
+        self._reset_turn()
         return True
+
+    def _reset_turn(self) -> None:
+        # Pre-roll contains the onset of the old turn, even after a scratch.
+        self._recording = []
+        self._pre_roll.clear()
+        self._pre_roll_frames_included = 0
+        self._speech_run = 0
+        self._silence_run = 0
+        self._close_requested = False
 
     def flush(self) -> np.ndarray | None:
         """Close the utterance in progress RIGHT NOW and return its audio.
@@ -102,7 +110,6 @@ class UtteranceSegmenter:
         """
         if not self.is_recording:
             return None
-        self._close_requested = False
         return self._finish_utterance()
 
     @property
@@ -175,23 +182,17 @@ class UtteranceSegmenter:
         smart_close = self._close_requested and not loud and silence_ms >= gate_ms
         if not (ended_by_silence or too_long or smart_close):
             return None
-        self._close_requested = False
         return self._finish_utterance()
 
     def _finish_utterance(self) -> np.ndarray | None:
         utterance = np.concatenate(self._recording)
-        self._recording = []
-        self._speech_run = 0
-        self._pre_roll.clear()
-
         speech_frames = (
             len(utterance) // self.config.frame_samples
             - self._pre_roll_frames_included
             - self._silence_run
         )
         speech_ms = speech_frames * self.config.frame_ms
-        self._silence_run = 0
-        self._pre_roll_frames_included = 0
+        self._reset_turn()
         if speech_ms < self.config.min_utterance_ms:
             return None
         return utterance
