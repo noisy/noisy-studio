@@ -611,31 +611,26 @@ def test_ptt_interrupt_during_stream_connection_cancels_the_late_player(monkeypa
         future.result(timeout=2)
 
 
-def test_ptt_between_turn_hold_and_playback_scope_cancels_late_player(monkeypatch, batch_pipeline):
-    from unittest.mock import Mock
-    from noisy_studio import playback
+def test_ptt_between_turn_hold_and_playback_scope_prevents_player_start(monkeypatch, batch_pipeline):
+    from unittest.mock import AsyncMock
     from noisy_studio.listener import daemon
 
     state = ListenerState()
     state.set_detection_mode("ptt")
     _install_fake_synth(monkeypatch, [])
-    process = Mock()
+    play = AsyncMock()
 
     def press_ptt_after_hold(*args):
         state.refresh_ptt_hold()
         # Hotkeys renew the lease; the next capture frame invokes barge-in.
         assert state.paused
-        daemon._ptt_barge_in(state)
-
-    async def play(*args):
-        playback.register_player(process)
-        playback.unregister_player(process)
+        assert daemon._ptt_barge_in(state)
 
     monkeypatch.setattr(state, "note_agent_spoke", press_ptt_after_hold)
     monkeypatch.setattr(speech, "_play_audio", play)
     speech.submit(state, "reply losing the handoff race").result(timeout=2)
 
-    process.kill.assert_called_once_with()
+    play.assert_not_awaited()
     assert state.utterances()[0]["status"].startswith("unheard")
 
 
@@ -852,3 +847,25 @@ def test_speak_while_the_user_is_silent_waits_until_played(monkeypatch, batch_pi
     voice = speech.wait_until_spoken(state, speech.submit(state, "reply", agent="a"))
 
     assert voice == speech.resolve_options(state, "a")[0]
+
+
+def test_other_agent_cannot_interrupt_between_turn_handoff_and_player_start(monkeypatch, batch_pipeline):
+    from unittest.mock import Mock
+
+    state = ListenerState()
+    state.register_agent("agent1")
+    state.register_agent("agent2")
+    _install_fake_synth(monkeypatch, [])
+    played = []
+    _install_fake_play(monkeypatch, played)
+    prepare_stop = Mock()
+
+    def interrupt_during_handoff(*args):
+        assert not state.interrupt_for_agent("agent2", prepare_stop=prepare_stop)
+
+    monkeypatch.setattr(state, "note_agent_spoke", interrupt_during_handoff)
+    speech.submit(state, "first", agent="agent1").result(timeout=2)
+
+    prepare_stop.assert_not_called()
+    assert len(played) == 1
+    assert state.utterances()[0]["status"] == "played"

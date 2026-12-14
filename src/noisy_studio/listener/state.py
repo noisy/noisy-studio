@@ -1967,7 +1967,7 @@ class ListenerState:
         return True
 
     def interrupt_playing_as_unheard(
-        self, reason: str, agent: str | None = None, label: str = "unheard"
+        self, reason: str, agent: str | None = None, label: str = "unheard", *, expected_id: int | None = None,
     ) -> int:
         """Mute pressed mid-clip: park the playing utterance as UNHEARD.
 
@@ -1977,6 +1977,8 @@ class ListenerState:
         as the active one). Returns the interrupted id, 0 if none.
         """
         with self._lock:
+            if expected_id is not None and self._playing_utterance_id != expected_id:
+                return 0
             return self._interrupt_playing_locked(reason, agent, label, self._active_agent)
 
     def _playing_owner_locked(self) -> str | None:
@@ -2091,17 +2093,32 @@ class ListenerState:
                     return "unheard" in str(utterance.get("status", ""))
             return False
 
-    def claim_playing_utterance(self, utterance_id: int) -> bool:
-        """Atomically choose playback over queue dismissal, or honor dismissal."""
+    def begin_playback(self, utterance_id: int, agent: str | None) -> bool:
+        """Start only if this turn still owns the handoff and was not dismissed."""
         with self._lock:
-            for utterance in self._utterances:
-                if utterance["id"] == utterance_id:
-                    if str(utterance.get("status", "")).startswith(("skipped", "played")):
-                        return False
-                    self._update_utterance_locked(utterance_id, status="playing through speakers…")
-                    break
-            self._playing_utterance_id = utterance_id
+            if self._playing_utterance_id != utterance_id:
+                return False
+            clip = self._playing_clip_locked()
+            if clip and str(clip.get("status", "")).startswith(("skipped", "played")):
+                return False
+            self._update_utterance_locked(utterance_id, status="playing through speakers…")
+            self._paused = True
+            self._claude_speaking = True
+            if agent:
+                self._speaking_agents.add(agent)
             return True
+
+    def release_playback(self, utterance_id: int, agent: str | None) -> None:
+        """Release the echo guard without clearing a successor's claim."""
+        with self._lock:
+            if self._playing_utterance_id not in (0, utterance_id):
+                return
+            self._playing_utterance_id = 0
+            self._claude_speaking = False
+            if agent:
+                self._speaking_agents.discard(agent)
+            self._paused = False
+            self._turn_cond.notify_all()
 
     def set_playing_utterance_id(self, utterance_id: int) -> None:
         with self._lock:
@@ -2158,7 +2175,7 @@ class ListenerState:
 
     def wait_for_user_silence(
         self, grace_s: float = 0.0, *, on_ready: Callable[[], int] | None = None,
-        claim_playback: bool = False,
+        playback_id: int | None = None,
     ) -> int | None:
         """Wait for capture completion AND PTT release, then conversational grace.
 
@@ -2174,9 +2191,10 @@ class ListenerState:
                     # Capture the playback cancellation token before a new
                     # PTT lease can slip between the decision and handoff.
                     generation = on_ready() if on_ready is not None else None
-                    if claim_playback:
-                        # Enable capture-loop barge-in at the same handoff,
-                        # including hotkeys that only renew the PTT lease.
+                    if playback_id is not None:
+                        # Publish the owner with the generation. An interrupt
+                        # during logging must already know whose clip this is.
+                        self._playing_utterance_id = playback_id
                         self._paused = True
                     return generation
                 self._turn_cond.wait(timeout=wait_s)

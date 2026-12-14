@@ -129,14 +129,14 @@ def test_ptt_cuts_and_resumes_the_same_card_when_playback_changes_during_stop(mo
     state.register_agent("agent2")
     first = state.create_utterance("claude", "queued", text="first", agent="agent2")
     second = state.create_utterance("claude", "queued", text="second", agent="agent1")
-    assert state.claim_playing_utterance(first)
+    state.set_playing_utterance_id(first)
     state.set_paused(True)
     submit = Mock()
     monkeypatch.setattr(speech, "submit", submit)
 
     def advance_player():
         state.complete_playback(first, 1.0)
-        assert state.claim_playing_utterance(second)
+        state.set_playing_utterance_id(second)
         state.set_paused(True)
 
     process = Mock()
