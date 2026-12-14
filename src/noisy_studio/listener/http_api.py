@@ -25,7 +25,6 @@ from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState, voice_gender
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
-from noisy_studio.listener.turn_machine import ClipAction, agent_interrupt
 
 _PRERELEASE_WORDS = {"a": "alpha", "b": "beta", "rc": "rc"}
 
@@ -1582,12 +1581,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 body = {**body, "agent": _revive_if_known(state, claimed)}
             if body.get("interrupt"):
                 # Stop before submit so we cannot cut the new clip.
-                playing = state.playing_clip()
-                owner = (playing or {}).get("agent")
-                if agent_interrupt(owner=owner, requester=body.get("agent")) is ClipAction.REPLACE:
-                    state.interrupt_playing_as_unheard("replaced by a newer message")
-                    playback.stop_all_players()
-                else:
+                if not state.interrupt_for_agent(body.get("agent"), prepare_stop=playback.prepare_stop_all_players):
                     state.add_event("speak_wait", "interrupt ignored — another conversation is speaking")
             agent, speaker, voice_override = _resolve_speaker(state, body)
             if state.take_voice_claims_dirty():

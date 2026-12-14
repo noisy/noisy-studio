@@ -15,7 +15,7 @@ from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning
-from noisy_studio.listener.turn_machine import MicState, mic_step
+from noisy_studio.listener.turn_machine import ClipAction, MicState, agent_interrupt, mic_step, user_interrupt
 from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
@@ -153,6 +153,17 @@ def user_turn_wait_seconds(
 
 # Statuses of a dictation utterance whose words are not in the app yet.
 DICTATION_IN_FLIGHT = ("recording", "transcribing", "dictation — inserting")
+
+
+# Preparation only detaches a generation. Its returned operation does all I/O.
+PrepareStop = Callable[[], Callable[[], None]]
+
+
+@dataclass(frozen=True)
+class InterruptedClip:
+    utterance_id: int
+    text: str
+    resume_agent: str | None
 
 
 class ListenerState:
@@ -1926,8 +1937,37 @@ class ListenerState:
         with self._lock:
             return self._playing_utterance_id
 
+    def interrupt_for_user(self, *, dictating: bool, prepare_stop: PrepareStop) -> InterruptedClip:
+        """Bind the resume payload and the cancelled players to one turn."""
+        with self._lock:
+            clip = self._playing_clip_locked() or {}
+            owner = clip.get("agent")
+            addressee = None if dictating else self._active_agent
+            resume = user_interrupt(owner=owner, addressee=addressee) is ClipAction.REQUEUE
+            reason = "waiting — you were speaking" if resume else "interrupted by push-to-talk"
+            cut = self._interrupt_playing_locked(reason, None, "unheard", self._active_agent)
+            result = InterruptedClip(cut, str(clip.get("text") or ""), owner if resume else None)
+            # Same lock order as the playback handoff. Even without a card,
+            # cancel a connecting player and lift the remaining echo guard.
+            stop = prepare_stop()
+            self._paused = False
+            self._turn_cond.notify_all()
+        stop()
+        return result
+
+    def interrupt_for_agent(self, requester: str | None, *, prepare_stop: PrepareStop) -> bool:
+        """Check ownership and detach the old generation before a successor can claim it."""
+        with self._lock:
+            owner = (self._playing_clip_locked() or {}).get("agent")
+            if agent_interrupt(owner=owner, requester=requester) is ClipAction.WAIT:
+                return False
+            self._interrupt_playing_locked("replaced by a newer message", None, "unheard", self._active_agent)
+            stop = prepare_stop()
+        stop()
+        return True
+
     def interrupt_playing_as_unheard(
-        self, reason: str, agent: str | None = None, label: str = "unheard"
+        self, reason: str, agent: str | None = None, label: str = "unheard", *, expected_id: int | None = None,
     ) -> int:
         """Mute pressed mid-clip: park the playing utterance as UNHEARD.
 
@@ -1937,11 +1977,13 @@ class ListenerState:
         as the active one). Returns the interrupted id, 0 if none.
         """
         with self._lock:
+            if expected_id is not None and self._playing_utterance_id != expected_id:
+                return 0
             return self._interrupt_playing_locked(reason, agent, label, self._active_agent)
 
     def _playing_owner_locked(self) -> str | None:
         """Whose clip is on the speakers (agent-less clips: the active one)."""
-        playing = next((u for u in self._utterances if u["id"] == self._playing_utterance_id), None)
+        playing = self._playing_clip_locked()
         return (playing.get("agent") or self._active_agent) if playing else None
 
     def _cut_silenced_clip_locked(self, owner: str | None, active_then: str | None) -> int:
@@ -1988,13 +2030,13 @@ class ListenerState:
     def playing_clip(self) -> dict | None:
         """A copy of the card on the speakers right now, or None."""
         with self._lock:
-            utterance_id = self._playing_utterance_id
-            if not utterance_id:
-                return None
-            for utterance in self._utterances:
-                if utterance["id"] == utterance_id:
-                    return dict(utterance)
+            clip = self._playing_clip_locked()
+            return dict(clip) if clip else None
+
+    def _playing_clip_locked(self) -> dict | None:
+        if not self._playing_utterance_id:
             return None
+        return next((u for u in self._utterances if u["id"] == self._playing_utterance_id), None)
 
     def consume_interrupted(self, utterance_id: int) -> str | None:
         """Was this clip cut short by the user? Returns its final status once."""
@@ -2051,17 +2093,30 @@ class ListenerState:
                     return "unheard" in str(utterance.get("status", ""))
             return False
 
-    def claim_playing_utterance(self, utterance_id: int) -> bool:
-        """Atomically choose playback over queue dismissal, or honor dismissal."""
+    def begin_playback(self, utterance_id: int, agent: str | None) -> bool:
+        """Start only if this turn still owns the handoff and was not dismissed."""
         with self._lock:
-            for utterance in self._utterances:
-                if utterance["id"] == utterance_id:
-                    if str(utterance.get("status", "")).startswith(("skipped", "played")):
-                        return False
-                    self._update_utterance_locked(utterance_id, status="playing through speakers…")
-                    break
-            self._playing_utterance_id = utterance_id
+            if self._playing_utterance_id != utterance_id:
+                return False
+            clip = self._playing_clip_locked()
+            if clip and str(clip.get("status", "")).startswith(("skipped", "played")):
+                return False
+            self._update_utterance_locked(utterance_id, status="playing through speakers…")
+            self._paused = True
+            self._set_claude_speaking_locked(True, agent)
             return True
+
+    def release_playback(self, utterance_id: int, agent: str | None) -> None:
+        """Release the echo guard without clearing a successor's claim."""
+        with self._lock:
+            if self._playing_utterance_id not in (0, utterance_id):
+                if agent and agent != self._playing_owner_locked():
+                    self._speaking_agents.discard(agent)
+                return
+            self._playing_utterance_id = 0
+            self._set_claude_speaking_locked(False, agent)
+            self._paused = False
+            self._turn_cond.notify_all()
 
     def set_playing_utterance_id(self, utterance_id: int) -> None:
         with self._lock:
@@ -2118,7 +2173,7 @@ class ListenerState:
 
     def wait_for_user_silence(
         self, grace_s: float = 0.0, *, on_ready: Callable[[], int] | None = None,
-        claim_playback: bool = False,
+        playback_id: int | None = None,
     ) -> int | None:
         """Wait for capture completion AND PTT release, then conversational grace.
 
@@ -2134,9 +2189,10 @@ class ListenerState:
                     # Capture the playback cancellation token before a new
                     # PTT lease can slip between the decision and handoff.
                     generation = on_ready() if on_ready is not None else None
-                    if claim_playback:
-                        # Enable capture-loop barge-in at the same handoff,
-                        # including hotkeys that only renew the PTT lease.
+                    if playback_id is not None:
+                        # Publish the owner with the generation. An interrupt
+                        # during logging must already know whose clip this is.
+                        self._playing_utterance_id = playback_id
                         self._paused = True
                     return generation
                 self._turn_cond.wait(timeout=wait_s)
@@ -2173,12 +2229,15 @@ class ListenerState:
 
     def set_claude_speaking(self, speaking: bool, agent: str | None = None) -> None:
         with self._lock:
-            self._claude_speaking = speaking
-            if agent:
-                if speaking:
-                    self._speaking_agents.add(agent)
-                else:
-                    self._speaking_agents.discard(agent)
+            self._set_claude_speaking_locked(speaking, agent)
+
+    def _set_claude_speaking_locked(self, speaking: bool, agent: str | None) -> None:
+        self._claude_speaking = speaking
+        if agent:
+            if speaking:
+                self._speaking_agents.add(agent)
+            else:
+                self._speaking_agents.discard(agent)
 
     @property
     def voice_muted(self) -> bool:

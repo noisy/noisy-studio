@@ -383,7 +383,7 @@ def _hold_for_user_turn(state: ListenerState, utterance_id: int) -> int:
     held_since = time.monotonic()
     generation = state.wait_for_user_silence(
         grace_s=POST_TURN_GRACE_SECONDS, on_ready=playback.interruption_generation,
-        claim_playback=True,
+        playback_id=utterance_id,
     )
     if status["decision"] == "hold":
         state.add_event("speak_turn", f"utterance={utterance_id} decision=play held_ms={round((time.monotonic() - held_since) * 1000)}")
@@ -581,7 +581,7 @@ def _play_prepared(
     # The turn handoff claims echo pause before metadata/logging runs.
     # Cleanup must cover that entire lifetime, including a failed log write.
     try:
-        generation = _hold_for_user_turn(state, utterance_id)
+        generation = _hold_for_user_turn(state, source_id)
         if state.utterance_is_settled(utterance_id):
             return prepared.voice
 
@@ -598,9 +598,9 @@ def _play_prepared(
         state.add_event("speak", f"[{prepared.voice}] „{text}”")
         _log(f"[speak] playing [{prepared.voice}] ({len(text)} chars) „{text[:60]}”")
         playing_since = time.monotonic()
-        # Claim the card the moment its playback is committed: the UI's
-        # button must flip to STOP now, not when audio actually starts.
-        if not state.claim_playing_utterance(source_id):
+        if not state.begin_playback(source_id, agent):
+            # A cut during the handoff already settled the card.
+            state.consume_interrupted(source_id)
             return prepared.voice
         playback_completed = False
         echo_guard_finished = False
@@ -611,22 +611,21 @@ def _play_prepared(
                 return
             if playback.was_interrupted(generation):
                 if not state.utterance_is_unheard(source_id):
-                    state.interrupt_playing_as_unheard("interrupted before playback completed")
+                    state.interrupt_playing_as_unheard(
+                        "interrupted before playback completed", expected_id=source_id,
+                    )
                 return
             playback_completed = state.complete_playback(
                 source_id, round(time.monotonic() - playing_since, 1)
             )
             # The card is settled before the independent microphone echo guard.
             time.sleep(ECHO_TAIL_SECONDS)
-            state.set_claude_speaking(False, agent)
-            state.set_paused(False)
+            state.release_playback(source_id, agent)
             echo_guard_finished = True
 
         # Native speakers require echo muting during playback.
         with playback.playback_scope(generation, on_event=state.add_event):
             try:
-                state.set_paused(True)
-                state.set_claude_speaking(True, agent)
                 if prepared.stream:
                     asyncio.run(_stream_and_play(
                         state, text, prepared, utterance_id, source_id, playback_complete
@@ -663,9 +662,7 @@ def _play_prepared(
             )
         return prepared.voice
     finally:
-        state.set_playing_utterance_id(0)
-        state.set_claude_speaking(False, agent)
-        state.set_paused(False)
+        state.release_playback(source_id, agent)
 
 
 async def _stream_and_play(

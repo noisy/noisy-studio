@@ -123,21 +123,35 @@ def toggle_pause() -> bool:
         return _paused
 
 
-def stop_all_players() -> None:
-    """Terminate every playing audio process (used by interrupt=True)."""
+def prepare_stop_all_players() -> Callable[[], None]:
+    """Cancel this generation and detach its players without doing process I/O.
+
+    The caller may hold the listener lock while deciding which card to cut.
+    Run the returned stop operation after releasing it. A new generation can
+    register players in the meantime without being swept up by this stop.
+    """
+    global _paused, _interrupt_generation
     with _player_lock:
-        global _paused, _interrupt_generation
         _interrupt_generation += 1
         _paused = False
-        for process in list(_active_players):
+        players = tuple(_active_players)
+        _active_players.clear()
+
+    def stop() -> None:
+        for process in players:
             try:
-                # A SIGSTOPped process still dies to SIGKILL, but wake it first
-                # so its communicate() unblocks promptly.
+                # Wake paused players so their communicate() unblocks promptly.
                 process.send_signal(signal.SIGCONT)
                 process.kill()
             except ProcessLookupError:
                 pass
-            _active_players.discard(process)
+
+    return stop
+
+
+def stop_all_players() -> None:
+    stop = prepare_stop_all_players()
+    stop()
 
 
 def _player_command(audio_path: Path) -> list[str]:

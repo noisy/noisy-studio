@@ -314,7 +314,7 @@ def test_state_snapshot_is_the_same_data_as_status_plus_utterances(daemon):
 def test_an_agents_interrupt_flag_cuts_only_its_own_speech(daemon, monkeypatch):
     state, call, event = daemon
     stops = []
-    monkeypatch.setattr(http_api.playback, "stop_all_players", lambda: stops.append("stop"))
+    monkeypatch.setattr(http_api.playback, "prepare_stop_all_players", lambda: lambda: stops.append("stop"))
     monkeypatch.setattr(http_api.speech, "submit", lambda *_a, **_k: None)
     rows = _rows("session.jsonl")
     event(rows[0])

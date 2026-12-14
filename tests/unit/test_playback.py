@@ -40,3 +40,24 @@ def test_interrupt_cancels_a_player_registered_after_connection_finishes():
         next_process.kill.assert_not_called()
     finally:
         playback.unregister_player(next_process)
+
+
+def test_deferred_stop_rejects_late_old_players_and_spares_new_playback():
+    from unittest.mock import Mock
+
+    current, late, successor = Mock(), Mock(), Mock()
+    with playback.playback_scope():
+        playback.register_player(current)
+        stop = playback.prepare_stop_all_players()
+        current.kill.assert_not_called()
+        playback.register_player(late)
+        late.kill.assert_called_once_with()
+
+    with playback.playback_scope():
+        playback.register_player(successor)
+        try:
+            stop()
+            current.kill.assert_called_once_with()
+            successor.kill.assert_not_called()
+        finally:
+            playback.unregister_player(successor)

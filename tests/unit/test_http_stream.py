@@ -64,7 +64,7 @@ def test_speak_with_interrupt_stops_native_playback(monkeypatch):
 
 
     monkeypatch.setattr(
-        http_api_module.playback, "stop_all_players", lambda: stops.append("local")
+        http_api_module.playback, "prepare_stop_all_players", lambda: lambda: stops.append("local")
     )
     monkeypatch.setattr(http_api_module.speech, "submit", lambda *_a, **_k: Future())
 

@@ -116,3 +116,41 @@ def test_dictation_barge_in_lets_the_cut_clip_play_again_later(monkeypatch):
 
     card = next(u for u in state.utterances() if u["id"] == clip)
     assert (card["status"], resubmitted) == ("unheard — waiting — you were speaking", ["tab-a"])
+
+
+def test_ptt_cuts_and_resumes_the_same_card_when_playback_changes_during_stop(monkeypatch):
+    from unittest.mock import Mock
+
+    from noisy_studio import playback
+    from noisy_studio.listener import speech
+
+    state = ListenerState()
+    state.register_agent("agent1")
+    state.register_agent("agent2")
+    first = state.create_utterance("claude", "queued", text="first", agent="agent2")
+    second = state.create_utterance("claude", "queued", text="second", agent="agent1")
+    state.set_playing_utterance_id(first)
+    state.set_paused(True)
+    submit = Mock()
+    monkeypatch.setattr(speech, "submit", submit)
+
+    def advance_player():
+        state.complete_playback(first, 1.0)
+        state.set_playing_utterance_id(second)
+        state.set_paused(True)
+
+    process = Mock()
+    process.kill.side_effect = advance_player
+    playback.register_player(process)
+    try:
+        assert _ptt_barge_in(state)
+    finally:
+        playback.unregister_player(process)
+
+    process.kill.assert_called_once_with()
+    submit.assert_called_once_with(
+        state, "first", agent="agent2", card=False, source_id=first, automatic_resume=True,
+    )
+    assert state.playing_utterance_id == second
+    assert state.paused
+    assert state.utterances()[0]["status"] == "unheard — waiting — you were speaking"
