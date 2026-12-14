@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import "./styles/dashboard.css";
+import { usePushToTalk } from "./composables/usePushToTalk";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setListeningMode, setMode, setMuted, setPtt, setSettings, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
+import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setListeningMode, setMode, setMuted, setSettings, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
 import type { InputDevice } from "./types";
 import { replaySpeechText } from "./components/bubbleStatus";
 import type { Character, ListeningMode, Utterance } from "./types";
@@ -130,50 +131,7 @@ const pickListeningMode = (mode: ListeningMode) => setListeningMode(mode).catch(
 const realtime = useRealtimeFront(status, viewedAgent);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
 
-// Push-to-talk: while the button (or the space bar) is physically held we
-// renew the daemon's hold lease (it expires by itself if we die mid-hold).
-let pttTimer: ReturnType<typeof setInterval> | undefined;
-function startPtt() {
-  if (pttTimer) return; // already holding (e.g. key auto-repeat)
-  setPtt(true).catch(swallow);
-  pttTimer = setInterval(() => setPtt(true).catch(swallow), 500);
-}
-function stopPtt() {
-  if (!pttTimer) return;
-  clearInterval(pttTimer);
-  pttTimer = undefined;
-  setPtt(false).catch(swallow);
-}
-
-// Space = the talk button, but never while typing into a field.
-function isTypingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-function onKeyDown(event: KeyboardEvent) {
-  if (taskReviewOpen.value || event.code !== "Space" || isTypingTarget(event.target)) return;
-  if (status.value?.detection_mode !== "ptt" || status.value?.muted) return;
-  event.preventDefault(); // don't scroll / re-click focused buttons
-  startPtt();
-}
-function onKeyUp(event: KeyboardEvent) {
-  if (event.code !== "Space") return;
-  stopPtt();
-}
-function releaseHiddenPtt() { if (document.hidden) stopPtt(); }
-onMounted(() => {
-  addEventListener("blur", stopPtt);
-  document.addEventListener("visibilitychange", releaseHiddenPtt);
-  addEventListener("keydown", onKeyDown);
-  addEventListener("keyup", onKeyUp);
-});
-onUnmounted(() => {
-  stopPtt();
-  removeEventListener("blur", stopPtt);
-  document.removeEventListener("visibilitychange", releaseHiddenPtt);
-  removeEventListener("keydown", onKeyDown);
-  removeEventListener("keyup", onKeyUp);
-  clearInterval(pttTimer);
-});
+const { startPtt, stopPtt } = usePushToTalk(status, taskReviewOpen);
 
 // API key setup: full-screen gate when unconfigured; later managed from
 // the SETTINGS view (which swaps in for the comm log).
