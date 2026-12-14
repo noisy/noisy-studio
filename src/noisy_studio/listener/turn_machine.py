@@ -40,3 +40,60 @@ def agent_interrupt(*, owner: str | None, requester: str | None) -> ClipAction:
     if owner is None or owner == requester:
         return ClipAction.REPLACE
     return ClipAction.WAIT
+
+
+class FrameRoute(Enum):
+    IDLE = auto()
+    HOLD = auto()
+    FINISH_MUTED = auto()
+    REALTIME = auto()
+    LOCAL = auto()
+
+
+def frame_route(mic: MicState, *, recording: bool, realtime: bool, ready: bool) -> FrameRoute:
+    """Route the frame after handover. Only local recognition consumes a pending abort."""
+    if mic is not MicState.LISTENING:
+        if not recording:
+            return FrameRoute.IDLE
+        return FrameRoute.FINISH_MUTED if mic is MicState.MUTED else FrameRoute.HOLD
+    if realtime:
+        return FrameRoute.REALTIME
+    # An open turn retains the recognizer it started with.
+    if not ready and not recording:
+        return FrameRoute.IDLE
+    return FrameRoute.LOCAL
+
+
+class TurnAction(Enum):
+    CANCEL = auto()
+    CUT_AT_DICTATION_BOUNDARY = auto()
+    IGNORE = auto()
+    AUTO = auto()
+    HOLD_PTT = auto()
+    RELEASE_PTT = auto()
+
+
+def turn_step(
+    *, recording: bool, abort: bool, dictation_changed: bool, ptt: bool, held: bool,
+) -> TurnAction:
+    """Decide how to feed the local segmenter. It alone detects voice onset and end."""
+    if recording and abort:
+        return TurnAction.CANCEL
+    if recording and dictation_changed:
+        return TurnAction.CUT_AT_DICTATION_BOUNDARY
+    if not ptt:
+        return TurnAction.AUTO
+    if held:
+        return TurnAction.HOLD_PTT
+    return TurnAction.RELEASE_PTT if recording else TurnAction.IGNORE
+
+
+def user_turn_wait_seconds(
+    recording: bool, lease_remaining: float, seconds_since_end: float, grace_s: float,
+) -> float | None:
+    """None waits for capture, a duration waits for lease/grace, zero may play."""
+    if recording:
+        return None
+    if lease_remaining > 0:
+        return lease_remaining
+    return max(0.0, grace_s - seconds_since_end)

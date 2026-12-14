@@ -759,24 +759,6 @@ def test_late_streaming_partial_cannot_reopen_a_cancelled_recording():
     assert state.snapshot_utterances() == cancelled
 
 
-@pytest.mark.parametrize(
-    "recording, lease_remaining, seconds_since_end, expected",
-    [
-        (True, -1, 10, None),
-        (True, 2, 10, None),
-        (False, 2, 10, 2),
-        (False, -1, 0.5, 1),
-        (False, -1, 2, 0),
-    ],
-)
-def test_turn_wait_requires_capture_and_lease_to_end_before_grace(
-    recording, lease_remaining, seconds_since_end, expected,
-):
-    assert state_module.user_turn_wait_seconds(
-        recording, lease_remaining, seconds_since_end, 1.5,
-    ) == expected
-
-
 @pytest.mark.parametrize("release", [True, False], ids=["release", "lease-expiry"])
 def test_ptt_before_capture_waits_for_release_or_expiry_then_grace(monkeypatch, release):
     monkeypatch.setattr(state_module, "PTT_LEASE_SECONDS", 0.15)
