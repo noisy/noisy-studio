@@ -150,6 +150,9 @@ class Transcript:
     addressee: str = ""
     delivery_state: str = "queued"
 
+    def speech(self) -> Speech:
+        return Speech(self.utterance_id, self.addressee, self.text, self.timestamp)
+
 
 def user_turn_wait_seconds(
     recording: bool, lease_remaining: float, seconds_since_end: float, grace_s: float,
@@ -1413,43 +1416,47 @@ class ListenerState:
                 self._update_utterance_locked(utterance_id, status="cancelled by you")
         return bool(cancelled_items)
 
-    def drain(self, agent: str | None = None, touch: bool = True) -> list[Transcript]:
+    def _pickup_candidates_locked(
+        self, agent: str | None, touch: bool, claimed: set[Speech] | None = None,
+    ) -> list[Transcript]:
+        # Unstamped speech belongs to the active agent. The first caller
+        # becomes active on its first drain. A legacy unnamed poll takes all.
+        active = agent if self._active_agent is None and touch else self._active_agent
+        addressed = [
+            t for t in self._transcripts
+            if agent is None or t.addressee == agent or (not t.addressee and active == agent)
+        ]
+        if claimed is None:
+            return [t for t in addressed if t.delivery_state in ("queued", "unavailable", "rejected")]
+        # Submission can read our own durable claim as "uncertain" while
+        # we are outside the lock. Only this claimant can finish that pickup.
+        return [t for t in addressed if t.speech() in claimed]
+
+    def pending_pickup(self, agent: str | None, touch: bool) -> list[Speech]:
         with self._lock:
-            # Register/refresh the caller. No agent given → single-agent
-            # mode (everyone drains everything). touch=False for a listener
-            # whose tab the user CLOSED: its poller may keep draining, but a
-            # poll is not a reason to put the tab back on the strip.
-            if agent is not None:
-                if touch:
-                    self._touch_agent_locked(agent)
-                if self._active_agent is None and touch:
-                    self._active_agent = agent  # first to register wins by default
-                # Deliver by ADDRESSEE (stamped at recording start, #17).
-                # Unstamped transcripts keep the old rule: active agent only.
-                transcripts = [
-                    t
-                    for t in self._transcripts
-                    if (t.addressee == agent or (not t.addressee and agent == self._active_agent))
-                    and t.delivery_state not in ("sent", "accepted", "uncertain", "unknown")
-                ]
-                if not transcripts:
-                    return []
-                delivered_ids = {id(t) for t in transcripts}
-                self._transcripts = [
-                    t for t in self._transcripts if id(t) not in delivered_ids
-                ]
-            else:
-                transcripts = [t for t in self._transcripts if t.delivery_state not in ("sent", "accepted", "uncertain", "unknown")]
-                self._transcripts = [t for t in self._transcripts if t.delivery_state in ("sent", "accepted", "uncertain", "unknown")]
-            if transcripts:
-                self._add_event_locked(
-                    "delivered", " ".join(t.text for t in transcripts)
+            return [t.speech() for t in self._pickup_candidates_locked(agent, touch)]
+
+    def drain(self, agent: str | None = None, touch: bool = True, *,
+              claimed: set[Speech] | None = None) -> list[Transcript]:
+        with self._lock:
+            if agent is not None and touch:
+                # A closed tab's listener can drain without reopening the tab.
+                self._touch_agent_locked(agent)
+                if self._active_agent is None:
+                    self._active_agent = agent
+            transcripts = self._pickup_candidates_locked(agent, touch, claimed)
+            if not transcripts:
+                return []
+            delivered_ids = {id(t) for t in transcripts}
+            self._transcripts = [t for t in self._transcripts if id(t) not in delivered_ids]
+            self._add_event_locked(
+                "delivered", " ".join(t.text for t in transcripts)
+            )
+            recipient = self._agent_labels.get(agent or "", "") or "Claude"
+            for transcript in transcripts:
+                self._update_utterance_locked(
+                    transcript.utterance_id, status=f"delivered to {recipient}"
                 )
-                recipient = self._agent_labels.get(agent or "", "") or "Claude"
-                for transcript in transcripts:
-                    self._update_utterance_locked(
-                        transcript.utterance_id, status=f"delivered to {recipient}"
-                    )
             return transcripts
 
     def _touch_agent_locked(self, name: str) -> None:

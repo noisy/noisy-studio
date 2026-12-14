@@ -173,3 +173,95 @@ def test_old_hook_is_not_sent_a_wake_it_cannot_consume(world):
     waker._send.assert_not_called()
     assert 'Update the Noisy Studio integration' in waker.availability(SESSION).reason
     assert len(state.snapshot_transcripts()) == 1
+
+
+def test_late_speech_waits_for_next_pickup_even_if_receipt_write_fails_and_daemon_restarts(
+    world, tmp_path, monkeypatch,
+):
+    state, provider, _ = world
+    queue(state, 'first')
+    prepare = provider.prepare_hook_pickup
+
+    def prepare_then_queue(speeches):
+        claimed = prepare(speeches)
+        queue(state, 'second')
+        return claimed
+
+    monkeypatch.setattr(provider, 'prepare_hook_pickup', prepare_then_queue)
+    monkeypatch.setattr(provider, 'complete_hook_pickup', Mock(side_effect=OSError))
+    first = drain(state, SESSION, None)
+
+    restored = ListenerState()
+    restored.conversations = ConversationRegistry(path=tmp_path / 'conversations.json')
+    restored.load_history(state.snapshot_history())
+    restored.load_transcripts(state.snapshot_transcripts())
+    delivery = restored.conversations.providers.get('claude')._implementation
+    monkeypatch.setattr(delivery.waker, 'start', Mock())
+    delivery.start(restored.record_delivery, restored.reserve_speech, lambda: False, restored.restore_delivery)
+    second = drain(restored, SESSION, None)
+
+    assert [[item['text'] for item in pickup['transcripts']] for pickup in (first, second)] == [
+        ['first'], ['second'],
+    ]
+
+
+def test_competing_hook_cannot_take_speech_claimed_by_first_hook(world, monkeypatch):
+    state, provider, _ = world
+    queue(state)
+    prepare = provider.prepare_hook_pickup
+    competing = []
+
+    def prepare_then_poll(speeches):
+        claimed = prepare(speeches)
+        monkeypatch.setattr(provider, 'prepare_hook_pickup', prepare)
+        competing.extend(drain(state, SESSION, None)['transcripts'])
+        return claimed
+
+    monkeypatch.setattr(provider, 'prepare_hook_pickup', prepare_then_poll)
+    owner = drain(state, SESSION, None)
+
+    assert (len(owner['transcripts']), competing) == (1, [])
+
+
+def test_legacy_unnamed_poll_confirms_journaled_speech(world):
+    state, provider, _ = world
+    queue(state)
+
+    result = drain(state, None, None)
+
+    assert len(result['transcripts']) == 1
+    assert [r.state for _, r in provider._implementation.journal.entries()] == ['confirmed']
+
+
+@pytest.mark.parametrize('previous', ['unavailable', 'rejected'])
+def test_hook_can_pick_up_a_known_pre_write_failure_after_socket_rollback(world, previous):
+    state, provider, _ = world
+    queue(state)
+    journal = provider._implementation.journal
+    speech, _ = journal.entries()[0]
+    journal.record([speech], previous, 'not written')
+
+    result = drain(state, SESSION, None)
+
+    assert len(result['transcripts']) == 1
+    assert [r.state for _, r in journal.entries()] == ['confirmed']
+
+
+def test_pickup_keeps_its_claim_when_submission_observes_that_same_attempt(world, monkeypatch):
+    state, provider, _ = world
+    submit = state.submit_speech
+    delayed = Mock()
+    monkeypatch.setattr(state, 'submit_speech', delayed)
+    queue(state)
+    prepare = provider.prepare_hook_pickup
+
+    def prepare_then_finish_submission(speeches):
+        claimed = prepare(speeches)
+        submit(*delayed.call_args.args)
+        return claimed
+
+    monkeypatch.setattr(provider, 'prepare_hook_pickup', prepare_then_finish_submission)
+    result = drain(state, SESSION, None)
+
+    assert [item['text'] for item in result['transcripts']] == ['Actual user speech']
+    assert state.snapshot_transcripts() == []

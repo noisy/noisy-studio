@@ -146,21 +146,33 @@ def drain(state: ListenerState, agent: str | None, listener_id: str | None) -> d
         return {"transcripts": [], "nudge": None, "stand_down": True}
     conversation = state.conversations.get(agent or "")
     hidden = bool(conversation and conversation.hidden)
-    if provider is not None:
-        pending = [Speech(t['utterance_id'], t['addressee'], t['text'], t['timestamp'])
-                   for t in state.snapshot_transcripts()
-                   if t['addressee'] == agent and t.get('delivery_state', 'queued') in ('queued', 'unavailable')]
-        try:
-            provider.prepare_hook_pickup(pending)
-        except Exception:
-            return {"transcripts": [], "nudge": None, "stand_down": True}
-    transcripts = [asdict(t) for t in state.drain(agent, touch=not hidden)]
-    if provider is not None and transcripts:
-        for item in transcripts:
-            state.update_utterance(item['utterance_id'], delivery_state='confirmed',
+    # Even an unnamed legacy poll can collect journaled speech. Group by
+    # original provider so each claim and receipt goes to the same journal.
+    batches = {}
+    for speech in state.pending_pickup(agent, touch=not hidden):
+        owner = state.conversations.providers.for_conversation(speech.conversation)
+        batches.setdefault(owner, []).append(speech)
+    claimed = set()
+    try:
+        for owner, batch in batches.items():
+            claimed.update(owner.prepare_hook_pickup(batch) if owner else batch)
+    except Exception:
+        return {"transcripts": [], "nudge": None, "stand_down": True}
+
+    picked = state.drain(agent, touch=not hidden, claimed=claimed)
+    transcripts = [asdict(t) for t in picked]
+    delivered = {t.speech() for t in picked}
+    for owner, batch in batches.items():
+        if owner is None:
+            continue
+        completed = [speech for speech in batch if speech in delivered]
+        if not completed:
+            continue
+        for speech in completed:
+            state.update_utterance(speech.utterance_id, delivery_state='confirmed',
                                    delivery_detail='Handed to the receiving hook.')
         try:
-            provider.complete_hook_pickup([Speech(t['utterance_id'], t['addressee'], t['text'], t['timestamp']) for t in transcripts])
+            owner.complete_hook_pickup(completed)
         except Exception:
             # The pre-pickup claim is already durable; never replay on failure.
             state.add_event('delivery_storage_error', 'Hook pickup completed; its final receipt could not be saved')

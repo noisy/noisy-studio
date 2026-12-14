@@ -890,3 +890,11 @@ def test_key_terms_must_be_a_list():
     state.set_keyterms(["Kubernetes"])
 
     assert (state.set_keyterms("Kubernetes, merge request"), state.keyterms) == ([], [])
+
+
+def test_hidden_listener_cannot_pick_up_unstamped_speech_when_no_agent_is_active():
+    state = ListenerState()
+    state.add_transcript("waiting for first active agent")
+
+    assert state.drain("hidden", touch=False) == []
+    assert [t.text for t in state.drain("active")] == ["waiting for first active agent"]
