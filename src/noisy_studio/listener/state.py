@@ -1171,16 +1171,13 @@ class ListenerState:
                 utterance = dict(item)
                 status = str(utterance.get("status", "")).lower()
                 role = utterance.get("role")
-                if role == "user" and any(
-                    k in status for k in ("recording", "transcribing", "ready")
-                ):
-                    # "ready" too: the transcript queue is in-memory, so an
-                    # awaiting-pickup card can never be delivered by the new
-                    # process — without this it shows AWAITING CLAUDE forever.
+                # Only the prefix describes the state. Recipient labels and
+                # error details can themselves contain words like "ready".
+                if role == "user" and status.startswith(("recording", "transcribing", "ready")):
+                    # load_transcripts restores pending cards with a saved queue entry.
                     utterance["status"] = "dropped — daemon restart"
-                if role in ("claude", "daemon") and any(
-                    k in status
-                    for k in ("queued", "synthesizing", "ready", "playing", "waiting")
+                if role in ("claude", "daemon") and status.startswith(
+                    ("queued", "synthesizing", "ready", "playing", "waiting")
                 ):
                     fields = {"status": utterance.get("replay_settled_status", "unheard — daemon restarted")}
                     self._apply_speech_status(utterance, fields)
