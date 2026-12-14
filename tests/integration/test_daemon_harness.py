@@ -334,3 +334,16 @@ def test_an_agents_interrupt_flag_cuts_only_its_own_speech(daemon, monkeypatch):
     call("POST", "/speak", {"text": "mine, newer", "agent": me, "interrupt": True, "wait": False})
     assert stops == ["stop"]
     assert state.playing_clip() is None
+
+
+def test_status_and_stream_agree_on_external_speaker_and_explicit_mute(daemon):
+    state, call, _ = daemon
+    call("POST", "/speaking", {"agent": "agent1", "speaking": True})
+    for muted, expected in [
+        (False, {"state": "agent_speaking", "owner": "agent1"}),
+        (True, {"state": "muted", "owner": None}),
+    ]:
+        state.set_user_muted(muted)
+        _, status = call("GET", "/status")
+        assert status["turn"] == http_api.state_snapshot(state)["status"]["turn"] == expected
+        assert status["claude_speaking"] and status["speaking_agents"] == ["agent1"]

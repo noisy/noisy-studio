@@ -880,3 +880,50 @@ def test_hidden_listener_cannot_pick_up_unstamped_speech_when_no_agent_is_active
 
     assert state.drain("hidden", touch=False) == []
     assert [t.text for t in state.drain("active")] == ["waiting for first active agent"]
+
+
+def test_turn_tracks_playback_not_the_claim_or_echo_tail():
+    state = ListenerState()
+    state.set_active_agent("agent1")
+    clip = state.create_utterance("claude", "queued", agent="agent2")
+    state.wait_for_user_silence(playback_id=clip)
+    assert state.turn_snapshot()["turn"] == {"state": "idle", "owner": None}
+
+    assert state.begin_playback(clip, "agent2")
+    assert state.turn_snapshot()["turn"] == {"state": "agent_speaking", "owner": "agent2"}
+    assert state.complete_playback(clip, 1.0)
+    tail = state.turn_snapshot()
+    assert tail["claude_speaking"] and not tail["listening"]
+    assert tail["turn"] == {"state": "idle", "owner": None}
+
+
+def test_turn_leaves_interrupted_agent_before_its_worker_releases_playback(monkeypatch):
+    monkeypatch.setattr(state_module.time, "monotonic", lambda: 10.0)
+    state = ListenerState()
+    clip = state.create_utterance("claude", "queued", agent="agent1")
+    state.wait_for_user_silence(playback_id=clip)
+    assert state.begin_playback(clip, "agent1")
+    state.set_detection_mode("ptt")
+    state.refresh_ptt_hold()
+    assert state.turn_snapshot()["turn"] == {"state": "handover", "owner": None}
+    state.interrupt_for_user(dictating=False, prepare_stop=lambda: lambda: None)
+    held = state.turn_snapshot()
+    assert held["turn"] == {"state": "user_speaking", "owner": None}
+    assert held["ptt_held"] and not held["recording"]
+    state.release_ptt()
+    assert state.claude_speaking
+    assert state.turn_snapshot()["turn"]["state"] == "idle"
+
+
+def test_turn_uses_live_dictation_lease_even_in_auto(monkeypatch):
+    now = 10.0
+    monkeypatch.setattr(state_module.time, "monotonic", lambda: now)
+    state = ListenerState()
+    state.refresh_ptt_hold()
+    assert state.turn_snapshot()["turn"]["state"] == "idle"
+    state.set_dictation_session(1)
+    assert state.turn_snapshot()["turn"]["state"] == "user_speaking"
+    now += state_module.PTT_LEASE_SECONDS + 1
+    expired = state.turn_snapshot()
+    assert not expired["ptt_held"]
+    assert expired["turn"]["state"] == "idle"

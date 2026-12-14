@@ -16,7 +16,8 @@ from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning
 from noisy_studio.listener.turn_machine import (
-    ClipAction, MicState, agent_interrupt, mic_step, user_interrupt, user_turn_wait_seconds,
+    ClipAction, MicState, TurnState, agent_interrupt, mic_step, turn_state, uses_ptt,
+    user_interrupt, user_turn_wait_seconds,
 )
 from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
@@ -224,6 +225,9 @@ class ListenerState:
         # then nothing is.
         self.relay_to_live_session: Callable[[str, str, int], bool] = lambda _agent, _text, _ref: False
         self._claude_speaking = False  # any agent playing audio right now
+        # Legacy speaking flags span the echo tail. Track which native claim
+        # actually started so a cut or a successor claim ends its public turn.
+        self._speaking_clip_id: int | None = None
         self._speaking_agents: set[str] = set()  # which agents are speaking now
         self._recording = False
         self._mic_level = 0.0  # live mic RMS 0..1, for the dashboard oscilloscope
@@ -2087,6 +2091,7 @@ class ListenerState:
                 return False
             self._update_utterance_locked(utterance_id, status="playing through speakers…")
             self._paused = True
+            self._speaking_clip_id = utterance_id
             self._set_claude_speaking_locked(True, agent)
             return True
 
@@ -2098,6 +2103,7 @@ class ListenerState:
                     self._speaking_agents.discard(agent)
                 return
             self._playing_utterance_id = 0
+            self._speaking_clip_id = None
             self._set_claude_speaking_locked(False, agent)
             self._paused = False
             self._turn_cond.notify_all()
@@ -2198,6 +2204,38 @@ class ListenerState:
                         self._paused = True
                     return generation
                 self._turn_cond.wait(timeout=wait_s)
+
+    def turn_snapshot(self) -> dict:
+        """Sample the public turn and its legacy fields together for HTTP and WebSocket."""
+        with self._lock:
+            held = self._ptt_held_locked()
+            # /speaking can report audio without any native playback claim.
+            speaking = self._claude_speaking and (
+                self._speaking_clip_id is None or self._speaking_clip_id == self._playing_utterance_id
+            )
+            turn = turn_state(
+                echo_paused=self._paused, user_muted=self._user_muted,
+                ptt=uses_ptt(self._detection_mode, self._dictation_session), held=held,
+                recording=self._recording, agent_speaking=speaking,
+            )
+            owner = None
+            if turn is TurnState.AGENT_SPEAKING:
+                owner = self._playing_owner_locked()
+                if not owner and len(self._speaking_agents) == 1:
+                    owner = next(iter(self._speaking_agents))
+            return {
+                "turn": {"state": turn.value, "owner": owner},
+                "listening": not (self._paused or self._user_muted),
+                "muted": self._user_muted,
+                "recording": self._recording,
+                "recording_abort_pending": self._recording_abort_requested,
+                "claude_speaking": self._claude_speaking,
+                "playing_utterance_id": self._playing_utterance_id,
+                "speaking_agents": sorted(self._speaking_agents),
+                "detection_mode": self._detection_mode,
+                "ptt_held": held,
+                "active_agent": self._active_agent,
+            }
 
     def mic_state(self, *, ptt: bool = False) -> MicState:
         """Sample the echo guard, explicit mute and key lease under the same lock."""
