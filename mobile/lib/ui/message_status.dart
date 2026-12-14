@@ -38,6 +38,7 @@ const userStatusChips = <String, (String, String)>{
 const agentStatusPrefixes = <(String, String)>[
   ("queued \u2014 waiting", "holding"),
   ("queued", "queued"),
+  ("waiting", "holding"),
   ("synthesizing", "synthesizing"),
   ("ready", "ready"),
   ("playing", "playing"),
@@ -58,7 +59,9 @@ const agentStatusChips = <String, (String, String)>{
   "error": ("fail", "✕ ERROR"),
 };
 
-String? messageState(String role, String status) {
+String? messageState(String role, String status, [String? code]) {
+  final chips = role == 'user' ? userStatusChips : agentStatusChips;
+  if (code != null && chips.containsKey(code)) return code;
   final prefixes = role == 'user' ? userStatusPrefixes : agentStatusPrefixes;
   for (final entry in prefixes) {
     if (status.toLowerCase().startsWith(entry.$1)) return entry.$2;
@@ -66,7 +69,8 @@ String? messageState(String role, String status) {
   return null;
 }
 
-(String, String) messageChip(String role, String status) {
+(String, String) messageChip(String role, String status, [String? code]) {
   final chips = role == 'user' ? userStatusChips : agentStatusChips;
-  return chips[messageState(role, status)] ?? ('work', status.toUpperCase());
+  return chips[messageState(role, status, code)] ??
+      ('work', status.toUpperCase());
 }

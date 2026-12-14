@@ -205,8 +205,12 @@ class MessageCard extends StatelessWidget {
         ? StudioColors.accent(context)
         : StudioColors.agentAccent(context);
     final scheme = Theme.of(context).colorScheme;
-    final chip = messageChip(message.role, message.status);
-    final state = messageState(message.role, message.status);
+    final chip = messageChip(message.role, message.status, message.statusCode);
+    final state = messageState(
+      message.role,
+      message.status,
+      message.statusCode,
+    );
     return Container(
       decoration: embedded
           ? null

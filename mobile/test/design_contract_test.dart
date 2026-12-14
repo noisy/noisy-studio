@@ -9,6 +9,18 @@ import 'package:noisy_studio_mobile/ui/message_status.dart';
 import 'package:noisy_studio_mobile/ui/screens.dart';
 
 void main() {
+  test('status codes agree with the daemon and dashboard', () {
+    final cases = jsonDecode(
+      File('../tests/fixtures/utterance-status.json').readAsStringSync(),
+    ) as List;
+    for (final row in cases) {
+      expect(
+        messageState(row['role'], row['status'], row['status_code']),
+        row['expected'],
+      );
+    }
+  });
+
   test(
     'generated portrait frames match every canonical irregular desktop crop',
     () {
