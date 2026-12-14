@@ -161,7 +161,7 @@ class NativeCapture:
             state.add_event("recording")
             self._current_dictation = dictation
             self._current_utterance_id = state.create_utterance(
-                "user", "recording…", dictation=dictation
+                "user", "recording…", status_code="recording", dictation=dictation
             )
             try:
                 self._recognition_request = RecognitionRequest.capture(state)
@@ -202,7 +202,7 @@ class NativeCapture:
                     self._stream = None
                 else:
                     state.update_utterance(
-                        self._current_utterance_id, status="dropped — too short"
+                        self._current_utterance_id, status="dropped — too short", status_code="dropped"
                     )
         if utterance is not None:
             seconds = len(utterance) / config.sample_rate
@@ -276,7 +276,7 @@ class NativeCapture:
             )
         else:
             state.update_utterance(
-                self._current_utterance_id, status="dropped — too short"
+                self._current_utterance_id, status="dropped — too short", status_code="dropped"
             )
 
 
@@ -307,7 +307,7 @@ def _transcribe_and_enqueue(
     state.add_event("transcribing", f"{seconds:.1f}s")
     state.update_utterance(
         utterance_id,
-        status=f"transcribing ({provider.label})…",
+        status=f"transcribing ({provider.label})…", status_code="transcribing",
         detail=f"{seconds:.1f}s audio",
         cost_usd=cost,
         duration_s=round(seconds, 1),
@@ -320,12 +320,12 @@ def _transcribe_and_enqueue(
     except providers.STTError as error:
         _log(f"[stt-error] {error}")
         state.add_event("stt_error", str(error)[:200])
-        state.update_utterance(utterance_id, status="transcription error")
+        state.update_utterance(utterance_id, status="transcription error", status_code="error")
         return
     if not text:
         _log(f"[dropped] {seconds:.1f}s of audio transcribed to nothing")
         state.add_event("dropped", f"{seconds:.1f}s of audio, no speech")
-        state.update_utterance(utterance_id, status="empty — no speech")
+        state.update_utterance(utterance_id, status="empty — no speech", status_code="empty")
         return
     state.add_transcript(text, utterance_id)
     _log(f"[queued] ({seconds:.1f}s) {text}")
@@ -396,7 +396,7 @@ def _finalize_stream(
     state.set_latency("stt", (time.monotonic() - finish_started) * 1000)
     if not text:
         _log(f"[dropped] {seconds:.1f}s live stream transcribed to nothing")
-        state.update_utterance(utterance_id, status="empty — no speech")
+        state.update_utterance(utterance_id, status="empty — no speech", status_code="empty")
         return
     state.add_transcript(text, utterance_id)
     _log(f"[queued/live] ({seconds:.1f}s) {text}")

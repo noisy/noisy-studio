@@ -1619,7 +1619,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             state.note_agent_spoke(agent)
             if kind == "speak":
                 utterance_id = state.create_utterance(
-                    "claude", "synthesizing (Grok TTS)…", text=detail, agent=agent
+                    "claude", "synthesizing (Grok TTS)…", status_code="synthesizing", text=detail, agent=agent
                 )
                 chars = int(body.get("chars", 0))
                 if chars:
@@ -1629,12 +1629,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             elif kind == "speak_audio":
                 state.update_utterance(
                     state.latest_utterance_id("claude", agent),
-                    status="playing through speakers…",
+                    status="playing through speakers…", status_code="playing",
                     detail=detail,
                 )
             elif kind == "speak_done":
                 state.update_utterance(
-                    state.latest_utterance_id("claude", agent), status="played"
+                    state.latest_utterance_id("claude", agent), status="played", status_code="played"
                 )
 
         def _read_json_body(self) -> dict:

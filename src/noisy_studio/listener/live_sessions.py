@@ -172,27 +172,28 @@ class ConversationRecorder:
         self._finished_turns: set[str] = set()
 
     def hearing(self, key: str, text: str, final: bool) -> None:
+        code = "delivered" if final else "transcribing"
         status = self.HEARD_STATUS if final else self.HEARING_STATUS
         record = self._turn_records.get(key)
         if record is None:
-            record = self._state.create_utterance("user", status, text=text, agent=self._agent, live=True)
+            record = self._state.create_utterance("user", status, status_code=code, text=text, agent=self._agent, live=True)
             self._turn_records[key] = record
         else:
-            self._state.update_utterance(record, text=text, status=status)
+            self._state.update_utterance(record, text=text, status=status, status_code=code)
         if final and key not in self._finished_turns:
             self._finished_turns.add(key)
             self._on_record(f"{USER_LINE_PREFIX}{text}")
 
     def said(self, text: str) -> int:
         self._on_record(f"{prompts.SEED_LIVE_SPEAKER}: {text}")
-        return self._state.create_utterance("claude", self.SAYING_STATUS, text=text, agent=self._agent,
+        return self._state.create_utterance("claude", self.SAYING_STATUS, status_code="playing", text=text, agent=self._agent,
                                             speaker=self._speaker_label, voice=self._voice, live=True)
 
     def finished(self, record_id: int) -> None:
-        self._state.update_utterance(record_id, status=self.SAID_STATUS)
+        self._state.update_utterance(record_id, status=self.SAID_STATUS, status_code="played")
 
     def cut(self, record_id: int, text: str) -> None:
-        self._state.update_utterance(record_id, text=text, status=self.CUT_STATUS)
+        self._state.update_utterance(record_id, text=text, status=self.CUT_STATUS, status_code="played")
         self._on_record(f"(przerwane - Krzysztof usłyszał tylko: {text})")
 
 
@@ -499,8 +500,8 @@ class LiveSessions:
                                         on_record=lambda line: self._note_talk(agent, line))
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
-                              voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS),
-                              unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS),
+                              voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS, status_code="played"),
+                              unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS, status_code="unheard"),
                               forgotten=lambda item_id: self._drop_brief(agent, item_id))
         live = _Live(agent, provider, session, speaker, language=_language_hint(state))
         live.persona, live.voice, live.speed = self._persona(agent)

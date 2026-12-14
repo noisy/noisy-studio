@@ -22,6 +22,7 @@ from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
+from noisy_studio.listener.utterance_status import apply_status, restore_card, status_code as decode_status
 from noisy_studio.listener.vad import DEFAULT_MIC_SENSITIVITY, DEFAULT_MAX_UTTERANCE_MS
 
 EVENT_LOG_SIZE = 300
@@ -951,6 +952,7 @@ class ListenerState:
         voice: str | None = None,
         dictation: int = 0,
         live: bool = False,
+        status_code: str | None = None,
     ) -> int:
         """`dictation`: the session number of a dictate-anywhere utterance.
         It belongs to no conversation and its transcript is never queued.
@@ -990,6 +992,8 @@ class ListenerState:
             if live:
                 row["live"] = True
                 row["committed_at"] = row["started_at"]
+            if code := decode_status(role, status, status_code):
+                row["status_code"] = code
             self._utterances.append(row)
             return self._utterance_seq
 
@@ -998,8 +1002,8 @@ class ListenerState:
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    if str(utterance.get("status", "")).startswith(("recording", "transcribing")):
-                        self._update_utterance_locked(utterance_id, text=text, status="transcribing (live)…")
+                    if utterance.get("status_code") in ("recording", "transcribing"):
+                        self._update_utterance_locked(utterance_id, text=text, status="transcribing (live)…", status_code="transcribing")
                     return
 
     def update_utterance(self, utterance_id: int, **fields: str) -> None:
@@ -1009,30 +1013,18 @@ class ListenerState:
     def _update_utterance_locked(self, utterance_id: int, **fields: str) -> None:
         for utterance in self._utterances:
             if utterance["id"] == utterance_id:
-                self._apply_speech_status(utterance, fields)
-                utterance.update(fields)
+                apply_status(utterance, fields)
                 utterance["updated_at"] = time.time()
                 return
-
-    @staticmethod
-    def _apply_speech_status(utterance: dict, fields: dict) -> None:
-        if utterance.get("role") not in ("claude", "daemon") or "status" not in fields:
-            return
-        current = str(utterance.get("status", ""))
-        if current.startswith(("skipped", "played")):
-            fields["status"] = current
-        elif str(fields["status"]).startswith(("unheard", "error")) and utterance.get("replay_settled_status"):
-            # Replaying does not undo the user's earlier dismissal/listen.
-            fields["status"] = utterance["replay_settled_status"]
 
     def begin_replay(self, utterance_id: int) -> None:
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    status = str(utterance.get("status", ""))
-                    if status.startswith(("skipped", "played")):
-                        utterance["replay_settled_status"] = status
-                    utterance.update(status="queued — replay requested", updated_at=time.time())
+                    if utterance.get("status_code") in ("skipped", "played"):
+                        utterance["replay_settled_status"] = utterance["status"]
+                        utterance["replay_settled_code"] = utterance["status_code"]
+                    utterance.update(status="queued — replay requested", status_code="queued", updated_at=time.time())
                     self._interrupted.pop(utterance_id, None)
                     return
 
@@ -1041,16 +1033,16 @@ class ListenerState:
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    if not str(utterance.get("status", "")).startswith("unheard"):
+                    if utterance.get("status_code") != "unheard":
                         return False
-                    self._update_utterance_locked(utterance_id, status="queued — resuming after your turn")
+                    self._update_utterance_locked(utterance_id, status="queued — resuming after your turn", status_code="queued")
                     self._interrupted.pop(utterance_id, None)
                     return True
             return False
 
     def utterance_is_settled(self, utterance_id: int) -> bool:
         with self._lock:
-            return any(u["id"] == utterance_id and str(u.get("status", "")).startswith(("skipped", "played"))
+            return any(u["id"] == utterance_id and u.get("status_code") in ("skipped", "played")
                        for u in self._utterances)
 
     def latest_utterance_id(self, role: str, agent: str | None = None) -> int:
@@ -1131,11 +1123,12 @@ class ListenerState:
                 restored += 1
                 for utterance in self._utterances:
                     if utterance.get("id") == transcript.utterance_id and utterance.get("role") == "user":
-                        utterance["status"] = (
-                            "delivery unknown" if transcript.delivery_state == "unknown" else
-                            "delivery uncertain — not retried" if transcript.delivery_state in ("sent", "accepted", "uncertain")
-                            else "ready — awaiting pickup"
-                        )
+                        if transcript.delivery_state == "unknown":
+                            utterance.update(status="delivery unknown", status_code="unknown")
+                        elif transcript.delivery_state in ("sent", "accepted", "uncertain"):
+                            utterance.update(status="delivery uncertain — not retried", status_code="uncertain")
+                        else:
+                            utterance.update(status="ready — awaiting pickup", status_code="ready")
             if restored:
                 self._add_event_locked("restored", f"{restored} waiting message(s) survived the restart")
             if stale:
@@ -1152,20 +1145,7 @@ class ListenerState:
         """
         with self._lock:
             for item in items:
-                utterance = dict(item)
-                status = str(utterance.get("status", "")).lower()
-                role = utterance.get("role")
-                # Only the prefix describes the state. Recipient labels and
-                # error details can themselves contain words like "ready".
-                if role == "user" and status.startswith(("recording", "transcribing", "ready")):
-                    # load_transcripts restores pending cards with a saved queue entry.
-                    utterance["status"] = "dropped — daemon restart"
-                if role in ("claude", "daemon") and status.startswith(
-                    ("queued", "synthesizing", "ready", "playing", "waiting")
-                ):
-                    fields = {"status": utterance.get("replay_settled_status", "unheard — daemon restarted")}
-                    self._apply_speech_status(utterance, fields)
-                    utterance.update(fields)
+                utterance = restore_card(item)
                 self._utterances.append(utterance)
                 self._utterance_seq = max(self._utterance_seq, int(utterance.get("id", 0)))
 
@@ -1234,7 +1214,7 @@ class ListenerState:
                 )
             self._update_utterance_locked(
                 utterance_id,
-                status=status,
+                status=status, status_code="ready" if addressee_online else "undelivered",
                 text=text,
                 committed_at=now,
             )
@@ -1316,7 +1296,7 @@ class ListenerState:
                 )]
             self._update_utterance_locked(
                 speech.utterance_id, delivery_state=receipt.state,
-                delivery_detail=receipt.detail,
+                delivery_detail=receipt.detail, status_code=receipt.state,
                 status={"unknown": "delivery unknown", "sent": "sent — unconfirmed", "uncertain": "delivery uncertain — not retried",
                         "unavailable": "unavailable — action needed", "rejected": "delivery rejected",
                         "accepted": "accepted — awaiting confirmation", "confirmed": "delivery confirmed", "cancelled": "cancelled by you"}[receipt.state],
@@ -1337,7 +1317,7 @@ class ListenerState:
                                                     speech.conversation, receipt.state))
             if speech.utterance_id and not any(u['id'] == speech.utterance_id for u in self._utterances):
                 self._utterances.append({
-                    'id': speech.utterance_id, 'role': 'user', 'status': 'ready — awaiting pickup',
+                    'id': speech.utterance_id, 'role': 'user', 'status': 'ready — awaiting pickup', 'status_code': 'ready',
                     'text': speech.text, 'detail': '', 'cost_usd': 0.0, 'agent': speech.conversation,
                     'speaker': '', 'voice': '', 'started_at': speech.created_at,
                     'updated_at': time.time(), 'committed_at': speech.created_at,
@@ -1387,7 +1367,7 @@ class ListenerState:
             self._transcripts = [t for t in self._transcripts if t not in cancelled_items]
             if cancelled_items:
                 self._add_event_locked("cancelled", f"utterance {utterance_id} recalled")
-                self._update_utterance_locked(utterance_id, status="cancelled by you")
+                self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
         return bool(cancelled_items)
 
     def _pickup_candidates_locked(
@@ -1429,7 +1409,7 @@ class ListenerState:
             recipient = self._agent_labels.get(agent or "", "") or "Claude"
             for transcript in transcripts:
                 self._update_utterance_locked(
-                    transcript.utterance_id, status=f"delivered to {recipient}"
+                    transcript.utterance_id, status=f"delivered to {recipient}", status_code="delivered"
                 )
             return transcripts
 
@@ -1491,7 +1471,6 @@ class ListenerState:
         the dashboard. The user→agent transcript queue is a different
         thing and deliberately not mixed in.
         """
-        waiting_markers = ("queued", "synthesizing", "waiting", "unheard")
         with self._lock:
             counts: dict[str, int] = {}
             for utterance in self._utterances:
@@ -1499,8 +1478,7 @@ class ListenerState:
                     continue
                 if utterance["id"] == self._playing_utterance_id:
                     continue
-                status = str(utterance.get("status", ""))
-                if any(marker in status for marker in waiting_markers):
+                if utterance.get("status_code") in ("queued", "holding", "ready", "synthesizing", "unheard"):
                     key = str(utterance.get("agent") or "")
                     counts[key] = counts.get(key, 0) + 1
             return counts
@@ -1992,7 +1970,7 @@ class ListenerState:
                 # label: "unheard" = may still be worth hearing (counts for
                 # catch-up); "skipped" = the user dismissed it deliberately
                 # (the stop button) - final, never counted again.
-                self._update_utterance_locked(utterance_id, status=final_status)
+                self._update_utterance_locked(utterance_id, status=final_status, status_code=label)
                 final_status = utterance["status"]
                 break
             self._interrupted[utterance_id] = final_status
@@ -2007,7 +1985,7 @@ class ListenerState:
             self._playing_utterance_id = 0
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    self._update_utterance_locked(utterance_id, status="played", duration_s=duration_s)
+                    self._update_utterance_locked(utterance_id, status="played", status_code="played", duration_s=duration_s)
                     break
             return True
 
@@ -2065,8 +2043,8 @@ class ListenerState:
             owner = utterance.get("agent") or self._active_agent
             if owner != target:
                 continue
-            if str(utterance.get("status", "")).startswith(("unheard", "queued", "synthesizing", "ready")):
-                self._update_utterance_locked(utterance["id"], status=status)
+            if utterance.get("status_code") in ("unheard", "queued", "holding", "synthesizing", "ready"):
+                self._update_utterance_locked(utterance["id"], status=status, status_code="skipped")
                 settled.append(dict(utterance))
         return settled
 
@@ -2074,7 +2052,7 @@ class ListenerState:
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    return "unheard" in str(utterance.get("status", ""))
+                    return utterance.get("status_code") == "unheard"
             return False
 
     def begin_playback(self, utterance_id: int, agent: str | None) -> bool:
@@ -2083,9 +2061,9 @@ class ListenerState:
             if self._playing_utterance_id != utterance_id:
                 return False
             clip = self._playing_clip_locked()
-            if clip and str(clip.get("status", "")).startswith(("skipped", "played")):
+            if clip and clip.get("status_code") in ("skipped", "played"):
                 return False
-            self._update_utterance_locked(utterance_id, status="playing through speakers…")
+            self._update_utterance_locked(utterance_id, status="playing through speakers…", status_code="playing")
             self._paused = True
             self._set_claude_speaking_locked(True, agent)
             return True
@@ -2141,7 +2119,7 @@ class ListenerState:
             self._recording_abort_requested = False
             if cancelled and utterance_id:
                 self._add_event_locked("cancelled", f"utterance {utterance_id} scratched")
-                self._update_utterance_locked(utterance_id, status="cancelled by you")
+                self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
             self._set_recording_locked(False)
             return cancelled
 

@@ -1,0 +1,12 @@
+[
+  {"role":"user", "status":"ready — translated", "status_code":"delivered", "expected":"delivered"},
+  {"role":"user", "status":"delivered to Ready Player", "expected":"delivered"},
+  {"role":"user", "status":"undelivered", "status_code":"future", "expected":"undelivered"},
+  {"role":"user", "status":"sent", "status_code":"played", "expected":"sent"},
+  {"role":"user", "status":"opaque", "status_code":"confirmed", "expected":"confirmed"},
+  {"role":"claude", "status":"already heard", "status_code":"unheard", "expected":"unheard"},
+  {"role":"claude", "status":"unheard", "status_code":"played", "expected":"played"},
+  {"role":"claude", "status":"queued — waiting for you", "expected":"holding"},
+  {"role":"claude", "status":"waiting for playback", "expected":"holding"},
+  {"role":"claude", "status":"opaque", "status_code":"future", "expected":null}
+]
