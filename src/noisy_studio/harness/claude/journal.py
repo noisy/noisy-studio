@@ -151,12 +151,19 @@ class Journal:
                 result.append((speech, Receipt(speech.utterance_id, speech.conversation, state, detail)))
             return result
 
-    def claim(self, speeches: list[Speech]) -> list[Speech]:
+    def claim(self, speeches: list[Speech], *, hook_pickup: bool = False) -> list[Speech]:
+        # A hook can collect known pre-write failures after socket rollback.
+        # Socket retries still require explicit re-registration.
+        eligible = ("queued", "unavailable", "rejected") if hook_pickup else ("queued",)
+        placeholders = ",".join("?" for _ in eligible)
         with self._lock:
             db = self._db()
             claimed = []
             for speech in speeches:
-                result = db.execute("UPDATE deliveries SET state='uncertain', detail='send attempt started; outcome unknown' WHERE id=? AND state='queued'", (self.key(speech),))
+                result = db.execute(
+                    "UPDATE deliveries SET state='uncertain', detail='send attempt started; outcome unknown' "
+                    f"WHERE id=? AND state IN ({placeholders})", (self.key(speech), *eligible),
+                )
                 if result.rowcount:
                     claimed.append(speech)
             db.commit()

@@ -39,7 +39,8 @@ class HookDelivery:
         if self.journal:
             for speech in speeches:
                 self.journal.add(speech)
-            self.journal.claim(speeches)
+            return self.journal.claim(speeches, hook_pickup=True)
+        return speeches
 
     def acknowledge(self, conversation, message_ids):
         return self.journal.acknowledge(conversation, message_ids) if self.journal else []
@@ -115,8 +116,7 @@ class AgentProvider:
 
     def prepare_hook_pickup(self, speeches):
         prepare = getattr(self._implementation, 'prepare_hook_pickup', None)
-        if prepare:
-            prepare(speeches)
+        return prepare(speeches) if prepare else speeches
 
     def complete_hook_pickup(self, speeches):
         complete = getattr(self._implementation, 'complete_hook_pickup', None)
