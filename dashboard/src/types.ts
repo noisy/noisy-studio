@@ -72,7 +72,14 @@ export interface ProviderQuota {
   windows: { label: string; used_percent: number; resets_at: number | null; stale: boolean }[];
 }
 
+export const TURN_STATES = ["idle", "user_speaking", "agent_speaking", "handover", "muted"] as const;
+export interface Turn {
+  state: typeof TURN_STATES[number];
+  owner: string | null;
+}
+
 export interface DaemonStatus {
+  turn?: Turn;
   provider_usage?: ProviderQuota[];
   /** Number of older cards removed by each conversation’s retention limit. */
   history_trimmed?: Record<string, number>;

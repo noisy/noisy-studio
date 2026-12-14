@@ -26,6 +26,7 @@ describe('Companion state and routing',()=>{
     wrapper.unmount();
   });
   it.each([
+    [{mode:'handover'},'Taking the mic'],[{mode:'on-air'},'On air'],
     [{offline:true},'Offline'],[{muted:true},'Microphone muted'],[{voiceMuted:true},'Playback muted'],[{mode:'user'},'Recording'],[{mode:'claude'},'Speaking'],[{activity:'Checking tests'},'Working'],[{},'Ready'],
   ])('labels state %j', (props,label)=>{
     const wrapper=mount(Companion,{props:props as Record<string,never>});

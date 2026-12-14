@@ -41,6 +41,7 @@ function leaveReviewPage() {
 import SettingsView from "./components/SettingsView.vue";
 import { useSettingsNav } from "./composables/useSettingsNav";
 import ShutdownBanner from "./components/ShutdownBanner.vue";
+import { speakingAgents } from "./turn";
 import { useTabStatus } from "./composables/useTabStatus";
 import ShowWidgetButton from "./components/ShowWidgetButton.vue";
 import TextComposer from "./components/TextComposer.vue";
@@ -277,6 +278,7 @@ onMounted(loadDevices);
 // the panel opens - not only after the manual refresh button.
 watch(showSettings, (open) => { if (open) loadDevices(); });
 useTabStatus(status);
+const speakers = computed(() => speakingAgents(status.value));
 const playbackPaused = ref(false);
 const pausePlayback = async () => {
   try { playbackPaused.value = (await togglePlaybackPause()).paused; }
@@ -455,7 +457,7 @@ function changeAudio({id,value}: AudioChange) {
           :set-talk-key="setTalkKey"
           :active="status?.active_agent ?? null"
           :viewed="viewedAgent"
-          :speaking="status?.speaking_agents ?? []"
+          :speaking="speakers"
           :thinking="thinkingAgents"
           :activity="activityText"
           :queued="status?.queued_by_agent ?? {}"
@@ -543,7 +545,7 @@ function changeAudio({id,value}: AudioChange) {
                   :pending="characterPending"
                   :error="characterError"
                   :voice-labels="status?.voice_labels"
-                  :speaking="!!viewedAgent && (status?.speaking_agents ?? []).includes(viewedAgent)"
+                  :speaking="!!viewedAgent && speakers.includes(viewedAgent)"
                   :muted="!!viewedAgent && (status?.muted_agents ?? []).includes(viewedAgent)"
                   @change="(v) => changeCharacter({ voice: v })"
                   @toggle-mute="toggleAgentMute"

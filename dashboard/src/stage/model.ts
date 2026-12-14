@@ -1,6 +1,7 @@
 import type { DaemonStatus, Utterance } from '../types';
 import type { StagePerson, StageLine } from '../components/Stage.vue';
 import { AVATAR_VOICES } from '../avatars/catalog';
+import { speakingAgents } from '../turn';
 import { conversationLabel } from '../conversationLabel';
 import { orderAgents } from '../components/agentOrder';
 import { statusToState } from '../machines/chat';
@@ -10,7 +11,8 @@ export function stageModel(status: DaemonStatus | null, utterances: Utterance[],
   const people: StagePerson[] = [];
   const lines: StageLine[] = [];
   if (!status) return { people, lines, speaking: '', caption: null };
-  const current = utterances.find(u => u.id === status.playing_utterance_id && u.role === 'claude' && (status.speaking_agents ?? []).includes(u.agent ?? ''));
+  const speakers = speakingAgents(status);
+  const current = utterances.find(u => u.id === status.playing_utterance_id && u.role === 'claude' && speakers.includes(u.agent ?? ''));
   const title = (id: string) => conversationLabel(status.agent_labels?.[id] ?? status.agents_meta?.[id]?.label, id);
   function persona(id: string, voice: string, speaker?: string) {
     const speakerName = speaker ? conversationLabel(status!.speaker_labels?.[speaker] ?? speaker, id) : 'New conversation';

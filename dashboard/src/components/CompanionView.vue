@@ -8,6 +8,7 @@
  * by the daemon instead of Storybook fixtures.
  */
 import { computed, ref } from "vue";
+import { resolveTurn } from "../turn";
 import { limitSettledHistory } from "../conversationCard";
 import "../styles/companion-window.css";
 import Companion, { type CompanionAgent } from "./Companion.vue";
@@ -97,14 +98,14 @@ const activity = computed(() => {
   return Date.now() / 1000 - a.at < ACTIVITY_FRESH_S ? a.text : null;
 });
 
-const mode = computed<"claude" | "user" | "idle">(() => {
-  if (status.value?.claude_speaking) return "claude";
-  // Holding push-to-talk counts as having the floor even before a word is
-  // spoken - the dashboard says ON AIR at that moment, and the widget has to
-  // agree with it. Waiting for `recording` leaves the rail dim while the
-  // user is already live.
-  if (status.value?.ptt_held || status.value?.recording) return "user";
-  return "idle";
+const turn = computed(() => status.value && resolveTurn(status.value));
+const mode = computed(() => {
+  switch (turn.value?.state) {
+    case "agent_speaking": return "claude";
+    case "handover": return "handover";
+    case "user_speaking": return status.value?.recording ? "user" : "on-air";
+    default: return "idle";
+  }
 });
 </script>
 
@@ -114,7 +115,7 @@ const mode = computed<"claude" | "user" | "idle">(() => {
       <Companion
         draggable
         :mode="mode"
-        :muted="status?.muted"
+        :muted="turn?.state === 'muted'"
         :voice-muted="status?.voice_muted || (!!viewedAgent && status?.muted_agents?.includes(viewedAgent))"
         :offline="offline"
         :voice="character?.voice ?? 'rex'"

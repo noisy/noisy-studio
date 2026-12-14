@@ -52,6 +52,8 @@ export const ColdStart: Story = {
 export const EmptyConversation: Story = { args: { ...base, mode: "idle", feed: [] } };
 
 /** Claude holding the floor: its portrait lit, the spectrum at rest. */
+export const OnAir: Story = { args: { ...base, mode: "on-air", feed: FEED } };
+export const Handover: Story = { args: { ...base, mode: "handover", feed: FEED } };
 export const ClaudeSpeaking: Story = { args: { ...base, mode: "claude", feed: FEED } };
 
 /** The user mid-sentence, transcript growing as they speak. */

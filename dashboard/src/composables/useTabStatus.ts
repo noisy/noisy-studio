@@ -8,6 +8,7 @@
 
 import { watch, type Ref } from "vue";
 import type { DaemonStatus } from "../types";
+import { resolveTurn } from "../turn";
 import { conversationLabel } from "../conversationLabel";
 
 function drawFavicon(glyph: string): void {
@@ -33,14 +34,18 @@ export function useTabStatus(status: Ref<DaemonStatus | null>): void {
     () => {
       const s = status.value;
       if (!s) return "⏸|Noisy Studio";
-      const speaking = (s.speaking_agents ?? [])[0] ?? "";
+      const turn = resolveTurn(s);
       const labelFor = (key: string) => conversationLabel(
         s.agents_meta?.[key]?.label || s.agent_labels?.[key], key,
       );
       const active = s.active_agent ? labelFor(s.active_agent) : "Noisy Studio";
-      if (s.muted) return `🔇|muted — ${active || "Noisy Studio"}`;
-      if (speaking || s.claude_speaking) return `🗣|▶ ${speaking ? labelFor(speaking) : active} — Noisy Studio`;
-      if (s.recording) return `🎙|● recording — ${active}`;
+      if (turn.state === "muted") return `🔇|muted — ${active || "Noisy Studio"}`;
+      if (turn.state === "agent_speaking") {
+        const speaker = turn.owner ? labelFor(turn.owner) : "Speaking";
+        return `🗣|▶ ${speaker} — Noisy Studio`;
+      }
+      if (turn.state === "handover") return `🎙|Taking the mic — ${active}`;
+      if (turn.state === "user_speaking") return `🎙|● ${s.recording ? "recording" : "on air"} — ${active}`;
       if (s.listening) return `🎙|${active} — Noisy Studio`;
       return `⏸|${active} — Noisy Studio`;
     },

@@ -96,7 +96,8 @@ export const Status: StoryObj = {
     components: { StatusStrip },
     setup: () => ({
       status: {
-        listening: true, muted: false, recording: true, claude_speaking: false,
+        turn: { state: "handover", owner: null }, ptt_held: true,
+        listening: false, muted: false, recording: false, claude_speaking: true,
         speaking_agents: [], queued: 1, session_cost_usd: { user: 0.0021, claude: 0.0226 },
         credits_usd: 4.53, mode: "live", tts_mode: "live", end_silence_ms: 800, mic_sensitivity: 50,
         smart_turn: 0, smart_turn_mode: "soft", language: "pl", agents: {},
