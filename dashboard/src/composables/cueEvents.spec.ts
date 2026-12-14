@@ -83,3 +83,10 @@ it("cues actual pickup after an offline interval, even for an agent named Ready 
   expect(detectCues(snapshotUtterances(offline), delivered, false)).toEqual(["delivered"]);
   expect(detectCues(snapshotUtterances(transcribing), delivered, false)).toEqual(["delivered"]);
 });
+
+it("cues an actual delivery when only the code changed", () => {
+  const card = { ...utterance(1, "user", "same wording"), status_code: "undelivered" };
+  const delivered = { ...card, status_code: "delivered" };
+  expect(detectCues(snapshotUtterances([card]), [delivered], false)).toEqual(["delivered"]);
+  expect(detectCues(snapshotUtterances([delivered]), [{ ...delivered, status: "changed" }], false)).toEqual([]);
+});
