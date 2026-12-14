@@ -10,7 +10,7 @@ import numpy as np
 
 from noisy_studio import playback, providers
 from noisy_studio.harness.agent_provider import AgentProviders
-from noisy_studio.listener import daemon, dictation, hotkey, state
+from noisy_studio.listener import capture, daemon, dictation, hotkey, state
 from noisy_studio.listener.audio_guard import StampedFrames
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.vad import VadConfig
@@ -132,6 +132,7 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(daemon, "AudioCallGuard", Mock(return_value=guard))
     monkeypatch.setattr(daemon, "_archive_utterance_audio", Mock())
     monkeypatch.setattr(daemon, "time", replay)
+    monkeypatch.setattr(capture, "time", replay)
     monkeypatch.setattr(state, "time", replay)
     monkeypatch.setattr(daemon, "_open_input_stream", replay.open_input)
     monkeypatch.setattr(replay.frames, "get", replay.next_frame)
