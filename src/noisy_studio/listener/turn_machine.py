@@ -19,3 +19,24 @@ def mic_step(*, echo_paused: bool, user_muted: bool, ptt: bool, held: bool) -> M
     if ptt and held:
         return MicState.HANDOVER
     return MicState.ECHO_PAUSED
+
+
+class ClipAction(Enum):
+    PARK_UNHEARD = auto()
+    REQUEUE = auto()
+    REPLACE = auto()
+    WAIT = auto()
+
+
+def user_interrupt(*, owner: str | None, addressee: str | None) -> ClipAction:
+    """Only another conversation's answer should resume. Dictation has no addressee."""
+    if owner and owner != addressee:
+        return ClipAction.REQUEUE
+    return ClipAction.PARK_UNHEARD
+
+
+def agent_interrupt(*, owner: str | None, requester: str | None) -> ClipAction:
+    """An agent can replace its own speech. A missing owner permits the legacy stop."""
+    if owner is None or owner == requester:
+        return ClipAction.REPLACE
+    return ClipAction.WAIT

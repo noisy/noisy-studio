@@ -25,6 +25,7 @@ from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState, voice_gender
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
+from noisy_studio.listener.turn_machine import ClipAction, agent_interrupt
 
 _PRERELEASE_WORDS = {"a": "alpha", "b": "beta", "rc": "rc"}
 
@@ -1580,16 +1581,10 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             if claimed:
                 body = {**body, "agent": _revive_if_known(state, claimed)}
             if body.get("interrupt"):
-                # Cut the current utterance short — wherever it is playing:
-                # native player processes. BEFORE submit,
-                # so the stop can never race ahead and cut down the very
-                # clip we are about to queue. Scoped to the caller's OWN
-                # conversation: an agent may cut its own stale sentence, it
-                # may not cut another agent off mid-word (2026-09-13). If
-                # someone else is speaking, the new clip simply queues.
+                # Stop before submit so we cannot cut the new clip.
                 playing = state.playing_clip()
-                owner = (playing or {}).get("agent") if playing else None
-                if playing is None or owner in (None, body.get("agent")):
+                owner = (playing or {}).get("agent")
+                if agent_interrupt(owner=owner, requester=body.get("agent")) is ClipAction.REPLACE:
                     state.interrupt_playing_as_unheard("replaced by a newer message")
                     playback.stop_all_players()
                 else:
