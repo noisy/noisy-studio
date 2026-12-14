@@ -248,6 +248,9 @@ class LiveSessions:
         self._provider_factory = provider_factory
         self._speaker_factory = speaker_factory
         self._clock = clock
+        # Serialize dashboard switches and routing changes separately from
+        # the session map. Opening a speaker must not block mic frame lookup.
+        self._lifecycle = threading.Lock()
         self._lock = threading.Lock()
         self._sessions: dict[str, _Live] = {}
         self._briefs: dict[str, list[Brief]] = {}  # per conversation, newest last
@@ -283,6 +286,10 @@ class LiveSessions:
     def start(self, agent: str) -> None:
         """Give this conversation a real-time session (or wake its parked one) and
         the mic. Connecting happens in the background."""
+        with self._lifecycle:
+            self._start(agent)
+
+    def _start(self, agent: str) -> None:
         state = self._require_state()
         with self._lock:
             existing = self._sessions.get(agent)
@@ -305,9 +312,32 @@ class LiveSessions:
     def stop(self, agent: str | None = None, reason: str = "ended", cue: bool = False) -> None:
         """End one conversation's session, or every session. `cue`: it ended
         by itself - play the low "ended" cue on its speaker before closing it."""
-        with self._lock:
-            names = [agent] if agent is not None else list(self._sessions)
-            closing = [self._sessions.pop(name) for name in names if name in self._sessions]
+        self._stop(agent, reason, cue)
+
+    def _stop(self, agent: str | None, reason: str, cue: bool, *, expected: _Live | None = None,
+              failure: Exception | None = None) -> None:
+        with self._lifecycle:
+            with self._lock:
+                if expected is not None and self._sessions.get(expected.agent) is not expected:
+                    return  # A late connection or ticker result belongs to a previous session.
+                names = [agent] if agent is not None else list(self._sessions)
+                closing = [self._sessions.pop(name) for name in names if name in self._sessions]
+            if not closing:
+                return
+            state = self._require_state()
+            if failure is not None:
+                state.add_event("realtime", f"real-time session could not start: {failure}")
+            for live in closing:
+                state.note_for_next_message(live.agent, SESSION_ENDED_NOTE_KEY, prompts.SESSION_ENDED_NOTE.format(
+                    at=time.strftime("%H:%M"), reason=reason))
+                state.end_realtime_route(live.agent)
+                late = getattr(live.speaker, "underflows", 0)
+                audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
+                state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
+            self._publish_live_agents()
+
+        # Only the detached objects remain to close. A new session can start
+        # while its predecessor is waiting for the provider to disconnect.
         for live in closing:
             live.session.close()
             if cue:
@@ -318,15 +348,6 @@ class LiveSessions:
                 timer.start()
             else:
                 live.speaker.close()
-        if self._state is not None and closing:
-            for live in closing:
-                self._state.note_for_next_message(live.agent, SESSION_ENDED_NOTE_KEY, prompts.SESSION_ENDED_NOTE.format(
-                    at=time.strftime("%H:%M"), reason=reason))
-                self._state.end_realtime_route(live.agent)
-                late = getattr(live.speaker, "underflows", 0)
-                audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
-                self._state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
-            self._publish_live_agents()
 
     def brief(self, agent: str, text: str, large: bool = False, title: str = "") -> BriefResult:
         """The reasoning model hands its real-time session context (files,
@@ -564,8 +585,7 @@ class LiveSessions:
             for brief in kept:
                 live.session.brief(brief.text, item_id=brief.id, title=brief.title)
         except Exception as error:  # noqa: BLE001 - any failure ends this start, visibly
-            self._require_state().add_event("realtime", f"real-time session could not start: {error}")
-            self.stop(live.agent, reason="failed")
+            self._stop(live.agent, reason="failed", cue=False, expected=live, failure=error)
 
     def _run_ticker(self) -> None:
         while True:
@@ -588,11 +608,11 @@ class LiveSessions:
         for live in sessions:
             idle = now - live.session.last_activity
             if live.session.closed:
-                self.stop(live.agent, reason="closed by the provider", cue=True)
+                self._stop(live.agent, expected=live, reason="closed by the provider", cue=True)
             elif idle >= idle_limit:
-                self.stop(live.agent, reason=f"closed after {round(idle_limit / 60)} min without use", cue=True)
+                self._stop(live.agent, expected=live, reason=f"closed after {round(idle_limit / 60)} min without use", cue=True)
             elif now - live.session.started_at >= MAX_SESSION_SECONDS:
-                self.stop(live.agent, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap", cue=True)
+                self._stop(live.agent, expected=live, reason=f"closed at the {MAX_SESSION_SECONDS // 60}-minute cap", cue=True)
             else:
                 if idle >= idle_limit - CLOSE_WARNING_SECONDS:
                     self._warn_before_closing(live)
@@ -610,14 +630,15 @@ class LiveSessions:
         """The mic follows the selected conversation. "Mute all agents" pauses
         real-time sessions too: they wait parked, answers kept for later, and your
         words go to the conversation as usual until you unmute."""
-        state = self._require_state()
-        selected, owner = state.active_agent or "", state.realtime_agent
-        with self._lock:
-            has_session = selected in self._sessions
-        if has_session and not state.voice_muted and selected != owner:
-            self._give_mic_to(selected)
-        elif (not has_session or state.voice_muted) and owner:
-            self._release_mic()
+        with self._lifecycle:
+            state = self._require_state()
+            selected, owner = state.active_agent or "", state.realtime_agent
+            with self._lock:
+                has_session = selected in self._sessions
+            if has_session and not state.voice_muted and selected != owner:
+                self._give_mic_to(selected)
+            elif (not has_session or state.voice_muted) and owner:
+                self._release_mic()
 
     def _follow_the_output(self, live: _Live) -> None:
         """The Mac's default output changed (another headset, Teams sharing a

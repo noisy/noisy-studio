@@ -1,5 +1,6 @@
 """The daemon's live sessions against a fake provider and speaker, on a real ListenerState."""
 
+import threading
 import time
 
 import numpy as np
@@ -750,3 +751,67 @@ def test_the_session_report_lists_the_briefs_in_its_window_by_title(daemon):
 
     assert [(part["kind"], part.get("title")) for part in parts] == [
         ("instructions", None), ("history", None), ("brief", "Prawy panel"), ("talk", None)]
+
+
+def test_late_connection_failure_does_not_close_the_replacement(daemon, monkeypatch):
+    manager, state, provider, speakers = daemon
+    started, release = threading.Event(), threading.Event()
+    connecting = []
+
+    def delayed_failure(config, on_event):
+        connecting.append(threading.current_thread())
+        started.set()
+        release.wait(5)
+        raise RuntimeError("old attempt")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(provider, "connect", delayed_failure)
+        manager.start("mri")
+        assert started.wait(2)
+    manager.stop("mri")
+    manager.start("mri")
+    replacement = _connected(provider)
+    release.set()
+    connecting[0].join(2)
+
+    assert (connecting[0].is_alive(), manager.agents, state.realtime_agent, speakers[1].closed,
+            ("close",) in replacement.calls) == (False, ["mri"], "mri", False, False)
+
+
+def test_ticker_does_not_close_a_replacement_for_a_session_from_its_snapshot(daemon, monkeypatch):
+    manager, state, provider, speakers = daemon
+    manager.start("mri")
+    _connected(provider)
+
+    def restart_after_snapshot():
+        manager.stop("mri")
+        manager.start("mri")
+
+    monkeypatch.setattr(manager, "_follow_the_selected_conversation", restart_after_snapshot)
+    manager.tick()
+
+    assert (manager.agents, state.realtime_agent, speakers[1].closed) == (["mri"], "mri", False)
+
+
+def test_overlapping_starts_open_one_speaker_and_connection(daemon, monkeypatch):
+    manager, _state, provider, speakers = daemon
+    opening, release = threading.Event(), threading.Event()
+    make_speaker = manager._speaker_factory
+
+    def slow_speaker(rate):
+        opening.set()
+        release.wait(5)
+        return make_speaker(rate)
+
+    monkeypatch.setattr(manager, "_speaker_factory", slow_speaker)
+    first = threading.Thread(target=manager.start, args=("mri",))
+    second = threading.Thread(target=manager.start, args=("mri",))
+    first.start()
+    assert opening.wait(2)
+    second.start()
+    release.set()
+    first.join(2)
+    second.join(2)
+    _connected(provider)
+
+    assert (first.is_alive(), second.is_alive(), len(speakers), len(provider.sessions)) == (False, False, 1, 1)
