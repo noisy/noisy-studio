@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import type { DaemonState } from "./useDaemonState";
 import { resetDaemonState, useDaemonState } from "./useDaemonState";
+import { SWITCH_TIMEOUT_MS } from "../api/client";
 
 const STATUS = {
   active_agent: "agent-a",
@@ -223,10 +224,10 @@ describe("useDaemonState", () => {
     state.selectAgent("agent-b");
 
     expect(state.viewedAgent.value).toBe("agent-b"); // optimistic preview
-    expect(fetchMock).toHaveBeenCalledWith("/active-agent", {
+    expect(fetchMock).toHaveBeenCalledWith("/active-agent", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ name: "agent-b" }),
-    });
+    }));
     await flush();
     await vi.advanceTimersByTimeAsync(400);
     await flush();
@@ -264,6 +265,42 @@ describe("useDaemonState", () => {
     await vi.advanceTimersByTimeAsync(400);
     await flush();
     expect(state.viewedAgent.value).toBe("agent-a");
+    unmount();
+  });
+
+  it("gives up on a switch the daemon never answers, and sends the next click", async () => {
+    let active = "agent-a";
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.startsWith("/status")) return Promise.resolve(jsonResponse({ ...STATUS, active_agent: active }));
+        if (url.startsWith("/active-agent")) {
+          const name = JSON.parse(String(init?.body)).name;
+          asked.push(name);
+          if (name === "agent-b") {
+            return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+          }
+          active = name;
+          return Promise.resolve(jsonResponse({ active_agent: active }));
+        }
+        if (url.startsWith("/utterances")) return Promise.resolve(jsonResponse({ utterances: [] }));
+        if (url.startsWith("/events")) return Promise.resolve(jsonResponse({ events: [] }));
+        return Promise.resolve(jsonResponse({ character: {} }));
+      }),
+    );
+
+    const { state, unmount } = mountComposable();
+    await flush();
+    state.selectAgent("agent-b"); // the daemon never answers this one
+    state.selectAgent("agent-c");
+    await flush();
+    expect(asked).toEqual(["agent-b"]);
+
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS);
+    await flush();
+    expect(asked).toEqual(["agent-b", "agent-c"]);
+    expect(state.viewedAgent.value).toBe("agent-c");
     unmount();
   });
 
