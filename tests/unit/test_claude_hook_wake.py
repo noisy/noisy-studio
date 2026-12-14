@@ -245,3 +245,23 @@ def test_hook_can_pick_up_a_known_pre_write_failure_after_socket_rollback(world,
 
     assert len(result['transcripts']) == 1
     assert [r.state for _, r in journal.entries()] == ['confirmed']
+
+
+def test_pickup_keeps_its_claim_when_submission_observes_that_same_attempt(world, monkeypatch):
+    state, provider, _ = world
+    submit = state.submit_speech
+    delayed = Mock()
+    monkeypatch.setattr(state, 'submit_speech', delayed)
+    queue(state)
+    prepare = provider.prepare_hook_pickup
+
+    def prepare_then_finish_submission(speeches):
+        claimed = prepare(speeches)
+        submit(*delayed.call_args.args)
+        return claimed
+
+    monkeypatch.setattr(provider, 'prepare_hook_pickup', prepare_then_finish_submission)
+    result = drain(state, SESSION, None)
+
+    assert [item['text'] for item in result['transcripts']] == ['Actual user speech']
+    assert state.snapshot_transcripts() == []

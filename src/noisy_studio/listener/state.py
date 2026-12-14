@@ -1416,16 +1416,21 @@ class ListenerState:
                 self._update_utterance_locked(utterance_id, status="cancelled by you")
         return bool(cancelled_items)
 
-    def _pickup_candidates_locked(self, agent: str | None, touch: bool) -> list[Transcript]:
+    def _pickup_candidates_locked(
+        self, agent: str | None, touch: bool, claimed: set[Speech] | None = None,
+    ) -> list[Transcript]:
         # Unstamped speech belongs to the active agent. The first caller
         # becomes active on its first drain. A legacy unnamed poll takes all.
         active = agent if self._active_agent is None and touch else self._active_agent
-        return [
+        addressed = [
             t for t in self._transcripts
-            if t.delivery_state in ("queued", "unavailable", "rejected")
-            and (agent is None or t.addressee == agent
-                 or (not t.addressee and active == agent))
+            if agent is None or t.addressee == agent or (not t.addressee and active == agent)
         ]
+        if claimed is None:
+            return [t for t in addressed if t.delivery_state in ("queued", "unavailable", "rejected")]
+        # Submission can read our own durable claim as "uncertain" while
+        # we are outside the lock. Only this claimant can finish that pickup.
+        return [t for t in addressed if t.speech() in claimed]
 
     def pending_pickup(self, agent: str | None, touch: bool) -> list[Speech]:
         with self._lock:
@@ -1439,11 +1444,7 @@ class ListenerState:
                 self._touch_agent_locked(agent)
                 if self._active_agent is None:
                     self._active_agent = agent
-            transcripts = self._pickup_candidates_locked(agent, touch)
-            if claimed is not None:
-                # Provider I/O ran outside the lock. Intersect the actual
-                # claims with what is still pending, in original queue order.
-                transcripts = [t for t in transcripts if t.speech() in claimed]
+            transcripts = self._pickup_candidates_locked(agent, touch, claimed)
             if not transcripts:
                 return []
             delivered_ids = {id(t) for t in transcripts}
