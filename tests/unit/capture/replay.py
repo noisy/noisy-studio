@@ -1,0 +1,137 @@
+"""Feed PCM and between-frame actions to the native daemon on a virtual clock."""
+
+import io
+import wave
+from collections.abc import Callable
+from pathlib import Path
+from unittest.mock import Mock
+
+import numpy as np
+
+from noisy_studio import playback, providers
+from noisy_studio.harness.agent_provider import AgentProviders
+from noisy_studio.listener import daemon, dictation, hotkey, state
+from noisy_studio.listener.audio_guard import StampedFrames
+from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.vad import VadConfig
+
+CONFIG = VadConfig()
+Step = np.ndarray | Callable[[ListenerState], object]
+
+
+def silence(count: int) -> np.ndarray:
+    return np.zeros((count, CONFIG.frame_samples), dtype=np.int16)
+
+
+def signal(count: int, seed: int = 1) -> np.ndarray:
+    # Distinct frames make dropped, repeated and reordered samples observable.
+    return np.random.default_rng(seed).integers(-8000, 8000, (count, CONFIG.frame_samples), dtype=np.int16)
+
+
+def read_pcm(source) -> bytes:
+    with wave.open(source, "rb") as wav:
+        assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (CONFIG.sample_rate, 1, 2)
+        return wav.readframes(wav.getnframes())
+
+
+def short_phrase() -> np.ndarray:
+    clip = Path(__file__).parents[2] / "fixtures/audio/lux-2.wav"
+    samples = np.frombuffer(read_pcm(str(clip)), dtype=np.int16)
+    padded = np.pad(samples, (CONFIG.sample_rate, 3 * CONFIG.sample_rate))
+    return padded[:len(padded) // CONFIG.frame_samples * CONFIG.frame_samples].reshape(-1, CONFIG.frame_samples)
+
+
+class Replay:
+    def __init__(self):
+        self.now = 100.0
+        self.frames = StampedFrames(clock=self.monotonic)
+        self.stream = Mock(spec=providers.STTStreamSession)
+        self.provider = Mock(spec=providers.STTProvider, label="Replay", supports_streaming=True)
+        self.provider.cost_usd.return_value = self.provider.streaming_cost_usd.return_value = 0.0
+        self.provider.open_stream.return_value = self.stream
+        self.stream.finish.return_value = self.provider.transcribe.return_value = "heard"
+        self.stop_playback = Mock()
+        self.realtime = Mock()
+        self.dictation = Mock(spec=dictation.Dictation)
+
+    def monotonic(self):
+        return self.now
+
+    def time(self):
+        return self.now
+
+    def open_input(self, listener, config, on_audio, *, history):
+        self.state = listener
+        listener.register_agent("agent1")
+        listener.register_agent("agent2")
+        self.on_audio = on_audio
+        return None, listener.input_device
+
+    def run(self, *steps: Step, mode: str = "batch") -> ListenerState:
+        if mode == "fallback":
+            self.provider.open_stream.side_effect = providers.STTError("connection refused")
+        self.mode = "live" if mode == "fallback" else mode
+        self.script = self._play(steps)
+        self.finished = False
+        daemon.run(CONFIG)
+        assert self.finished, "daemon exited before consuming all frames"
+        return self.state
+
+    def _play(self, steps):
+        self.state.set_mode(self.mode)
+        for step in steps:
+            if callable(step):
+                step(self.state)
+                continue
+            for frame in step:
+                self.now += CONFIG.frame_ms / 1000
+                self.on_audio(frame[:, None])
+                yield
+
+    def next_frame(self, timeout):
+        try:
+            next(self.script)
+        except StopIteration:
+            self.finished = True
+            raise KeyboardInterrupt from None  # normal daemon shutdown
+        return StampedFrames.get(self.frames, timeout=0)
+
+    @property
+    def streamed(self):
+        return b"".join(call.args[0] for call in self.stream.send.call_args_list)
+
+    @property
+    def batches(self):
+        return [read_pcm(io.BytesIO(call.args[0])) for call in self.provider.transcribe.call_args_list]
+
+
+def isolate(replay, monkeypatch, tmp_path):
+    # Keep daemon.run, on_audio, StampedFrames, the segmenter and transcript routing real.
+    monkeypatch.setattr(daemon, "CONFIG_DIR", tmp_path)
+    for name in ("CHARACTER_FILE", "VOICE_CLAIMS_FILE", "SPEAKER_COLORS_FILE", "SETTINGS_FILE",
+                 "HISTORY_FILE", "PENDING_FILE", "UTTERANCE_AUDIO_DIR"):
+        monkeypatch.setattr(daemon, name, tmp_path / getattr(daemon, name).name)
+    monkeypatch.setenv(daemon.INPUT_DEVICE_ENV_VAR, "")
+    monkeypatch.setenv(daemon.PORT_ENV_VAR, "0")
+    monkeypatch.setattr(daemon, "threading", Mock())  # no watchdogs or periodic workers
+    monkeypatch.setattr(daemon, "start_http_api", Mock())
+    monkeypatch.setattr(daemon, "start_state_stream", Mock())
+    monkeypatch.setattr(AgentProviders, "start", Mock())
+    monkeypatch.setattr(hotkey, "HotkeyListener", Mock())
+    monkeypatch.setattr(dictation, "Dictation", Mock(return_value=replay.dictation))
+    monkeypatch.setattr(daemon.live_sessions, "MANAGER", replay.realtime)
+    monkeypatch.setattr(playback, "stop_all_players", replay.stop_playback)
+    monkeypatch.setattr(daemon.speech, "shutdown", Mock())  # shared across tests
+    monkeypatch.setattr(daemon.speech, "submit", Mock())
+    monkeypatch.setattr(daemon, "_reinitialize_portaudio", Mock())
+    monkeypatch.setattr(daemon, "_archive_utterance_audio", Mock())
+    monkeypatch.setattr(daemon, "time", replay)
+    monkeypatch.setattr(state, "time", replay)
+    monkeypatch.setattr(daemon, "_open_input_stream", replay.open_input)
+    monkeypatch.setattr(replay.frames, "get", replay.next_frame)
+    monkeypatch.setattr(daemon, "StampedFrames", lambda: replay.frames)
+    monkeypatch.setattr(providers, "direction_ready", lambda direction: True)
+    monkeypatch.setattr(providers, "active_stt", lambda: replay.provider)
+    executor = Mock()
+    executor.submit.side_effect = lambda fn, *args: fn(*args)
+    monkeypatch.setattr(daemon, "ThreadPoolExecutor", Mock(return_value=executor))
