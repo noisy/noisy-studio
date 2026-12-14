@@ -14,14 +14,12 @@ from noisy_studio.listener.history import ConversationHistory
 from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
-from noisy_studio.listener.vad import (
-    DEFAULT_MIC_SENSITIVITY,
-    DEFAULT_MAX_UTTERANCE_MS,
-    MIN_MAX_UTTERANCE_MS,
-    MAX_MAX_UTTERANCE_MS,
-    MAX_MIC_SENSITIVITY,
-    MIN_MIC_SENSITIVITY,
+from noisy_studio.listener import tuning
+from noisy_studio.listener.tuning import (
+    MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
+    REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
+from noisy_studio.listener.vad import DEFAULT_MIC_SENSITIVITY, DEFAULT_MAX_UTTERANCE_MS
 
 EVENT_LOG_SIZE = 300
 TAB_SHORTCUT_COUNT = 4  # the tab1..tab4 hotkeys
@@ -45,10 +43,7 @@ REALTIME_ROUTE_FRESH_SECONDS = 8.0
 # Real-time sessions (Settings): how long one nobody talks in stays open - each
 # bills while open - and whether the reasoning model hears the live talk.
 REALTIME_IDLE_MINUTES_DEFAULT = 10
-REALTIME_IDLE_MINUTES_RANGE = (1, 60)
-REALTIME_DELIVERY_OFF = "off"  # only questions the real-time model forwards
-REALTIME_DELIVERY_PAUSES = "pauses"  # also the talk itself, in batches at pauses
-REALTIME_DELIVERY_MODES = (REALTIME_DELIVERY_OFF, REALTIME_DELIVERY_PAUSES)
+
 
 # On the segmented dials values land on 20-point stops, so the defaults sit
 # on a stop too (50 fell between ticks). Sensible starting persona rather than
@@ -95,20 +90,10 @@ def hash_pick(seed: str, pool: tuple[str, ...]) -> str:
 # little faster than the voice's own pace); each conversation keeps its own
 # speed in its character afterwards, so changing the default moves no one.
 DEFAULT_SPEED = 1.2
-MIN_SPEED, MAX_SPEED = 0.7, 1.5
 DEFAULT_END_SILENCE_MS = 2000
-# Not below half a second: zero (and anything near it) ended an Auto turn at
-# every pause between words, chopping speech into one-word messages. A saved
-# lower value is raised when it is restored.
-MIN_END_SILENCE_MS, MAX_END_SILENCE_MS = 500, 10000
 # Real-time sessions have their own, faster rhythm (Krzysztof, 2026-12-10): a
 # shorter default, and zero allowed - to be tried out.
 DEFAULT_REALTIME_END_SILENCE_MS = 500
-# Key terms: words your speech is likely to hold ("merge request", a company
-# name) that recognition should prefer. Grok's limits (docs.x.ai, 2026-12):
-# at most 100 terms, each up to 50 characters.
-MAX_KEYTERMS, MAX_KEYTERM_CHARS = 100, 50
-MIN_REALTIME_END_SILENCE_MS, MAX_REALTIME_END_SILENCE_MS = 0, 10000
 # An agent with NO sign of life for this long is shown OFFLINE — never
 # deleted (#11). The flip back to online is immediate on the next
 # heartbeat, and a brief hiccup must not bounce a tab out of the active
@@ -605,6 +590,15 @@ class ListenerState:
         with self._lock:
             self._tts_mode = mode
 
+    def apply_tuning(self, patch: dict) -> None:
+        """Publish the validated, persisted fields together under the audio lock."""
+        with self._lock:
+            for field in tuning.FIELDS:
+                if field in patch:
+                    setattr(self, "_" + field, patch[field])
+            if "hotkeys" in patch:
+                self._hotkeys = dict(patch["hotkeys"])
+
     @property
     def max_utterance_ms(self) -> int:
         with self._lock:
@@ -612,9 +606,7 @@ class ListenerState:
 
     def set_max_utterance_ms(self, value: int) -> int:
         with self._lock:
-            self._max_utterance_ms = max(
-                MIN_MAX_UTTERANCE_MS, min(MAX_MAX_UTTERANCE_MS, int(value))
-            )
+            self._max_utterance_ms = tuning.max_utterance_ms(value)
             return self._max_utterance_ms
 
     @property
@@ -624,9 +616,7 @@ class ListenerState:
 
     def set_end_silence_ms(self, value: int) -> int:
         with self._lock:
-            self._end_silence_ms = max(
-                MIN_END_SILENCE_MS, min(MAX_END_SILENCE_MS, int(value))
-            )
+            self._end_silence_ms = tuning.end_silence_ms(value)
             return self._end_silence_ms
 
     @property
@@ -637,9 +627,7 @@ class ListenerState:
 
     def set_realtime_end_silence_ms(self, value: int) -> int:
         with self._lock:
-            self._realtime_end_silence_ms = max(
-                MIN_REALTIME_END_SILENCE_MS, min(MAX_REALTIME_END_SILENCE_MS, int(value))
-            )
+            self._realtime_end_silence_ms = tuning.realtime_end_silence_ms(value)
             return self._realtime_end_silence_ms
 
     @property
@@ -649,18 +637,8 @@ class ListenerState:
             return list(self._keyterms)
 
     def set_keyterms(self, values: object) -> list[str]:
-        """Keep what Grok accepts: trimmed, single-spaced, case-insensitively
-        unique, up to MAX_KEYTERM_CHARS each and MAX_KEYTERMS in all. Longer
-        terms are dropped, not cut - half a word would bias towards nonsense."""
-        kept: list[str] = []
-        seen: set[str] = set()
-        for value in values if isinstance(values, list) else []:
-            term = " ".join(str(value).split()) if isinstance(value, str) else ""
-            if term and len(term) <= MAX_KEYTERM_CHARS and term.casefold() not in seen:
-                seen.add(term.casefold())
-                kept.append(term)
         with self._lock:
-            self._keyterms = kept[:MAX_KEYTERMS]
+            self._keyterms = tuning.keyterms(values)
             return list(self._keyterms)
 
     @property
@@ -671,7 +649,7 @@ class ListenerState:
 
     def set_default_speed(self, value: float) -> float:
         with self._lock:
-            self._default_speed = round(max(MIN_SPEED, min(MAX_SPEED, float(value))), 2)
+            self._default_speed = tuning.default_speed(value)
             return self._default_speed
 
     def set_diagnostic_checks(self, checks: dict | None) -> None:
@@ -698,9 +676,7 @@ class ListenerState:
 
     def set_mic_sensitivity(self, value: int) -> int:
         with self._lock:
-            self._mic_sensitivity = max(
-                MIN_MIC_SENSITIVITY, min(MAX_MIC_SENSITIVITY, int(value))
-            )
+            self._mic_sensitivity = tuning.mic_sensitivity(value)
             return self._mic_sensitivity
 
     @property
@@ -710,7 +686,7 @@ class ListenerState:
 
     def set_smart_turn(self, value: float) -> float:
         with self._lock:
-            self._smart_turn = max(0.0, min(1.0, float(value)))
+            self._smart_turn = tuning.smart_turn(value)
             return self._smart_turn
 
     @property
@@ -729,14 +705,8 @@ class ListenerState:
             return self._input_device
 
     def set_input_device(self, name: str) -> str:
-        """The user's PREFERENCE (persisted). What is actually open lives in
-        active_input_device - a failed open must never rewrite the pick (#41).
-        Old browser selections migrate to the native system microphone."""
         with self._lock:
-            name = str(name)
-            if name == "browser":
-                name = ""
-            self._input_device = name
+            self._input_device = tuning.input_device(name)
             return self._input_device
 
     @property
@@ -1592,9 +1562,8 @@ class ListenerState:
             return self._realtime_idle_minutes
 
     def set_realtime_idle_minutes(self, minutes: int) -> int:
-        low, high = REALTIME_IDLE_MINUTES_RANGE
         with self._lock:
-            self._realtime_idle_minutes = max(low, min(high, int(minutes)))
+            self._realtime_idle_minutes = tuning.realtime_idle_minutes(minutes)
             return self._realtime_idle_minutes
 
     @property
