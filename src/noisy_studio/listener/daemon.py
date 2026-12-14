@@ -87,9 +87,8 @@ FRAME_WAIT_SECONDS = 2.0
 # so every daemon restart wiped the conversation from the dashboard.
 HISTORY_FILE = CONFIG_DIR / "history.json"
 _HISTORY_SAVE_LOCK = threading.Lock()
-# Transcripts waiting for an agent (#76): they used to live only in memory,
-# so every restart silently ate whatever the user had just said to a tab
-# that was not listening at that moment.
+# Compatibility copy for older daemons. New saves embed pending speech
+# in history.json so a restart never combines two different generations.
 PENDING_FILE = CONFIG_DIR / "pending.json"
 HISTORY_SAVE_SECONDS = 5.0
 # How often snoozed conversations are checked: a wake-up lands within this.
@@ -136,6 +135,7 @@ def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
 
 
 def _load_history(state: ListenerState) -> None:
+    items = None
     try:
         items = json.loads(HISTORY_FILE.read_text())
         if isinstance(items, (list, dict)):
@@ -143,7 +143,11 @@ def _load_history(state: ListenerState) -> None:
     except (OSError, ValueError):
         pass
     try:
-        pending = json.loads(PENDING_FILE.read_text())
+        # Even an empty embedded queue supersedes an older pending.json.
+        if isinstance(items, dict) and "pending" in items:
+            pending = items["pending"]
+        else:
+            pending = json.loads(PENDING_FILE.read_text())
         if isinstance(pending, list) and pending:
             restored = state.load_transcripts(pending)
             if restored:
@@ -152,30 +156,37 @@ def _load_history(state: ListenerState) -> None:
         pass
 
 
-def _save_history(state: ListenerState) -> None:
-    # The background saver and shutdown can overlap. Serialize snapshots and
-    # replacements so an older write cannot overwrite the final snapshot.
+def _save_history(state: ListenerState, last_saved: str | None = "") -> str | None:
+    """Return the exact saved snapshot, or None to retry on the next tick."""
+    # A shutdown save and the background saver must take their snapshots
+    # in write order. The audio lock is released before encoding to JSON.
     with _HISTORY_SAVE_LOCK:
+        snapshot = state.snapshot_for_restart()
+        encoded = json.dumps(snapshot)
+        if encoded == last_saved:
+            return last_saved
         try:
             HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
             temporary = HISTORY_FILE.with_suffix(".json.tmp")
-            temporary.write_text(json.dumps(state.snapshot_history()))
+            temporary.write_text(encoded)
             temporary.replace(HISTORY_FILE)
             pending_temporary = PENDING_FILE.with_suffix(".json.tmp")
-            pending_temporary.write_text(json.dumps(state.snapshot_transcripts()))
+            pending_temporary.write_text(json.dumps(snapshot["pending"]))
             pending_temporary.replace(PENDING_FILE)
         except OSError:
-            pass
+            if last_saved is not None:  # one warning per run of consecutive failures
+                state.add_event("history_save_error", "Could not save conversation history. Check available storage.")
+                _log("[history] could not save conversation history")
+            return None
+        return encoded
 
 
 def _history_saver(state: ListenerState) -> None:
     last_saved = ""
+    timer = threading.Event()
     while True:
-        threading.Event().wait(HISTORY_SAVE_SECONDS)
-        snapshot = json.dumps([state.snapshot_history(), state.snapshot_transcripts()])
-        if snapshot != last_saved:
-            _save_history(state)
-            last_saved = snapshot
+        timer.wait(HISTORY_SAVE_SECONDS)
+        last_saved = _save_history(state, last_saved)
 
 
 def _snooze_waker(state: ListenerState) -> None:
