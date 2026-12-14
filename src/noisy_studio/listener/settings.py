@@ -6,15 +6,69 @@ from tempfile import NamedTemporaryFile
 import threading
 
 from noisy_studio.listener import tuning
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 
 _WRITE_LOCK = threading.Lock()
 _LEGACY_KEYS = {"ptt_hold_key": "hold", "ptt_toggle_key": "toggle", "ptt_cancel_key": "scratch"}
 
 
+def restore(state: ListenerState, path: Path) -> dict:
+    """Load valid preferences independently, preserving defaults for damaged fields."""
+    try:
+        saved = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+
+    patch = {}
+    for name in tuning.FIELDS:
+        if name in saved:
+            try:
+                patch.update(tuning.parse_patch({name: saved[name]}))
+            except ValueError:
+                state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
+    state.apply_tuning(patch)
+    if saved.get("mode") in ("batch", "live"):
+        state.set_mode(saved["mode"])
+    if saved.get("listening_mode") in LISTENING_MODES:
+        state.set_listening_mode(saved["listening_mode"])
+    if isinstance(saved.get("hotkeys"), dict):
+        state.set_hotkeys({key: str(value or "") for key, value in saved["hotkeys"].items()})
+    else:
+        # Pre-#104 settings had three named keys instead of an action map.
+        state.set_hotkeys({action: str(saved.get(key) or "") for key, action in _LEGACY_KEYS.items()})
+    agent = saved.get("active_agent")
+    if isinstance(agent, str) and agent:
+        state.restore_active_agent(agent)
+    return saved
+
+
+def status_fields(state: ListenerState) -> dict:
+    # detection_mode belongs to the same locked snapshot as the PTT lease.
+    return {name: getattr(state, name) for name in tuning.FIELDS if name != "detection_mode"}
+
+
 def save(state: ListenerState, path: Path) -> None:
     with _WRITE_LOCK:
         _store(path, _snapshot(state))
+
+
+def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> dict:
+    """Focus can cut an audible clip. Only switch after the write succeeds."""
+    if field == "listening_mode":
+        choices, apply = LISTENING_MODES, state.set_listening_mode
+    elif field == "mode":
+        choices, apply = ("batch", "live"), state.set_mode
+    else:
+        raise ValueError("unknown mode field")
+    if not isinstance(mode, str) or mode not in choices:
+        raise ValueError(f"mode must be one of {', '.join(choices)}")
+    with _WRITE_LOCK:
+        _store(path, {**_snapshot(state), field: mode})
+        apply(mode)
+    state.add_event(field, mode if field == "listening_mode" else f"transcription mode switched to {mode}")
+    return {field: mode}
 
 
 def update(state: ListenerState, path: Path, body: dict) -> dict:

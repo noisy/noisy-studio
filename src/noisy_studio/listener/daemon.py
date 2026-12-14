@@ -16,7 +16,7 @@ import numpy as np
 import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
-from noisy_studio.listener import live_sessions, speech
+from noisy_studio.listener import live_sessions, settings, speech
 from noisy_studio.listener.capture import NativeCapture
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
@@ -35,7 +35,7 @@ from noisy_studio.listener.http_api import (
     wake_snoozed,
 )
 from noisy_studio.listener.identity import canonical_identity, is_transcript_path
-from noisy_studio.listener.state import LISTENING_MODES, ListenerState
+from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.state_stream import start_state_stream
 from noisy_studio.listener.vad import VadConfig
@@ -349,59 +349,7 @@ def run(config: VadConfig | None = None) -> None:
         state.load_speaker_colors(json.loads(SPEAKER_COLORS_FILE.read_text()))
     except (OSError, ValueError, AttributeError):
         pass
-    saved = {}
-    # Saved tuning (pause-split, smart_turn, mode) survives restarts and
-    # overrides the env default for mode, since it reflects newer intent.
-    try:
-        saved = json.loads(SETTINGS_FILE.read_text())
-        if "max_utterance_ms" in saved:
-            state.set_max_utterance_ms(saved["max_utterance_ms"])
-        if "end_silence_ms" in saved:
-            state.set_end_silence_ms(saved["end_silence_ms"])
-        if "realtime_end_silence_ms" in saved:
-            state.set_realtime_end_silence_ms(saved["realtime_end_silence_ms"])
-        if "default_speed" in saved:
-            state.set_default_speed(saved["default_speed"])
-        if "keyterms" in saved:
-            state.set_keyterms(saved["keyterms"])
-        if "realtime_idle_minutes" in saved:
-            state.set_realtime_idle_minutes(saved["realtime_idle_minutes"])
-        if "realtime_delivery" in saved:
-            state.set_realtime_delivery(str(saved["realtime_delivery"]))
-        if "mic_sensitivity" in saved:
-            state.set_mic_sensitivity(saved["mic_sensitivity"])
-        if "smart_turn" in saved:
-            state.set_smart_turn(saved["smart_turn"])
-        if saved.get("mode") in ("batch", "live"):
-            state.set_mode(saved["mode"])
-        if saved.get("tts_mode") in ("batch", "live"):
-            state.set_tts_mode(saved["tts_mode"])
-        if saved.get("smart_turn_mode") in ("soft", "hard"):
-            state.set_smart_turn_mode(saved["smart_turn_mode"])
-        if saved.get("detection_mode") in ("auto", "ptt"):
-            state.set_detection_mode(saved["detection_mode"])
-        if saved.get("listening_mode") in LISTENING_MODES:
-            state.set_listening_mode(saved["listening_mode"])
-        if isinstance(saved.get("hotkeys"), dict):
-            state.set_hotkeys({str(a): str(t or "") for a, t in saved["hotkeys"].items()})
-        else:
-            # Pre-#104 settings: the three named keys become the map.
-            state.set_ptt_keys(
-                str(saved.get("ptt_hold_key", "")),
-                str(saved.get("ptt_toggle_key", "")),
-                str(saved.get("ptt_cancel_key", "")),
-            )
-        if "input_device" in saved:
-            state.set_input_device(str(saved["input_device"]))
-        if "language" in saved:
-            state.set_language(saved["language"])
-        if saved.get("active_agent"):
-            # The user's chosen agent survives restarts: without this, the
-            # first agent to poll after boot would win the mic — and the
-            # user would unknowingly talk to the wrong Claude (P1).
-            state.restore_active_agent(str(saved["active_agent"]))
-    except (OSError, ValueError):
-        pass
+    saved = settings.restore(state, SETTINGS_FILE)
     migrate_audio_settings(state, saved)
     _load_history(state)
     threading.Thread(target=_history_saver, args=(state,), daemon=True).start()

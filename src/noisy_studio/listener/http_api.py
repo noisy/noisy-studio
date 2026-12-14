@@ -22,7 +22,7 @@ from noisy_studio.listener import settings, stt_lab
 from noisy_studio.listener import live_sessions, pricing, speech
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
-from noisy_studio.listener.state import LISTENING_MODES, ListenerState, voice_gender
+from noisy_studio.listener.state import ListenerState, voice_gender
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
 
@@ -504,6 +504,7 @@ def status_payload(state: ListenerState) -> dict:
 
     return {
                             **state.turn_snapshot(),
+                            **settings.status_fields(state),
                             "voice_muted": state.voice_muted,
                             "api_key_set": bool(credentials.api_key()),
                             # The gate's real question: is a READY engine
@@ -529,20 +530,10 @@ def status_payload(state: ListenerState) -> dict:
                             "usage": state.usage,
                             "credits_usd": state.credits_usd,
                             "mode": state.mode,
-                            "tts_mode": state.tts_mode,
-                            "end_silence_ms": state.end_silence_ms,
-                            "realtime_end_silence_ms": state.realtime_end_silence_ms,
-                            "default_speed": state.default_speed,
-                            "keyterms": state.keyterms,
-                            "max_utterance_ms": state.max_utterance_ms,
-                            "mic_sensitivity": state.mic_sensitivity,
-                            "smart_turn": state.smart_turn,
-                            "smart_turn_mode": state.smart_turn_mode,
                             "ptt_hold_key": state.ptt_hold_key,
                             "ptt_toggle_key": state.ptt_toggle_key,
                             "ptt_cancel_key": state.ptt_cancel_key,
                             "shutdown_at": state.shutdown_at,
-                            "input_device": state.input_device,
                             # What is actually open right now; differs from
                             # input_device while the pick is unavailable (#41).
                             "active_input_device": state.active_input_device,
@@ -552,7 +543,6 @@ def status_payload(state: ListenerState) -> dict:
                             "dictation": _dictation_snapshot(state),
                             "activity": state.activity,
                             "nudge_clocks": state.nudge_clocks(),
-                            "language": state.language,
                             "diagnostic_checks": state.diagnostic_checks,
                             "agents": state.agents,
                             "agent_labels": _named_agent_labels(state),
@@ -579,8 +569,6 @@ def status_payload(state: ListenerState) -> dict:
                             # Every real-time session (the mic's and the parked
                             # ones) and the Settings that shape them.
                             "realtime_sessions": live_sessions.MANAGER.sessions(),
-                            "realtime_idle_minutes": state.realtime_idle_minutes,
-                            "realtime_delivery": state.realtime_delivery,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             # The harness-contract view of the tabs (keys,
@@ -1050,9 +1038,15 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     notify_gender_change(state, agent, before_voice, values["voice"])
                     save_characters(state)
                     self._respond({"voice": values["voice"]})
-            elif self.path == "/settings":
+            elif self.path in ("/settings", "/mode", "/listening-mode"):
                 try:
-                    result = settings.update(state, SETTINGS_FILE, self._read_json_body())
+                    body = self._read_json_body()
+                    if self.path == "/settings":
+                        result = settings.update(state, SETTINGS_FILE, body)
+                    else:
+                        field = "mode" if self.path == "/mode" else "listening_mode"
+                        mode = body.get("mode") if isinstance(body, dict) else None
+                        result = settings.update_mode(state, SETTINGS_FILE, field, mode)
                 except ValueError as error:
                     self._respond({"error": str(error)}, status=400)
                 except OSError:
@@ -1448,32 +1442,11 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         playback.stop_all_players()
                 state.add_event("voice_muted" if muted else "voice_unmuted")
                 self._respond({"voice_muted": muted})
-            elif self.path == "/listening-mode":
-                # Focus or ADHD. Switching to Focus cuts another
-                # conversation's clip at once (the state stops the player).
-                mode = str(self._read_json_body().get("mode", ""))
-                if mode not in LISTENING_MODES:
-                    self._respond({"error": f"mode must be one of {', '.join(LISTENING_MODES)}"}, status=400)
-                    return
-                state.set_listening_mode(mode)
-                state.add_event("listening_mode", mode)
-                save_settings(state)
-                self._respond({"listening_mode": mode})
             elif self.path == "/mute":
                 muted = bool(self._read_json_body().get("muted", True))
                 state.set_user_muted(muted)
                 state.add_event("muted" if muted else "unmuted")
                 self._respond({"muted": muted})
-            elif self.path == "/mode":
-                body = self._read_json_body()
-                mode = str(body.get("mode", ""))
-                if mode in ("batch", "live"):
-                    state.set_mode(mode)
-                    state.add_event("mode", f"transcription mode switched to {mode}")
-                    save_settings(state)
-                    self._respond({"mode": mode})
-                else:
-                    self._respond({"error": "mode must be 'batch' or 'live'"}, status=400)
             elif self.path == "/event":
                 body = self._read_json_body()
                 kind = str(body.get("kind", "event"))
