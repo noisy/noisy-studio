@@ -136,3 +136,16 @@ def test_failed_mode_change_keeps_playback_and_preferences(settings, monkeypatch
     assert update({"mode": mode}, endpoint)[0] == 503
     assert (state.mode, state.listening_mode, state.playing_utterance_id) == ("live", "adhd", clip)
     assert path.read_bytes() == before
+
+
+def test_malformed_modes_and_bindings_are_reported_without_enabling_shortcuts(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({
+        "mode": ["live"], "listening_mode": "bad", "hotkeys": {"hold": 5, "toggle": "F8"},
+    }))
+    state = ListenerState()
+    defaults = state.mode, state.listening_mode
+    http_api.settings.restore(state, path)
+    assert (state.mode, state.listening_mode) == defaults
+    assert state.hotkeys == {"hold": "", "toggle": "F8"}
+    assert len([e for e in state.events_since(0) if e["kind"] == "settings_error"]) == 3

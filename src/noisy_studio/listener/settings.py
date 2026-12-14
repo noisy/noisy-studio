@@ -29,15 +29,20 @@ def restore(state: ListenerState, path: Path) -> dict:
             except ValueError:
                 state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
     state.apply_tuning(patch)
-    if saved.get("mode") in ("batch", "live"):
-        state.set_mode(saved["mode"])
-    if saved.get("listening_mode") in LISTENING_MODES:
-        state.set_listening_mode(saved["listening_mode"])
-    if isinstance(saved.get("hotkeys"), dict):
-        state.set_hotkeys({key: str(value or "") for key, value in saved["hotkeys"].items()})
-    else:
+    for name in ("mode", "listening_mode"):
+        if name in saved:
+            try:
+                apply = _mode_setter(state, name, saved[name])
+                apply(saved[name])
+            except ValueError:
+                state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
+    bindings = saved.get("hotkeys")
+    if not isinstance(bindings, dict):
         # Pre-#104 settings had three named keys instead of an action map.
-        state.set_hotkeys({action: str(saved.get(key) or "") for key, action in _LEGACY_KEYS.items()})
+        bindings = {action: saved.get(key, "") for key, action in _LEGACY_KEYS.items()}
+    if not all(isinstance(value, str) for value in bindings.values()):
+        state.add_event("settings_error", "Invalid saved shortcuts disabled")
+    state.set_hotkeys({key: value if isinstance(value, str) else "" for key, value in bindings.items()})
     agent = saved.get("active_agent")
     if isinstance(agent, str) and agent:
         state.restore_active_agent(agent)
@@ -54,16 +59,21 @@ def save(state: ListenerState, path: Path) -> None:
         _store(path, _snapshot(state))
 
 
+def _mode_setter(state: ListenerState, field: str, mode: object):
+    if field == "listening_mode":
+        if mode not in LISTENING_MODES:
+            raise ValueError(f"mode must be one of {', '.join(LISTENING_MODES)}")
+        return state.set_listening_mode
+    if field != "mode":
+        raise ValueError("unknown mode field")
+    if mode not in ("batch", "live"):
+        raise ValueError("mode must be 'batch' or 'live'")
+    return state.set_mode
+
+
 def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> dict:
     """Focus can cut an audible clip. Only switch after the write succeeds."""
-    if field == "listening_mode":
-        choices, apply = LISTENING_MODES, state.set_listening_mode
-    elif field == "mode":
-        choices, apply = ("batch", "live"), state.set_mode
-    else:
-        raise ValueError("unknown mode field")
-    if not isinstance(mode, str) or mode not in choices:
-        raise ValueError(f"mode must be one of {', '.join(choices)}")
+    apply = _mode_setter(state, field, mode)
     with _WRITE_LOCK:
         _store(path, {**_snapshot(state), field: mode})
         apply(mode)
