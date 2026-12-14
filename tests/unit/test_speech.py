@@ -849,7 +849,8 @@ def test_speak_while_the_user_is_silent_waits_until_played(monkeypatch, batch_pi
     assert voice == speech.resolve_options(state, "a")[0]
 
 
-def test_other_agent_cannot_interrupt_between_turn_handoff_and_player_start(monkeypatch, batch_pipeline):
+@pytest.mark.parametrize(("requester", "replaced"), [("agent1", True), ("agent2", False)])
+def test_interrupt_between_turn_handoff_and_player_start(monkeypatch, batch_pipeline, requester, replaced):
     from unittest.mock import Mock
 
     state = ListenerState()
@@ -861,11 +862,42 @@ def test_other_agent_cannot_interrupt_between_turn_handoff_and_player_start(monk
     prepare_stop = Mock()
 
     def interrupt_during_handoff(*args):
-        assert not state.interrupt_for_agent("agent2", prepare_stop=prepare_stop)
+        assert state.interrupt_for_agent(requester, prepare_stop=prepare_stop) is replaced
 
     monkeypatch.setattr(state, "note_agent_spoke", interrupt_during_handoff)
     speech.submit(state, "first", agent="agent1").result(timeout=2)
 
-    prepare_stop.assert_not_called()
-    assert len(played) == 1
-    assert state.utterances()[0]["status"] == "played"
+    if replaced:
+        prepare_stop.return_value.assert_called_once_with()
+        assert played == []
+        assert state.utterances()[0]["status"] == "unheard — replaced by a newer message"
+    else:
+        prepare_stop.assert_not_called()
+        assert len(played) == 1
+        assert state.utterances()[0]["status"] == "played"
+
+
+def test_cardless_playback_still_uses_cancelled_generation_after_handoff(monkeypatch, batch_pipeline):
+    from unittest.mock import Mock
+
+    from noisy_studio import playback
+    from noisy_studio.listener import daemon
+
+    state = ListenerState()
+    _install_fake_synth(monkeypatch, [])
+    player = Mock()
+
+    def interrupt_during_handoff(*args):
+        assert not daemon._ptt_barge_in(state)  # No card to park.
+
+    async def play(*args):
+        playback.register_player(player)
+        playback.unregister_player(player)
+
+    monkeypatch.setattr(state, "note_agent_spoke", interrupt_during_handoff)
+    monkeypatch.setattr(speech, "_play_audio", play)
+    speech.submit(state, "no card", card=False).result(timeout=2)
+
+    player.kill.assert_called_once_with()
+    assert not state.paused
+    assert not state.utterances()
