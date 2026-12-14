@@ -91,8 +91,13 @@ function createDaemonState(pollMs: number): SharedDaemonState {
    * follows the daemon; a click is an optimistic preview that holds only
    * until the daemon has answered, and status polled before that answer is
    * not allowed to overwrite it. */
-  let selecting = 0; // in-flight selectAgent calls
-  let settledAt = 0; // when the last selection was answered
+  let selecting = false;
+  let nextSelection: string | null = null;
+  let readSequence = 0;
+  let appliedThrough = 0;
+  function invalidateReads() {
+    appliedThrough = ++readSequence;
+  }
 
   // Assumption detector: every observed status change must be a path in
   // the chat machine (see machines/chat.ts). A change the model can't
@@ -126,18 +131,17 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   function apply(s: DaemonStatus, all: Utterance[], askedAt: number) {
     status.value = s;
     offline.value = false;
-    // A poll/snapshot that left before the daemon confirmed a click may
-    // still carry the previous agent; only one issued afterwards may speak.
-    if (!selecting && askedAt >= settledAt) viewedAgent.value = s.active_agent;
-    if (viewedAgent.value && !(viewedAgent.value in s.agents)) {
-      viewedAgent.value = s.active_agent;
-    }
-    const agent = viewedAgent.value ?? undefined;
     auditTransitions(all);
     allUtterances.value = all;
-    utterances.value = conversationTimeline(all, agent, agent ? s.conversations?.[agent]?.created_at : undefined);
-    utterancesFor.value = agent ?? null;
+    showConversation(selecting ? viewedAgent.value : s.active_agent);
     characters.apply(s, askedAt);
+  }
+
+  function showConversation(name: string | null) {
+    viewedAgent.value = name;
+    const all = allUtterances.value;
+    utterances.value = conversationTimeline(all, name ?? undefined, name ? status.value?.conversations?.[name]?.created_at : undefined);
+    utterancesFor.value = name;
   }
 
   /* Failures (STT/TTS errors) live in the daemon's event log, not in the
@@ -162,22 +166,25 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   /* Polling fallback: used until the state stream is open, and again
    * whenever it drops. One unfiltered fetch serves both the viewed log and
    * the unread badges on background tabs. */
-  async function tick() {
-    if (streamLive) {
+  async function tick(reconcile = false) {
+    if (streamLive && !reconcile) {
       if (!eventsViaStream) await pullEvents(); // a v1 daemon streams no events
       return;
     }
+    const read = ++readSequence;
     try {
       const askedAt = Date.now();
       const s = await getStatus();
-      const all = await getUtterances();
-      // The stream went live while this poll was in flight: its state is
-      // newer, and it only pushes again on the next change.
-      if (streamLive) return;
+      if (read <= appliedThrough) return;
+      const all = streamLive ? allUtterances.value : await getUtterances();
+      // Poll responses may arrive out of order. Stream updates and completed
+      // switches also supersede every read that began before them.
+      if (read <= appliedThrough) return;
+      appliedThrough = read;
       apply(s, all, askedAt);
-      await pullEvents();
+      if (!streamLive || !eventsViaStream) await pullEvents();
     } catch {
-      offline.value = true;
+      if (read > appliedThrough && !streamLive) offline.value = true;
     }
   }
 
@@ -185,6 +192,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   let eventsViaStream = false;
   let stream: StreamHandle | null = null;
   function onStreamUpdate(update: StateUpdate) {
+    invalidateReads();
     apply(update.status, update.utterances, Date.now());
     eventsViaStream = update.events !== null;
     if (update.events) {
@@ -197,6 +205,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     syncPolling();
   }
   function onStreamLive(live: boolean) {
+    invalidateReads();
     streamLive = live;
     syncPolling();
     if (!live) tick(); // fall back at once, do not wait for the next interval
@@ -216,21 +225,40 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   }
 
   function selectAgent(name: string) {
-    selecting += 1;
-    viewedAgent.value = name; // preview; the daemon's answer replaces it
-    // The daemon has the last word on who holds the mic, and it can refuse
-    // (an agent that dropped out of its table). Believing the click instead
-    // of the answer is what let the dashboard tab and the companion widget
-    // drift apart - and worse, the mic then fed the OTHER agent.
-    setActiveAgent(name)
-      .then((active) => {
-        if (active) viewedAgent.value = active;
-      })
-      .catch(() => {})
-      .finally(() => {
-        selecting -= 1;
-        settledAt = Date.now();
-      });
+    nextSelection = name;
+    viewedAgent.value = name;
+    if (!selecting) void sendSelections();
+  }
+
+  async function sendSelections() {
+    selecting = true;
+    while (nextSelection !== null) {
+      const name = nextSelection;
+      nextSelection = null;
+      const previous = status.value;
+      try {
+        const active = await setActiveAgent(name);
+        invalidateReads();
+        const changedDuringSwitch = status.value !== previous && status.value?.active_agent !== active;
+        if (status.value) status.value = { ...status.value, active_agent: active };
+        if (nextSelection === null) {
+          showConversation(active);
+          if (changedDuringSwitch) void tick(true);
+        }
+      } catch {
+        invalidateReads();
+        if (nextSelection !== null) continue;
+        showConversation(status.value?.active_agent ?? null);
+        errors.value = [...errors.value, {
+          seq: 0, ts: Date.now() / 1000, kind: "tab_switch_failed",
+          detail: `Could not confirm the switch to '${status.value?.agent_labels?.[name] ?? name}'. Check the active conversation before speaking.`,
+        }].slice(-ERROR_LOG_SIZE);
+        // The daemon may have switched before the HTTP reply was lost.
+        // A quiet stream might never send another update.
+        void tick(true);
+      }
+    }
+    selecting = false;
   }
 
   function reorderAgents(order: string[]) {
@@ -288,6 +316,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   }
   function unsubscribe() {
     if (--subscribers === 0) {
+      invalidateReads();
       stream?.close();
       stream = null;
       streamLive = false;

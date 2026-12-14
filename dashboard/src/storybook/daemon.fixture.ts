@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -67,7 +67,9 @@ export async function setRealtime(agent:string,on:boolean) {
 export async function keepRealtime(agent:string) { const s=status.realtime_sessions?.[agent]; if(s) s.closing_in=null; }
 export async function forgetRealtimeContext(agent:string, id:string) { const s=status.realtime_sessions?.[agent]; if(s) s.context_parts=(s.context_parts ?? []).filter(part=>part.id!==id); }
 // Answers like the daemon: the conversation now active (TaskReview checks it).
-export async function setActiveAgent(name:string) { status.active_agent=name; if(status.listening_mode) await setListeningMode(status.listening_mode); return status.active_agent; }
+export async function setActiveAgent(name:string) {
+  if (scenario === 'switch-failed') throw new Error('Switch failed');
+  status.active_agent=name; if(status.listening_mode) await setListeningMode(status.listening_mode); return status.active_agent; }
 export async function dismissAgent(name:string) { delete status.agents[name]; delete status.agent_labels[name]; }
 export async function setConversationHotkey(conversation:string, chord:string|null): Promise<ConversationHotkeyResult> { const meta=status.agents_meta?.[conversation]; if(meta) meta.talk_key=chord||null; return {conversation, talk_key:chord||null, moved_from:null, problem:null}; }
 export async function snoozeAgent(name:string, until:number|null) { if(until!==null) await dismissAgent(name); }
