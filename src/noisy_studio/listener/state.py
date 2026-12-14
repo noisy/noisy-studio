@@ -2103,20 +2103,18 @@ class ListenerState:
                 return False
             self._update_utterance_locked(utterance_id, status="playing through speakers…")
             self._paused = True
-            self._claude_speaking = True
-            if agent:
-                self._speaking_agents.add(agent)
+            self._set_claude_speaking_locked(True, agent)
             return True
 
     def release_playback(self, utterance_id: int, agent: str | None) -> None:
         """Release the echo guard without clearing a successor's claim."""
         with self._lock:
             if self._playing_utterance_id not in (0, utterance_id):
+                if agent and agent != self._playing_owner_locked():
+                    self._speaking_agents.discard(agent)
                 return
             self._playing_utterance_id = 0
-            self._claude_speaking = False
-            if agent:
-                self._speaking_agents.discard(agent)
+            self._set_claude_speaking_locked(False, agent)
             self._paused = False
             self._turn_cond.notify_all()
 
@@ -2231,12 +2229,15 @@ class ListenerState:
 
     def set_claude_speaking(self, speaking: bool, agent: str | None = None) -> None:
         with self._lock:
-            self._claude_speaking = speaking
-            if agent:
-                if speaking:
-                    self._speaking_agents.add(agent)
-                else:
-                    self._speaking_agents.discard(agent)
+            self._set_claude_speaking_locked(speaking, agent)
+
+    def _set_claude_speaking_locked(self, speaking: bool, agent: str | None) -> None:
+        self._claude_speaking = speaking
+        if agent:
+            if speaking:
+                self._speaking_agents.add(agent)
+            else:
+                self._speaking_agents.discard(agent)
 
     @property
     def voice_muted(self) -> bool:

@@ -136,16 +136,17 @@ def test_generation_cancelled_stream_remains_unheard(monkeypatch, completion_cas
     assert card_status(state, clip) == 'unheard — playback interrupted'
 
 
-def test_late_stream_completion_cannot_interrupt_or_release_a_successor(monkeypatch, completion_case):
+@pytest.mark.parametrize("owner", ["a1", "a2"])
+def test_late_stream_completion_cannot_interrupt_or_release_a_successor(monkeypatch, completion_case, owner):
     state, first = completion_case
-    second = state.create_utterance("claude", "queued", text="new reply", agent="a2")
+    second = state.create_utterance("claude", "queued", text="new reply", agent=owner)
 
     async def stream(*args):
         assert _ptt_barge_in(state)
         # Progress from the old player can still arrive after the cut.
         state.update_utterance(first, status="playing through speakers…")
         state.set_playing_utterance_id(second)
-        state.set_paused(True)
+        assert state.begin_playback(second, owner)
         args[-1]()
 
     monkeypatch.setattr(speech, "_stream_and_play", stream)
@@ -155,3 +156,4 @@ def test_late_stream_completion_cannot_interrupt_or_release_a_successor(monkeypa
     assert state.playing_utterance_id == second
     assert state.paused
     assert state.consume_interrupted(second) is None
+    assert state.speaking_agents == [owner]
