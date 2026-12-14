@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-failed' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -61,7 +61,10 @@ export async function getEvents(sinceSeq=0) { return scenario==='error' && since
 export async function setMuted(muted:boolean) { status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { status.voice_muted=muted; }
 export async function setMode(mode:'batch'|'live') { status.mode=mode; }
-export async function setSettings(patch:SettingsPatch) { Object.assign(status,patch); }
+export async function setSettings(patch:SettingsPatch) {
+  if (scenario === 'settings-failed') throw new Error('Storage unavailable');
+  Object.assign(status,patch);
+}
 export async function setCharacter(patch:Partial<Character>) { Object.assign(character,patch); }
 export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).

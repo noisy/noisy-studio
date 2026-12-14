@@ -2,10 +2,10 @@
 import "./styles/dashboard.css";
 import { usePushToTalk } from "./composables/usePushToTalk";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setListeningMode, setMode, setMuted, setSettings, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
+import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setMuted, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
 import type { InputDevice } from "./types";
 import { replaySpeechText } from "./components/bubbleStatus";
-import type { Character, ListeningMode, Utterance } from "./types";
+import type { Character, Utterance } from "./types";
 import ActivityLine from "./components/ActivityLine.vue";
 import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
@@ -24,7 +24,7 @@ import HeaderVoiceControls from "./components/HeaderVoiceControls.vue";
 import ConversationRail from "./components/ConversationRail.vue";
 import RailSettings from "./components/RailSettings.vue";
 import AudioControls from "./components/AudioControls.vue";
-import type { AudioChange } from "./components/audioControls";
+import { useAudioSettings } from "./composables/useAudioSettings";
 import { useAgentActivity } from "./composables/useAgentActivity";
 import StageLive from "./components/StageLive.vue";
 import TaskProgressPanel from "./components/task-progress/TaskProgressPanel.vue";
@@ -53,7 +53,7 @@ import { useDaemonState } from "./composables/useDaemonState";
 import { useMicStream } from "./composables/useMicStream";
 import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 
-const { status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
+const { status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
   useDaemonState();
 
 // Live pulse, the list's Working section and what each agent is doing.
@@ -127,7 +127,7 @@ const replay = (utterance: Utterance) => {
 const cancel = (utterance: Utterance) => cancelTranscript(utterance.id).catch(swallow);
 
 const toggleVoiceMute = () => setVoiceMuted(!status.value?.voice_muted).catch(swallow);
-const pickListeningMode = (mode: ListeningMode) => setListeningMode(mode).catch(swallow);
+const { changeAudio, pickListeningMode, setHotkey, pickMic } = useAudioSettings(cuesEnabled, reportError);
 const realtime = useRealtimeFront(status, viewedAgent);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
 
@@ -255,9 +255,6 @@ const skipPlayback = () => {
   playbackPaused.value = false;
   interruptPlayback().catch(swallow);
 };
-async function pickMic(name: string) {
-  await setSettings({ input_device: name }).catch(swallow);
-}
 // Ticking countdown for the shutdown banner (0.5 s poll keeps it honest).
 const nowTick = ref(Date.now());
 const shutdownTimer = setInterval(() => (nowTick.value = Date.now()), 500);
@@ -275,17 +272,6 @@ const shutdownLabel = computed(() => {
 // The GRANT button in settings: the one other moment macOS may prompt (#97).
 const grantHotkeys = () => requestHotkeyPermission().catch(swallow);
 const grantDictation = () => requestDictationPermission().catch(swallow);
-// One action at a time: the daemon merges, refuses collisions, and the
-// next snapshot carries the stored map plus any problem to show (#104).
-const setHotkey = (action: string, chord: string) => setSettings({ hotkeys: { [action]: chord } }).catch(swallow);
-
-function changeAudio({id,value}: AudioChange) {
-  if (id === 'cues') { cuesEnabled.value = value === 'on'; return; }
-  if (id === 'recognition') { setMode(value as 'batch' | 'live').catch(swallow); return; }
-  const keys = {microphone:'input_device',language:'language',turn:'detection_mode',agent:'tts_mode',speed:'default_speed',length:'max_utterance_ms',silence:'end_silence_ms',liveSilence:'realtime_end_silence_ms',sensitivity:'mic_sensitivity',smart:'smart_turn',liveIdle:'realtime_idle_minutes',liveDelivery:'realtime_delivery'};
-  const numeric = ['speed','length','silence','liveSilence','sensitivity','smart','liveIdle'].includes(id);
-  setSettings({[keys[id]]:numeric ? Number(value) : value}).catch(swallow);
-}
 </script>
 
 <template>

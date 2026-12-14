@@ -31,6 +31,7 @@ export interface DaemonState {
   viewedAgent: Ref<string | null>;
   errors: Ref<DaemonEvent[]>; // newest last, errors only
   clearErrors: () => void;
+  reportError: (kind: string, detail: string) => void;
   selectAgent: (name: string) => void;
   dismissAgent: (name: string) => void;
   restoreAgent: (name: string) => void;
@@ -70,11 +71,11 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   const offline = ref(false);
   const viewedAgent = ref<string | null>(null);
   const errors = ref<DaemonEvent[]>([]);
-  const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter, (detail) => {
-    errors.value = [...errors.value, {
-      seq: 0, ts: Date.now() / 1000, kind: "character_save_error", detail,
-    }].slice(-ERROR_LOG_SIZE);
-  });
+  function reportError(kind: string, detail: string) {
+    errors.value = [...errors.value, { seq: 0, ts: Date.now() / 1000, kind, detail }].slice(-ERROR_LOG_SIZE);
+  }
+  const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter,
+    detail => reportError("character_save_error", detail));
   const { character, pending: characterPending, error: characterError, change: changeCharacter } = characters;
   let lastEventSeq = 0;
   function clearErrors() {
@@ -325,7 +326,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     }
   }
 
-  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, subscribe, unsubscribe };
+  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, subscribe, unsubscribe };
 }
 
 /* ONE state per window, not one per component.
