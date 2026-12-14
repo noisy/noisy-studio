@@ -143,3 +143,16 @@ def test_late_card_update_does_not_restore_trimmed_history():
     state.update_utterance(first, status='played')
 
     assert state.snapshot_utterances() == retained
+
+
+def test_restart_ignores_status_words_in_recipient_names_and_failure_details():
+    state = ListenerState()
+    saved = [
+        {"id": 1, "role": "user", "status": "delivered to Ready Player"},
+        {"id": 2, "role": "user", "status": "delivered to Recording Studio"},
+        {"id": 3, "role": "claude", "status": "error — timed out waiting for audio"},
+    ]
+
+    state.load_utterances(saved)
+
+    assert state.utterances() == saved
