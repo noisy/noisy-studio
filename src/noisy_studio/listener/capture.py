@@ -69,9 +69,7 @@ class NativeCapture:
         # kept: the open utterance closes with the audio it holds
         # (dropping it lost whole messages, 24 since October).
         if self._segmenter.is_recording:
-            _log("[recording] closed — input reopened")
-            self._state.add_event("recording_done", "closed — input reopened")
-            self._finalize_open_segment()
+            self._finalize_open_segment("closed — input reopened")
         if self._stream is not None:
             self._stream.abort()
             self._stream = None
@@ -112,14 +110,10 @@ class NativeCapture:
             case FrameRoute.IDLE:
                 state.set_recording(False)
             case FrameRoute.FINISH_MUTED:
-                _log("[recording] closed by mic mute")
-                state.add_event("recording_done", "closed by mic mute")
-                self._finalize_open_segment()
+                self._finalize_open_segment("closed by mic mute")
             case FrameRoute.REALTIME:
                 if segmenter.is_recording:
-                    _log("[recording] closed — a real-time session took the mic")
-                    state.add_event("recording_done", "closed — a real-time session took the mic")
-                    self._finalize_open_segment()
+                    self._finalize_open_segment("closed — a real-time session took the mic")
                 state.set_recording(False)
                 live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
             case FrameRoute.LOCAL:
@@ -136,19 +130,9 @@ class NativeCapture:
         )
         match action:
             case TurnAction.CANCEL:
-                segmenter.discard()
-                state.set_recording(False)
-                if self._stream is not None:
-                    self._stream.abort()
-                    self._stream = None
-                if self._current_utterance_id:
-                    state.mark_utterance_cancelled(self._current_utterance_id)
-                _log("[recording] scratched by the cancel hotkey")
-                state.add_event("recording_done", "scratched — cancel hotkey")
+                self._close_recording(cancelled=True)
             case TurnAction.CUT_AT_DICTATION_BOUNDARY:
-                _log("[recording] closed at a dictation boundary")
-                state.add_event("recording_done", "closed — dictation started or ended")
-                self._finalize_open_segment()
+                self._finalize_open_segment("closed — dictation started or ended")
             case TurnAction.IGNORE:
                 state.set_recording(False)
             case TurnAction.AUTO | TurnAction.HOLD_PTT | TurnAction.RELEASE_PTT:
@@ -167,7 +151,11 @@ class NativeCapture:
         segmenter.mic_sensitivity_override = state.mic_sensitivity
         was_recording = segmenter.is_recording
         utterance = segmenter.feed(frame)
-        state.set_recording(segmenter.is_recording)
+        if was_recording and not segmenter.is_recording:
+            if self._close_recording():
+                return
+        else:
+            state.set_recording(segmenter.is_recording)
         if segmenter.is_recording and not was_recording:
             _log("[recording] user started speaking")
             state.add_event("recording")
@@ -242,11 +230,26 @@ class NativeCapture:
                     self._recognition_request,
                 )
 
-    def _finalize_open_segment(self) -> None:
+    def _close_recording(self, *, cancelled: bool = False) -> bool:
+        """Return True when the audio was cancelled and must not be submitted."""
+        if not self._state.close_recording(self._current_utterance_id, cancelled=cancelled):
+            return False
+        self._segmenter.discard()
+        if self._stream is not None:
+            self._stream.abort()
+            self._stream = None
+        _log("[recording] scratched by the cancel hotkey")
+        self._state.add_event("recording_done", "scratched — cancel hotkey")
+        return True
+
+    def _finalize_open_segment(self, reason: str) -> None:
         """Close a turn with the audio it holds when no further frame will arrive."""
+        if self._close_recording():
+            return
         state, config = self._state, self._config
+        _log(f"[recording] {reason}")
+        state.add_event("recording_done", reason)
         utterance = self._segmenter.flush()
-        state.set_recording(False)
         if utterance is not None:
             self._archive(
                 self._current_utterance_id, stt.encode_wav(utterance, config.sample_rate)

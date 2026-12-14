@@ -1363,13 +1363,6 @@ class ListenerState:
                         break
         return reserved
 
-    def mark_utterance_cancelled(self, utterance_id: int) -> None:
-        """Scratch-my-words: the in-progress card ends as 'cancelled by
-        you' - same wording as a recall, it IS the same user intent."""
-        with self._lock:
-            self._add_event_locked("cancelled", f"utterance {utterance_id} scratched")
-            self._update_utterance_locked(utterance_id, status="cancelled by you")
-
     def cancel_transcript(self, utterance_id: int) -> bool:
         """Drop a queued transcript before it reaches Claude.
 
@@ -2129,10 +2122,28 @@ class ListenerState:
 
     def set_recording(self, recording: bool) -> None:
         with self._lock:
-            if self._recording and not recording:
-                self._last_recording_end = time.monotonic()
-            self._recording = recording
-            self._turn_cond.notify_all()
+            self._set_recording_locked(recording)
+
+    def _set_recording_locked(self, recording: bool) -> None:
+        if self._recording and not recording:
+            self._last_recording_end = time.monotonic()
+        self._recording = recording
+        self._turn_cond.notify_all()
+
+    def close_recording(self, utterance_id: int, *, cancelled: bool = False) -> bool:
+        """End the turn and return whether it was cancelled before this handoff.
+
+        The frame may already have consumed an abort, or one may have arrived
+        since then. Settle the card before waking playback in either case.
+        """
+        with self._lock:
+            cancelled = cancelled or self._recording_abort_requested
+            self._recording_abort_requested = False
+            if cancelled and utterance_id:
+                self._add_event_locked("cancelled", f"utterance {utterance_id} scratched")
+                self._update_utterance_locked(utterance_id, status="cancelled by you")
+            self._set_recording_locked(False)
+            return cancelled
 
     def user_turn_status(self, grace_s: float = 0.0) -> dict:
         """One locked snapshot for playback arbitration and its diagnostics."""
