@@ -44,13 +44,18 @@ def test_mute_during_playback_stop_blocks_the_very_same_frame(replay):
         state.set_detection_mode("ptt")
         state.refresh_ptt_hold()
 
-    replay.stop_playback.side_effect = lambda: replay.state.set_user_muted(True)
-    state = replay.run(hold, signal(20), mode="live")
+    def unmute(state):
+        assert state.user_muted
+        assert state.mic_level == 0
+        assert [u["role"] for u in state.utterances()] == ["claude"]
+        state.set_user_muted(False)
 
-    assert state.user_muted
-    assert state.mic_level == 0
-    replay.provider.open_stream.assert_not_called()
-    assert [u["role"] for u in state.utterances()] == ["claude"]
+    replay.stop_playback.side_effect = lambda: replay.state.set_user_muted(True)
+    muted, speech = signal(1), signal(20, seed=2)
+    replay.run(hold, muted, unmute, speech, lambda s: s.release_ptt(), silence(15), mode="live")
+
+    # The muted frame must not leak into the next utterance through pre-roll.
+    assert replay.streamed.startswith(speech.tobytes())
 
 
 @pytest.mark.parametrize(("owner", "dictating", "resume"), [
