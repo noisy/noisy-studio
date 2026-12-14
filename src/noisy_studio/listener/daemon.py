@@ -470,6 +470,256 @@ def migrate_audio_settings(state: ListenerState, saved: dict) -> None:
         state.add_event("settings_migrated", "Audio settings updated to native microphone and system speakers")
 
 
+class NativeCapture:
+    """Handle microphone frames and the open turn on the daemon's capture thread."""
+
+    def __init__(self, state: ListenerState, config: VadConfig, stt_executor: ThreadPoolExecutor):
+        self._state = state
+        self._config = config
+        self._stt_executor = stt_executor
+        self._segmenter = UtteranceSegmenter(config)
+        self._current_utterance_id = 0
+        self._current_dictation = 0  # dictation session of the open utterance
+        self._recognition_request: RecognitionRequest | None = None
+        self._stream: providers.STTStreamSession | None = None
+        self._recognition_ready = False
+        self._recognition_check_at = 0.0
+
+    @property
+    def is_recording(self) -> bool:
+        return self._segmenter.is_recording
+
+    def reset_input(self) -> None:
+        """Finish the current turn before the daemon reopens the microphone."""
+        # New stream = new acoustics: the adaptive noise floor
+        # calibrated on the old device is void — a dead device's
+        # digital silence anchors it near zero, after which every
+        # ambient sound reads as speech and the utterance never
+        # closes. Fresh segmenter - but the words already said are
+        # kept: the open utterance closes with the audio it holds
+        # (dropping it lost whole messages, 24 since October).
+        if self._segmenter.is_recording:
+            _log("[recording] closed — input reopened")
+            self._state.add_event("recording_done", "closed — input reopened")
+            self._finalize_open_segment()
+        if self._stream is not None:
+            self._stream.abort()
+            self._stream = None
+        self._segmenter = UtteranceSegmenter(self._config)
+        self._state.set_recording(False)
+
+    def feed(self, frame: np.ndarray, now: float) -> None:
+        state, config, segmenter = self._state, self._config, self._segmenter
+        if now >= self._recognition_check_at:
+            self._recognition_ready = providers.direction_ready('stt')
+            self._recognition_check_at = now + RECOGNITION_READY_CHECK_SECONDS
+        # Dictate anywhere drives the same lease as toggle-to-talk,
+        # whatever the detection mode: the key, not the VAD, says
+        # when a dictation starts and ends.
+        dictation = state.dictation_session
+        ptt = state.detection_mode == "ptt" or bool(dictation)
+        if (
+            state.paused
+            and not state.user_muted
+            and ptt
+            and state.ptt_held
+        ):
+            # Echo mute vs a HELD key: the key wins (#61, #64).
+            if _ptt_barge_in(state, dictating=bool(dictation)):
+                _log("[recording] push-to-talk interrupted the agent")
+                state.add_event("barge_in", "push-to-talk interrupted the agent's speech")
+        if state.paused:
+            # A muted mic isn't listening — the oscilloscope must
+            # flatline instead of showing our own playback echo.
+            state.set_mic_level(0.0)
+            # And it must never CLAIM to be recording (#61): the UI
+            # read a stale flag while no frame reached the segmenter.
+            if not segmenter.is_recording:
+                state.set_recording(False)
+            # A muted mic must not stay recording either: paused
+            # frames never reach the segmenter, so an utterance
+            # open at mute time would freeze in "transcribing…"
+            # until unmute. Mute is the hardest end-of-turn signal
+            # there is — close the segment NOW with the audio it
+            # already holds. Only for the user's explicit mute:
+            # the transient echo-pause during playback must not
+            # cut a PTT barge-in recording short.
+            if segmenter.is_recording and state.user_muted:
+                _log("[recording] closed by mic mute")
+                state.add_event("recording_done", "closed by mic mute")
+                self._finalize_open_segment()
+            return
+        # Live level for the dashboard oscilloscope: frame RMS in
+        # 0..1, scaled so normal speech lands around 0.2-0.8.
+        rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
+        state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
+        if state.realtime_agent:
+            # A real-time session owns the mic: its real-time model hears
+            # these frames instead of the transcriber, or every word
+            # would reach the reasoning model twice. The level above
+            # keeps moving - you see you are heard. A turn open when
+            # the session began is delivered now.
+            if segmenter.is_recording:
+                _log("[recording] closed — a real-time session took the mic")
+                state.add_event("recording_done", "closed — a real-time session took the mic")
+                self._finalize_open_segment()
+            state.set_recording(False)
+            live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
+            return
+        # Unprepared recognition stays idle, but local speech needs no
+        # cloud key. An in-progress turn retains its captured engine.
+        if not self._recognition_ready and not segmenter.is_recording:
+            state.set_recording(False)
+            return
+        # Scratch-my-words: the cancel hotkey (or /abort-recording)
+        # kills the utterance in progress in ANY mode - audio
+        # dropped, card marked cancelled, stream torn down.
+        if state.consume_recording_abort() and segmenter.is_recording:
+            segmenter.discard()
+            state.set_recording(False)
+            if self._stream is not None:
+                self._stream.abort()
+                self._stream = None
+            if self._current_utterance_id:
+                state.mark_utterance_cancelled(self._current_utterance_id)
+            _log("[recording] scratched by the cancel hotkey")
+            state.add_event("recording_done", "scratched — cancel hotkey")
+            return
+        # A dictation boundary is a hard cut: words said to an agent
+        # before the dictate key must not be pasted, and dictated
+        # words must not reach the agent. Close the open utterance
+        # now, with the audio it holds, under the target it opened with.
+        if segmenter.is_recording and self._current_dictation != dictation:
+            _log("[recording] closed at a dictation boundary")
+            state.add_event("recording_done", "closed — dictation started or ended")
+            self._finalize_open_segment()
+            return
+        # Push-to-talk: the held button IS the turn signal. Idle =
+        # cold mic (nothing captured); held = the utterance never
+        # closes on silence; release = close it right now.
+        ptt_held = ptt and state.ptt_held
+        if ptt and not ptt_held and not segmenter.is_recording:
+            state.set_recording(False)
+            return
+        if ptt_held:
+            segmenter.end_silence_ms_override = PTT_NEVER_CLOSE_MS
+        else:
+            segmenter.end_silence_ms_override = state.end_silence_ms
+            if ptt and segmenter.is_recording:
+                segmenter.request_close()
+        segmenter.max_utterance_ms_override = state.max_utterance_ms
+        segmenter.smart_turn_mode = state.smart_turn_mode
+        segmenter.mic_sensitivity_override = state.mic_sensitivity
+        was_recording = segmenter.is_recording
+        utterance = segmenter.feed(frame)
+        state.set_recording(segmenter.is_recording)
+        if segmenter.is_recording and not was_recording:
+            _log("[recording] user started speaking")
+            state.add_event("recording")
+            self._current_dictation = dictation
+            self._current_utterance_id = state.create_utterance(
+                "user", "recording…", dictation=dictation
+            )
+            try:
+                self._recognition_request = RecognitionRequest.capture(state)
+            except providers.STTError as error:
+                segmenter.discard()
+                state.set_recording(False)
+                state.update_utterance(self._current_utterance_id, status="recognition unavailable")
+                state.add_event("stt_error", str(error)[:200])
+                return
+            if state.mode == "live":
+                self._stream = _start_stream(
+                    segmenter, config, state, self._current_utterance_id, self._recognition_request
+                )
+        elif segmenter.is_recording and self._stream is not None:
+            send_started = time.monotonic()
+            self._stream.send(frame.tobytes())
+            blocked = time.monotonic() - send_started
+            if blocked > SLOW_SEND_LOG_SECONDS:
+                _log(f"[stt] live audio send blocked {blocked:.1f}s (network stall?)")
+        elif was_recording and not segmenter.is_recording:
+            silence_note = (
+                f"{state.end_silence_ms / 1000:.1f}s of silence — closing utterance"
+            )
+            _log(f"[recording] done — {silence_note}")
+            state.add_event("recording_done", silence_note)
+            if utterance is None:
+                if self._stream is not None:
+                    # A short clip may still hold real words — let the
+                    # stream finalize; only truly empty ones are dropped.
+                    self._stt_executor.submit(
+                        _finalize_stream,
+                        self._stream,
+                        config.min_utterance_ms / 1000,
+                        state,
+                        self._current_utterance_id,
+                        self._recognition_request,
+                    )
+                    self._stream = None
+                else:
+                    state.update_utterance(
+                        self._current_utterance_id, status="dropped — too short"
+                    )
+        if utterance is not None:
+            seconds = len(utterance) / config.sample_rate
+            # Archive in BOTH modes: the segmenter hands back the
+            # full utterance even when a live stream transcribed it,
+            # and live mode is precisely where the mangled
+            # transcripts happen - the evidence must cover it.
+            _archive_utterance_audio(
+                self._current_utterance_id,
+                stt.encode_wav(utterance, config.sample_rate),
+            )
+            if self._stream is not None:
+                self._stt_executor.submit(
+                    _finalize_stream, self._stream, seconds, state, self._current_utterance_id, self._recognition_request
+                )
+                self._stream = None
+            else:
+                self._stt_executor.submit(
+                    _transcribe_and_enqueue,
+                    utterance,
+                    config.sample_rate,
+                    state,
+                    self._current_utterance_id,
+                    self._recognition_request,
+                )
+
+    def _finalize_open_segment(self) -> None:
+        """Close a turn with the audio it holds when no further frame will arrive."""
+        state, config = self._state, self._config
+        utterance = self._segmenter.flush()
+        state.set_recording(False)
+        if utterance is not None:
+            _archive_utterance_audio(
+                self._current_utterance_id, stt.encode_wav(utterance, config.sample_rate)
+            )
+        if self._stream is not None:
+            seconds = (
+                len(utterance) / config.sample_rate
+                if utterance is not None
+                else config.min_utterance_ms / 1000
+            )
+            self._stt_executor.submit(
+                _finalize_stream, self._stream, seconds, state, self._current_utterance_id, self._recognition_request
+            )
+            self._stream = None
+        elif utterance is not None:
+            self._stt_executor.submit(
+                _transcribe_and_enqueue,
+                utterance,
+                config.sample_rate,
+                state,
+                self._current_utterance_id,
+                self._recognition_request,
+            )
+        else:
+            state.update_utterance(
+                self._current_utterance_id, status="dropped — too short"
+            )
+
+
 def run(config: VadConfig | None = None) -> None:
     config = config or VadConfig()
     port = int(os.environ.get(PORT_ENV_VAR, str(DEFAULT_PORT)))
@@ -629,9 +879,9 @@ def run(config: VadConfig | None = None) -> None:
     server = start_http_api(state, port)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
-    segmenter = UtteranceSegmenter(config)
     frames: StampedFrames[np.ndarray] = StampedFrames()
     stt_executor = ThreadPoolExecutor(max_workers=1)
+    capture = NativeCapture(state, config, stt_executor)
     # Push dashboard snapshots independently of native audio capture.
     from noisy_studio.listener.http_api import state_snapshot
 
@@ -653,33 +903,11 @@ def run(config: VadConfig | None = None) -> None:
     stall_streak = 0  # consecutive reopens that never produced a frame
     try:
         try:
-            current_utterance_id = 0
-            current_dictation = 0  # dictation session of the open utterance
-            recognition_request: RecognitionRequest | None = None
-            stream: providers.STTStreamSession | None = None
-            recognition_ready = False
-            recognition_check_at = 0.0
-
             def reopen_input(reason: str, kind: str = "mic") -> None:
-                nonlocal active_input, active_device, wanted_device, last_pick_retry, segmenter, stream
+                nonlocal active_input, active_device, wanted_device, last_pick_retry
                 _log(f"[mic] {reason} — reopening input stream")
                 state.add_event(kind, f"input reopened: {reason}")
-                # New stream = new acoustics: the adaptive noise floor
-                # calibrated on the old device is void — a dead device's
-                # digital silence anchors it near zero, after which every
-                # ambient sound reads as speech and the utterance never
-                # closes. Fresh segmenter - but the words already said are
-                # kept: the open utterance closes with the audio it holds
-                # (dropping it lost whole messages, 24 since October).
-                if segmenter.is_recording:
-                    _log("[recording] closed — input reopened")
-                    state.add_event("recording_done", "closed — input reopened")
-                    finalize_open_segment()
-                if stream is not None:
-                    stream.abort()
-                    stream = None
-                segmenter = UtteranceSegmenter(config)
-                state.set_recording(False)
+                capture.reset_input()
                 released = True
                 if active_input is not None:  # No stream while native hardware is unavailable
                     old_input, active_input = active_input, None
@@ -728,40 +956,6 @@ def run(config: VadConfig | None = None) -> None:
                 last_pick_retry = time.monotonic()
                 frames.restart()
 
-            def finalize_open_segment() -> None:
-                """Close the in-progress utterance NOW with the audio it
-                holds when capture stops and no further frame will arrive."""
-                nonlocal stream
-                utterance = segmenter.flush()
-                state.set_recording(False)
-                if utterance is not None:
-                    _archive_utterance_audio(
-                        current_utterance_id, stt.encode_wav(utterance, config.sample_rate)
-                    )
-                if stream is not None:
-                    seconds = (
-                        len(utterance) / config.sample_rate
-                        if utterance is not None
-                        else config.min_utterance_ms / 1000
-                    )
-                    stt_executor.submit(
-                        _finalize_stream, stream, seconds, state, current_utterance_id, recognition_request
-                    )
-                    stream = None
-                elif utterance is not None:
-                    stt_executor.submit(
-                        _transcribe_and_enqueue,
-                        utterance,
-                        config.sample_rate,
-                        state,
-                        current_utterance_id,
-                        recognition_request,
-                    )
-                else:
-                    state.update_utterance(
-                        current_utterance_id, status="dropped — too short"
-                    )
-
             while True:
                 try:
                     frame, frame_gap = frames.get(timeout=FRAME_WAIT_SECONDS)
@@ -788,7 +982,7 @@ def run(config: VadConfig | None = None) -> None:
                 if (
                     active_device != state.input_device
                     and now - last_pick_retry >= PICK_RETRY_SECONDS
-                    and not segmenter.is_recording
+                    and not capture.is_recording
                 ):
                     # Running on the fallback while the user's pick is
                     # missing: try the pick again - it comes back by itself
@@ -802,181 +996,7 @@ def run(config: VadConfig | None = None) -> None:
                 if frame_gap > AUDIO_GAP_REOPEN_SECONDS:
                     reopen_input(f"{frame_gap:.0f}s audio gap (sleep/device change?)")
                     continue
-                if now >= recognition_check_at:
-                    recognition_ready = providers.direction_ready('stt')
-                    recognition_check_at = now + RECOGNITION_READY_CHECK_SECONDS
-                # Dictate anywhere drives the same lease as toggle-to-talk,
-                # whatever the detection mode: the key, not the VAD, says
-                # when a dictation starts and ends.
-                dictation = state.dictation_session
-                ptt = state.detection_mode == "ptt" or bool(dictation)
-                if (
-                    state.paused
-                    and not state.user_muted
-                    and ptt
-                    and state.ptt_held
-                ):
-                    # Echo mute vs a HELD key: the key wins (#61, #64).
-                    if _ptt_barge_in(state, dictating=bool(dictation)):
-                        _log("[recording] push-to-talk interrupted the agent")
-                        state.add_event("barge_in", "push-to-talk interrupted the agent's speech")
-                if state.paused:
-                    # A muted mic isn't listening — the oscilloscope must
-                    # flatline instead of showing our own playback echo.
-                    state.set_mic_level(0.0)
-                    # And it must never CLAIM to be recording (#61): the UI
-                    # read a stale flag while no frame reached the segmenter.
-                    if not segmenter.is_recording:
-                        state.set_recording(False)
-                    # A muted mic must not stay recording either: paused
-                    # frames never reach the segmenter, so an utterance
-                    # open at mute time would freeze in "transcribing…"
-                    # until unmute. Mute is the hardest end-of-turn signal
-                    # there is — close the segment NOW with the audio it
-                    # already holds. Only for the user's explicit mute:
-                    # the transient echo-pause during playback must not
-                    # cut a PTT barge-in recording short.
-                    if segmenter.is_recording and state.user_muted:
-                        _log("[recording] closed by mic mute")
-                        state.add_event("recording_done", "closed by mic mute")
-                        finalize_open_segment()
-                    continue
-                # Live level for the dashboard oscilloscope: frame RMS in
-                # 0..1, scaled so normal speech lands around 0.2-0.8.
-                rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
-                state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
-                if state.realtime_agent:
-                    # A real-time session owns the mic: its real-time model hears
-                    # these frames instead of the transcriber, or every word
-                    # would reach the reasoning model twice. The level above
-                    # keeps moving - you see you are heard. A turn open when
-                    # the session began is delivered now.
-                    if segmenter.is_recording:
-                        _log("[recording] closed — a real-time session took the mic")
-                        state.add_event("recording_done", "closed — a real-time session took the mic")
-                        finalize_open_segment()
-                    state.set_recording(False)
-                    live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
-                    continue
-                # Unprepared recognition stays idle, but local speech needs no
-                # cloud key. An in-progress turn retains its captured engine.
-                if not recognition_ready and not segmenter.is_recording:
-                    state.set_recording(False)
-                    continue
-                # Scratch-my-words: the cancel hotkey (or /abort-recording)
-                # kills the utterance in progress in ANY mode - audio
-                # dropped, card marked cancelled, stream torn down.
-                if state.consume_recording_abort() and segmenter.is_recording:
-                    segmenter.discard()
-                    state.set_recording(False)
-                    if stream is not None:
-                        stream.abort()
-                        stream = None
-                    if current_utterance_id:
-                        state.mark_utterance_cancelled(current_utterance_id)
-                    _log("[recording] scratched by the cancel hotkey")
-                    state.add_event("recording_done", "scratched — cancel hotkey")
-                    continue
-                # A dictation boundary is a hard cut: words said to an agent
-                # before the dictate key must not be pasted, and dictated
-                # words must not reach the agent. Close the open utterance
-                # now, with the audio it holds, under the target it opened with.
-                if segmenter.is_recording and current_dictation != dictation:
-                    _log("[recording] closed at a dictation boundary")
-                    state.add_event("recording_done", "closed — dictation started or ended")
-                    finalize_open_segment()
-                    continue
-                # Push-to-talk: the held button IS the turn signal. Idle =
-                # cold mic (nothing captured); held = the utterance never
-                # closes on silence; release = close it right now.
-                ptt_held = ptt and state.ptt_held
-                if ptt and not ptt_held and not segmenter.is_recording:
-                    state.set_recording(False)
-                    continue
-                if ptt_held:
-                    segmenter.end_silence_ms_override = PTT_NEVER_CLOSE_MS
-                else:
-                    segmenter.end_silence_ms_override = state.end_silence_ms
-                    if ptt and segmenter.is_recording:
-                        segmenter.request_close()
-                segmenter.max_utterance_ms_override = state.max_utterance_ms
-                segmenter.smart_turn_mode = state.smart_turn_mode
-                segmenter.mic_sensitivity_override = state.mic_sensitivity
-                was_recording = segmenter.is_recording
-                utterance = segmenter.feed(frame)
-                state.set_recording(segmenter.is_recording)
-                if segmenter.is_recording and not was_recording:
-                    _log("[recording] user started speaking")
-                    state.add_event("recording")
-                    current_dictation = dictation
-                    current_utterance_id = state.create_utterance(
-                        "user", "recording…", dictation=dictation
-                    )
-                    try:
-                        recognition_request = RecognitionRequest.capture(state)
-                    except providers.STTError as error:
-                        segmenter.discard()
-                        state.set_recording(False)
-                        state.update_utterance(current_utterance_id, status="recognition unavailable")
-                        state.add_event("stt_error", str(error)[:200])
-                        continue
-                    if state.mode == "live":
-                        stream = _start_stream(
-                            segmenter, config, state, current_utterance_id, recognition_request
-                        )
-                elif segmenter.is_recording and stream is not None:
-                    send_started = time.monotonic()
-                    stream.send(frame.tobytes())
-                    blocked = time.monotonic() - send_started
-                    if blocked > SLOW_SEND_LOG_SECONDS:
-                        _log(f"[stt] live audio send blocked {blocked:.1f}s (network stall?)")
-                elif was_recording and not segmenter.is_recording:
-                    silence_note = (
-                        f"{state.end_silence_ms / 1000:.1f}s of silence — closing utterance"
-                    )
-                    _log(f"[recording] done — {silence_note}")
-                    state.add_event("recording_done", silence_note)
-                    if utterance is None:
-                        if stream is not None:
-                            # A short clip may still hold real words — let the
-                            # stream finalize; only truly empty ones are dropped.
-                            stt_executor.submit(
-                                _finalize_stream,
-                                stream,
-                                config.min_utterance_ms / 1000,
-                                state,
-                                current_utterance_id,
-                                recognition_request,
-                            )
-                            stream = None
-                        else:
-                            state.update_utterance(
-                                current_utterance_id, status="dropped — too short"
-                            )
-                if utterance is not None:
-                    seconds = len(utterance) / config.sample_rate
-                    # Archive in BOTH modes: the segmenter hands back the
-                    # full utterance even when a live stream transcribed it,
-                    # and live mode is precisely where the mangled
-                    # transcripts happen - the evidence must cover it.
-                    _archive_utterance_audio(
-                        current_utterance_id,
-                        stt.encode_wav(utterance, config.sample_rate),
-                    )
-                    if stream is not None:
-                        stt_executor.submit(
-                            _finalize_stream, stream, seconds, state, current_utterance_id, recognition_request
-                        )
-                        stream = None
-                    else:
-                        stt_executor.submit(
-                            _transcribe_and_enqueue,
-                            utterance,
-                            config.sample_rate,
-                            state,
-                            current_utterance_id,
-                            recognition_request,
-                        )
+                capture.feed(frame, now)
         except KeyboardInterrupt:
             _log("\nnoisy-studio-listener: stopping")
         finally:
