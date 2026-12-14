@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from noisy_studio.listener import http_api
+from noisy_studio.listener import http_api, settings
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.state import ListenerState
 
@@ -18,6 +18,11 @@ class _Listener:
         return {"configured": True, "permission": "granted", "armed": True, "bindings": {}, "problems": {}}
 
 
+def _apply_hotkeys(state, patch):
+    result = settings.update(state, http_api.SETTINGS_FILE, {"hotkeys": patch})
+    return result["hotkeys"], result["hotkey_problems"]
+
+
 def _state():
     st = ListenerState()
     st.hotkey_listener = _Listener()
@@ -26,15 +31,15 @@ def _state():
 
 def test_patch_merges_and_rearms_with_prompt_allowed():
     st = _state()
-    stored, problems = http_api._apply_hotkeys(st, {"hold": "f8", "tab1": "F1"})
+    stored, problems = _apply_hotkeys(st, {"hold": "f8", "tab1": "F1"})
     assert stored == {"hold": "f8", "tab1": "F1"} and problems == {}
     assert st.hotkey_listener.calls[-1] == ({"hold": "f8", "tab1": "F1"}, True)
 
 
 def test_colliding_chord_is_refused_and_the_old_binding_survives():
     st = _state()
-    http_api._apply_hotkeys(st, {"hold": "F8", "tab1": "F1"})
-    stored, problems = http_api._apply_hotkeys(st, {"tab1": "F8"})
+    _apply_hotkeys(st, {"hold": "F8", "tab1": "F1"})
+    stored, problems = _apply_hotkeys(st, {"tab1": "F8"})
     assert stored == {"hold": "F8", "tab1": "F1"}          # F1 kept, F8 not taken
     assert problems["tab1"]["kind"] == "collision" and "hold" in problems["tab1"]["detail"]
     assert "hold" not in problems                            # the holder is not blamed
@@ -42,20 +47,20 @@ def test_colliding_chord_is_refused_and_the_old_binding_survives():
 
 def test_invalid_chord_is_refused():
     st = _state()
-    stored, problems = http_api._apply_hotkeys(st, {"hold": "F99"})
+    stored, problems = _apply_hotkeys(st, {"hold": "F99"})
     assert stored == {"hold": ""} and problems["hold"]["kind"] == "invalid"   # nothing armed, explicit off
 
 
 def test_system_shortcut_is_stored_with_a_warning():
     st = _state()
-    stored, problems = http_api._apply_hotkeys(st, {"toggle": "cmd+space"})
+    stored, problems = _apply_hotkeys(st, {"toggle": "cmd+space"})
     assert stored == {"toggle": "cmd+space"} and problems["toggle"]["kind"] == "system"
 
 
 def test_empty_clears_and_unknown_actions_are_ignored():
     st = _state()
-    http_api._apply_hotkeys(st, {"hold": "F8", "bogus": "F9"})
-    stored, _ = http_api._apply_hotkeys(st, {"hold": ""})
+    _apply_hotkeys(st, {"hold": "F8", "bogus": "F9"})
+    stored, _ = _apply_hotkeys(st, {"hold": ""})
     assert stored == {"hold": ""}                       # explicit off, no bogus action
 
 
@@ -102,8 +107,8 @@ def test_defaults_fill_untouched_actions_but_never_an_explicit_off():
 
 def test_clearing_over_http_is_an_explicit_off():
     st = _state()
-    http_api._apply_hotkeys(st, {"tab1": "F16"})
-    stored, problems = http_api._apply_hotkeys(st, {"tab1": ""})
+    _apply_hotkeys(st, {"tab1": "F16"})
+    stored, problems = _apply_hotkeys(st, {"tab1": ""})
     assert stored["tab1"] == "" and problems == {}
     assert st.hotkey_listener.calls[-1][0]["tab1"] == ""
 
@@ -123,10 +128,10 @@ class _Dictation:
 def test_binding_the_dictate_key_is_the_moment_accessibility_is_requested():
     st = _state()
     st.dictation = _Dictation()
-    http_api._apply_hotkeys(st, {"hold": "F8"})
+    _apply_hotkeys(st, {"hold": "F8"})
     after_other_key = st.dictation.requests
-    http_api._apply_hotkeys(st, {"dictate": "F13"})
-    http_api._apply_hotkeys(st, {"dictate": ""})          # clearing never prompts
+    _apply_hotkeys(st, {"dictate": "F13"})
+    _apply_hotkeys(st, {"dictate": ""})          # clearing never prompts
     assert (after_other_key, st.dictation.requests) == (0, 1)
 
 

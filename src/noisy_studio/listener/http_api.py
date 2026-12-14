@@ -18,7 +18,7 @@ from noisy_studio.harness.hook_gateway import _apply_harness_event, _render_for
 from noisy_studio.harness import hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
-from noisy_studio.listener import stt_lab
+from noisy_studio.listener import settings, stt_lab
 from noisy_studio.listener import live_sessions, pricing, speech
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
@@ -337,44 +337,6 @@ def _dictation_snapshot(state: ListenerState) -> dict:
     return controller.snapshot()
 
 
-def _apply_hotkeys(state: ListenerState, patch: dict[str, str]) -> tuple[dict, dict]:
-    """Merge a hotkey patch (#104). A chord that would collide with another
-    action, or cannot be parsed, is NOT stored - the user sees the problem
-    next to the field and the previous binding survives. System-shortcut
-    warnings are stored and reported. Rearms the tap; a user pick is the
-    one moment macOS may prompt for Input Monitoring (#97)."""
-    from noisy_studio.listener import hotkey as hotkey_mod
-    from noisy_studio.listener import talk_keys
-    from noisy_studio.listener.chords import problems
-
-    known = {a: str(t or "") for a, t in patch.items() if a in hotkey_mod.ACTIONS}
-    current = state.hotkeys
-    proposed = {**current, **known}
-    # A chord a conversation owns as its talk key is taken, like any other.
-    # Talk keys go first, so the action's report says who already has it.
-    found = problems(
-        {**talk_keys.taken_by_conversations(state.conversations), **{a: t for a, t in proposed.items() if t}},
-        talk_keys.display_names(state.conversations),
-    )
-    rejected = {}
-    for action in known:
-        kind = found.get(action, {}).get("kind")
-        if kind in ("collision", "invalid"):
-            rejected[action] = found[action]
-            proposed[action] = current.get(action, "")  # keep what was there
-    stored = state.set_hotkeys(proposed)
-    listener = getattr(state, "hotkey_listener", None)
-    if listener is not None:
-        listener.configure_bindings(stored, may_prompt=True)
-    controller = getattr(state, "dictation", None)
-    if known.get("dictate") and stored.get("dictate") and controller is not None:
-        # Binding the dictate key is the user action that may show the
-        # Accessibility prompt, as picking a key does for Input Monitoring.
-        controller.request_permission()
-    reported = {**problems({a: t for a, t in stored.items() if t}), **rejected}
-    return stored, reported
-
-
 def _apply_talk_key(state: ListenerState, conversation: str, chord: str) -> dict:
     """Set or clear ("") a conversation's own talk key (talk_keys.py) and
     rearm the tap. A refused chord leaves the old key; a chord another
@@ -399,40 +361,10 @@ def _apply_talk_key(state: ListenerState, conversation: str, chord: str) -> dict
 
 
 def save_settings(state: ListenerState) -> None:
-    """Persist tuning that must survive daemon restarts."""
     try:
-        SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        SETTINGS_FILE.write_text(
-            json.dumps(
-                {
-                    "end_silence_ms": state.end_silence_ms,
-                    "realtime_end_silence_ms": state.realtime_end_silence_ms,
-                    "default_speed": state.default_speed,
-                    "keyterms": state.keyterms,
-                    "max_utterance_ms": state.max_utterance_ms,
-                    "mic_sensitivity": state.mic_sensitivity,
-                    "smart_turn": state.smart_turn,
-                    "mode": state.mode,
-                    "tts_mode": state.tts_mode,
-                    "smart_turn_mode": state.smart_turn_mode,
-                    "detection_mode": state.detection_mode,
-                    "ptt_hold_key": state.ptt_hold_key,
-                    "ptt_toggle_key": state.ptt_toggle_key,
-                    "ptt_cancel_key": state.ptt_cancel_key,
-                    "hotkeys": state.hotkeys,
-                    "input_device": state.input_device,
-                    "language": state.language,
-                    "listening_mode": state.listening_mode,
-                    "realtime_idle_minutes": state.realtime_idle_minutes,
-                    "realtime_delivery": state.realtime_delivery,
-                    # The user's conscious pick — a restart must not re-run
-                    # the first-to-register race and reroute their speech.
-                    "active_agent": state.active_agent,
-                }
-            )
-        )
+        settings.save(state, SETTINGS_FILE)
     except OSError:
-        pass
+        state.add_event("settings_error", "Could not save preferences. Check storage and retry.")
 
 
 def _named_agent_labels(state: ListenerState) -> dict:
@@ -1128,76 +1060,16 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     save_characters(state)
                     self._respond({"voice": values["voice"]})
             elif self.path == "/settings":
-                body = self._read_json_body()
-                result = {}
-                if "max_utterance_ms" in body:
-                    try:
-                        result["max_utterance_ms"] = state.set_max_utterance_ms(body["max_utterance_ms"])
-                    except (ValueError, TypeError, OverflowError):
-                        self._respond({"error": "max_utterance_ms must be a number"}, status=400)
-                        return
-                if "end_silence_ms" in body:
-                    result["end_silence_ms"] = state.set_end_silence_ms(
-                        body["end_silence_ms"]
-                    )
-                if "realtime_end_silence_ms" in body:
-                    result["realtime_end_silence_ms"] = state.set_realtime_end_silence_ms(
-                        body["realtime_end_silence_ms"]
-                    )
-                if "keyterms" in body:
-                    result["keyterms"] = state.set_keyterms(body["keyterms"])
-                if "default_speed" in body:
-                    try:
-                        result["default_speed"] = state.set_default_speed(body["default_speed"])
-                    except (ValueError, TypeError, OverflowError):
-                        self._respond({"error": "default_speed must be a number"}, status=400)
-                        return
-                if "mic_sensitivity" in body:
-                    result["mic_sensitivity"] = state.set_mic_sensitivity(
-                        body["mic_sensitivity"]
-                    )
-                if "smart_turn" in body:
-                    result["smart_turn"] = state.set_smart_turn(body["smart_turn"])
-                if body.get("tts_mode") in ("batch", "live"):
-                    state.set_tts_mode(body["tts_mode"])
-                    result["tts_mode"] = body["tts_mode"]
-                legacy = {"ptt_hold_key": "hold", "ptt_toggle_key": "toggle", "ptt_cancel_key": "scratch"}
-                if "hotkeys" in body or any(k in body for k in legacy):
-                    # {action: chord text}; the legacy three keys map onto it.
-                    patch = {legacy[k]: body[k] for k in legacy if isinstance(body.get(k), str)}
-                    if isinstance(body.get("hotkeys"), dict):
-                        patch.update({str(a): str(t or "") for a, t in body["hotkeys"].items()})
-                    result["hotkeys"], result["hotkey_problems"] = _apply_hotkeys(state, patch)
-                    result["ptt_hold_key"] = state.ptt_hold_key
-                    result["ptt_toggle_key"] = state.ptt_toggle_key
-                    result["ptt_cancel_key"] = state.ptt_cancel_key
-                if body.get("smart_turn_mode") in ("soft", "hard"):
-                    result["smart_turn_mode"] = state.set_smart_turn_mode(
-                        body["smart_turn_mode"]
-                    )
-                if body.get("detection_mode") in ("auto", "ptt"):
-                    result["detection_mode"] = state.set_detection_mode(
-                        body["detection_mode"]
-                    )
-                    if result["detection_mode"] == "auto":
-                        state.release_ptt()  # leaving PTT never leaves a stale hold
-                if "language" in body:
-                    result["language"] = state.set_language(str(body["language"]))
-                if "input_device" in body:
-                    result["input_device"] = state.set_input_device(str(body["input_device"]))
-                if "realtime_idle_minutes" in body:
-                    try:
-                        result["realtime_idle_minutes"] = state.set_realtime_idle_minutes(body["realtime_idle_minutes"])
-                    except (ValueError, TypeError, OverflowError):
-                        self._respond({"error": "realtime_idle_minutes must be a number"}, status=400)
-                        return
-                if "realtime_delivery" in body:
-                    result["realtime_delivery"] = state.set_realtime_delivery(str(body["realtime_delivery"]))
-                if result:
-                    save_settings(state)
-                    self._respond(result)
+                try:
+                    result = settings.update(state, SETTINGS_FILE, self._read_json_body())
+                except ValueError as error:
+                    self._respond({"error": str(error)}, status=400)
+                except OSError:
+                    message = "Could not save settings. Check storage and retry."
+                    state.add_event("settings_error", message)
+                    self._respond({"error": message}, status=503)
                 else:
-                    self._respond({"error": "no known setting in body"}, status=400)
+                    self._respond(result)
             elif self.path == "/speech-settings":
                 from noisy_studio.providers import selection
                 body = self._read_json_body()
