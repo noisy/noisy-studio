@@ -15,7 +15,9 @@ from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning
-from noisy_studio.listener.turn_machine import ClipAction, MicState, agent_interrupt, mic_step, user_interrupt
+from noisy_studio.listener.turn_machine import (
+    ClipAction, MicState, agent_interrupt, mic_step, user_interrupt, user_turn_wait_seconds,
+)
 from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
@@ -138,17 +140,6 @@ class Transcript:
 
     def speech(self) -> Speech:
         return Speech(self.utterance_id, self.addressee, self.text, self.timestamp)
-
-
-def user_turn_wait_seconds(
-    recording: bool, lease_remaining: float, seconds_since_end: float, grace_s: float,
-) -> float | None:
-    """None waits for capture, a duration waits for lease/grace, zero may play."""
-    if recording:
-        return None
-    if lease_remaining > 0:
-        return lease_remaining
-    return max(0.0, grace_s - seconds_since_end)
 
 
 # Statuses of a dictation utterance whose words are not in the app yet.

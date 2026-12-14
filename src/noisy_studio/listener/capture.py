@@ -10,7 +10,7 @@ import numpy as np
 from noisy_studio import providers
 from noisy_studio.listener import live_sessions, stt
 from noisy_studio.listener.state import ListenerState
-from noisy_studio.listener.turn_machine import MicState
+from noisy_studio.listener.turn_machine import FrameRoute, MicState, TurnAction, frame_route, turn_step
 from noisy_studio.listener.vad import UtteranceSegmenter, VadConfig
 
 # Display gain for the dashboard mic level: int16 speech RMS is small
@@ -95,74 +95,73 @@ class NativeCapture:
         # Sample again after stopping playback. Keep this very frame unless
         # the user muted or playback claimed the mic in the meantime (#61, #64).
         mic = state.mic_state()
-        if mic is not MicState.LISTENING:
+        if mic is MicState.LISTENING:
+            rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
+            state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
+        else:
             state.set_mic_level(0.0)
-            if not segmenter.is_recording:
+
+        route = frame_route(
+            mic, recording=segmenter.is_recording,
+            realtime=mic is MicState.LISTENING and bool(state.realtime_agent),
+            ready=self._recognition_ready,
+        )
+        match route:
+            case FrameRoute.HOLD:
+                return
+            case FrameRoute.IDLE:
                 state.set_recording(False)
-            elif mic is MicState.MUTED:
-                # Only explicit mute ends the turn. Echo pause holds it open.
+            case FrameRoute.FINISH_MUTED:
                 _log("[recording] closed by mic mute")
                 state.add_event("recording_done", "closed by mic mute")
                 self._finalize_open_segment()
-            return
-        # Live level for the dashboard oscilloscope: frame RMS in
-        # 0..1, scaled so normal speech lands around 0.2-0.8.
-        rms = float(np.sqrt(np.mean((frame / 32768.0) ** 2)))
-        state.set_mic_level(min(1.0, rms * MIC_LEVEL_GAIN))
-        if state.realtime_agent:
-            # A real-time session owns the mic: its real-time model hears
-            # these frames instead of the transcriber, or every word
-            # would reach the reasoning model twice. The level above
-            # keeps moving - you see you are heard. A turn open when
-            # the session began is delivered now.
-            if segmenter.is_recording:
-                _log("[recording] closed — a real-time session took the mic")
-                state.add_event("recording_done", "closed — a real-time session took the mic")
+            case FrameRoute.REALTIME:
+                if segmenter.is_recording:
+                    _log("[recording] closed — a real-time session took the mic")
+                    state.add_event("recording_done", "closed — a real-time session took the mic")
+                    self._finalize_open_segment()
+                state.set_recording(False)
+                live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
+            case FrameRoute.LOCAL:
+                self._feed_local(frame, dictation, ptt)
+
+    def _feed_local(self, frame: np.ndarray, dictation: int, ptt: bool) -> None:
+        state, segmenter = self._state, self._segmenter
+        # Always consume an idle cancel here so it cannot scratch the next turn.
+        action = turn_step(
+            recording=segmenter.is_recording,
+            abort=state.consume_recording_abort(),
+            dictation_changed=self._current_dictation != dictation,
+            ptt=ptt, held=ptt and state.ptt_held,
+        )
+        match action:
+            case TurnAction.CANCEL:
+                segmenter.discard()
+                state.set_recording(False)
+                if self._stream is not None:
+                    self._stream.abort()
+                    self._stream = None
+                if self._current_utterance_id:
+                    state.mark_utterance_cancelled(self._current_utterance_id)
+                _log("[recording] scratched by the cancel hotkey")
+                state.add_event("recording_done", "scratched — cancel hotkey")
+            case TurnAction.CUT_AT_DICTATION_BOUNDARY:
+                _log("[recording] closed at a dictation boundary")
+                state.add_event("recording_done", "closed — dictation started or ended")
                 self._finalize_open_segment()
-            state.set_recording(False)
-            live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
-            return
-        # Unprepared recognition stays idle, but local speech needs no
-        # cloud key. An in-progress turn retains its captured engine.
-        if not self._recognition_ready and not segmenter.is_recording:
-            state.set_recording(False)
-            return
-        # Scratch-my-words: the cancel hotkey (or /abort-recording)
-        # kills the utterance in progress in ANY mode - audio
-        # dropped, card marked cancelled, stream torn down.
-        if state.consume_recording_abort() and segmenter.is_recording:
-            segmenter.discard()
-            state.set_recording(False)
-            if self._stream is not None:
-                self._stream.abort()
-                self._stream = None
-            if self._current_utterance_id:
-                state.mark_utterance_cancelled(self._current_utterance_id)
-            _log("[recording] scratched by the cancel hotkey")
-            state.add_event("recording_done", "scratched — cancel hotkey")
-            return
-        # A dictation boundary is a hard cut: words said to an agent
-        # before the dictate key must not be pasted, and dictated
-        # words must not reach the agent. Close the open utterance
-        # now, with the audio it holds, under the target it opened with.
-        if segmenter.is_recording and self._current_dictation != dictation:
-            _log("[recording] closed at a dictation boundary")
-            state.add_event("recording_done", "closed — dictation started or ended")
-            self._finalize_open_segment()
-            return
-        # Push-to-talk: the held button IS the turn signal. Idle =
-        # cold mic (nothing captured); held = the utterance never
-        # closes on silence; release = close it right now.
-        ptt_held = ptt and state.ptt_held
-        if ptt and not ptt_held and not segmenter.is_recording:
-            state.set_recording(False)
-            return
-        if ptt_held:
-            segmenter.end_silence_ms_override = PTT_NEVER_CLOSE_MS
-        else:
-            segmenter.end_silence_ms_override = state.end_silence_ms
-            if ptt and segmenter.is_recording:
-                segmenter.request_close()
+            case TurnAction.IGNORE:
+                state.set_recording(False)
+            case TurnAction.AUTO | TurnAction.HOLD_PTT | TurnAction.RELEASE_PTT:
+                segmenter.end_silence_ms_override = (
+                    PTT_NEVER_CLOSE_MS if action is TurnAction.HOLD_PTT else state.end_silence_ms
+                )
+                if action is TurnAction.RELEASE_PTT:
+                    # A release requests closure. Feed this frame and let the silence gate decide.
+                    segmenter.request_close()
+                self._feed_segmenter(frame, dictation)
+
+    def _feed_segmenter(self, frame: np.ndarray, dictation: int) -> None:
+        state, config, segmenter = self._state, self._config, self._segmenter
         segmenter.max_utterance_ms_override = state.max_utterance_ms
         segmenter.smart_turn_mode = state.smart_turn_mode
         segmenter.mic_sensitivity_override = state.mic_sensitivity
