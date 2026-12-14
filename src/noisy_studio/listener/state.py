@@ -1064,6 +1064,14 @@ class ListenerState:
         with self._lock:
             return self._utterances.snapshot(self._utterance_seq)
 
+    def snapshot_for_restart(self) -> dict:
+        """Capture cards and the queue at one point, before serialization or I/O."""
+        with self._lock:
+            saved = self._utterances.snapshot(self._utterance_seq)
+            pending = list(self._transcripts)  # immutable Transcript instances
+        saved["pending"] = [asdict(t) for t in pending]
+        return saved
+
     def history_trimmed(self) -> dict[str, int]:
         with self._lock:
             return dict(self._utterances.trimmed)
