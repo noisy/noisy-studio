@@ -18,8 +18,9 @@ async function post(path: string, body: object): Promise<void> {
   if (!response.ok) throw new Error(`POST ${path} → HTTP ${response.status}`);
 }
 
-async function postJson<T>(path: string, body: object): Promise<T> {
-  const response = await fetch(path, { method: "POST", body: JSON.stringify(body) });
+async function postJson<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
+  const init = { method: "POST", body: JSON.stringify(body) };
+  const response = await fetch(path, signal ? { ...init, signal } : init);
   if (!response.ok) throw new Error(`POST ${path} → HTTP ${response.status}`);
   return response.json() as Promise<T>;
 }
@@ -105,12 +106,23 @@ export async function getDevices(): Promise<InputDevice[]> {
   return body.devices;
 }
 
+/** A switch the daemon has not answered by then counts as failed. The
+ *  dashboard sends switches one at a time, so a request that never settled
+ *  would hold every later click back, with no error shown. */
+export const SWITCH_TIMEOUT_MS = 5_000;
+
+function timeoutSignal(ms: number): AbortSignal {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new DOMException("no answer", "TimeoutError")), ms);
+  return controller.signal;
+}
+
 /** Returns the agent the daemon ACTUALLY made active, which is not always
  *  the one asked for - the caller must reconcile against it rather than
  *  assume the request won. */
 export async function setActiveAgent(name: string): Promise<string | null> {
   const body = await postJson<{ active_agent: string | null }>(
-    "/active-agent", { name },
+    "/active-agent", { name }, timeoutSignal(SWITCH_TIMEOUT_MS),
   );
   return body.active_agent ?? null;
 }

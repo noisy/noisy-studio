@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import type { DaemonState } from "./useDaemonState";
 import { resetDaemonState, useDaemonState } from "./useDaemonState";
+import { SWITCH_TIMEOUT_MS } from "../api/client";
 
 const STATUS = {
   active_agent: "agent-a",
@@ -223,10 +224,10 @@ describe("useDaemonState", () => {
     state.selectAgent("agent-b");
 
     expect(state.viewedAgent.value).toBe("agent-b"); // optimistic preview
-    expect(fetchMock).toHaveBeenCalledWith("/active-agent", {
+    expect(fetchMock).toHaveBeenCalledWith("/active-agent", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ name: "agent-b" }),
-    });
+    }));
     await flush();
     await vi.advanceTimersByTimeAsync(400);
     await flush();
@@ -264,6 +265,42 @@ describe("useDaemonState", () => {
     await vi.advanceTimersByTimeAsync(400);
     await flush();
     expect(state.viewedAgent.value).toBe("agent-a");
+    unmount();
+  });
+
+  it("gives up on a switch the daemon never answers, and sends the next click", async () => {
+    let active = "agent-a";
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.startsWith("/status")) return Promise.resolve(jsonResponse({ ...STATUS, active_agent: active }));
+        if (url.startsWith("/active-agent")) {
+          const name = JSON.parse(String(init?.body)).name;
+          asked.push(name);
+          if (name === "agent-b") {
+            return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+          }
+          active = name;
+          return Promise.resolve(jsonResponse({ active_agent: active }));
+        }
+        if (url.startsWith("/utterances")) return Promise.resolve(jsonResponse({ utterances: [] }));
+        if (url.startsWith("/events")) return Promise.resolve(jsonResponse({ events: [] }));
+        return Promise.resolve(jsonResponse({ character: {} }));
+      }),
+    );
+
+    const { state, unmount } = mountComposable();
+    await flush();
+    state.selectAgent("agent-b"); // the daemon never answers this one
+    state.selectAgent("agent-c");
+    await flush();
+    expect(asked).toEqual(["agent-b"]);
+
+    await vi.advanceTimersByTimeAsync(SWITCH_TIMEOUT_MS);
+    await flush();
+    expect(asked).toEqual(["agent-b", "agent-c"]);
+    expect(state.viewedAgent.value).toBe("agent-c");
     unmount();
   });
 
@@ -394,5 +431,84 @@ describe("useDaemonState over the state stream", () => {
     await vi.advanceTimersByTimeAsync(5000);
 
     expect([FakeSocket.opened.length, FakeSocket.opened[0].closed]).toEqual([1, true]);
+  });
+});
+
+describe("voice recipient synchronization", () => {
+  function daemon(switchAgent: (name: string) => Promise<string>, readStatus = async () => STATUS) {
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/status") return jsonResponse(await readStatus());
+      if (url === "/active-agent") {
+        const name = JSON.parse(String(init?.body)).name;
+        return jsonResponse({ active_agent: await switchAgent(name) });
+      }
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [] });
+      if (url.startsWith("/events")) return jsonResponse({ events: [] });
+      return jsonResponse({ character: {} });
+    });
+    return mountComposable();
+  }
+
+  it.each(["agent-a", "agent-b"])("reconciles a lost reply with %s even on a quiet stream", async (active) => {
+    let current = STATUS;
+    const { state, unmount } = daemon(async () => {
+      current = { ...STATUS, active_agent: active };
+      throw new Error("lost reply");
+    }, async () => current);
+    await flush();
+    FakeSocket.opened[0].deliver({ type: "snapshot", v: 2, seq: 1, status: STATUS, utterances: [] });
+    state.selectAgent("agent-b");
+    await flush();
+
+    expect([state.viewedAgent.value, state.utterancesFor.value, state.status.value?.active_agent,
+      state.errors.value.at(-1)?.kind]).toEqual([active, active, active, "tab_switch_failed"]);
+    unmount();
+  });
+
+  it("serializes clicks and skips superseded requests", async () => {
+    let finish!: () => void;
+    const send = vi.fn((name: string) => new Promise<string>(resolve => { finish = () => resolve(name); }));
+    const { state, unmount } = daemon(send);
+    await flush();
+    state.selectAgent("agent-b");
+    state.selectAgent("agent-c");
+    state.selectAgent("agent-a");
+    expect(send.mock.calls).toEqual([["agent-b"]]);
+    finish();
+    await flush();
+    expect([send.mock.calls, state.viewedAgent.value]).toEqual([[["agent-b"], ["agent-a"]], "agent-a"]);
+    finish();
+    await flush();
+    expect(state.viewedAgent.value).toBe("agent-a");
+    unmount();
+  });
+
+  it("keeps a switch made in another window while the local reply is in flight", async () => {
+    let finish!: () => void;
+    const { state, unmount } = daemon(name => new Promise(resolve => { finish = () => resolve(name); }));
+    await flush();
+    const socket = FakeSocket.opened[0];
+    socket.deliver({ type: "snapshot", v: 2, seq: 1, status: STATUS, utterances: [] });
+    state.selectAgent("agent-b");
+    socket.deliver({ type: "patch", v: 2, seq: 2, status: [[["active_agent"], "agent-b"]] });
+    socket.deliver({ type: "patch", v: 2, seq: 3, status: [[["active_agent"], "agent-a"]] });
+    finish();
+    await flush();
+
+    expect([state.viewedAgent.value, state.utterancesFor.value]).toEqual(["agent-a", "agent-a"]);
+    unmount();
+  });
+
+  it("ignores an earlier poll after a newer one has applied", async () => {
+    let finish!: (value: typeof STATUS) => void;
+    const read = vi.fn(async () => ({ ...STATUS, active_agent: "agent-b" }))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { state, unmount } = daemon(async name => name, read);
+    await vi.advanceTimersByTimeAsync(400);
+    finish(STATUS);
+    await flush();
+
+    expect([state.viewedAgent.value, state.status.value?.active_agent]).toEqual(["agent-b", "agent-b"]);
+    unmount();
   });
 });
