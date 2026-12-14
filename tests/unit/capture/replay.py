@@ -53,6 +53,7 @@ class Replay:
         self.executor = Mock()
         self.executor.submit.side_effect = lambda fn, *args: fn(*args)
         self.stop_playback = Mock()
+        self.submit_speech = Mock()
         self.realtime = Mock(agents=[])
         self.dictation = Mock(spec=dictation.Dictation)
 
@@ -125,7 +126,7 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(daemon.live_sessions, "MANAGER", replay.realtime)
     monkeypatch.setattr(playback, "stop_all_players", replay.stop_playback)
     monkeypatch.setattr(daemon.speech, "shutdown", Mock())  # shared across tests
-    monkeypatch.setattr(daemon.speech, "submit", Mock())
+    monkeypatch.setattr(daemon.speech, "submit", replay.submit_speech)
     monkeypatch.setattr(daemon, "_reinitialize_portaudio", Mock())
     guard = Mock()
     guard.run.side_effect = lambda label, operation, **kwargs: (True, operation())

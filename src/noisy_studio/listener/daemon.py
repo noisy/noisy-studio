@@ -38,6 +38,7 @@ from noisy_studio.listener.identity import canonical_identity, is_transcript_pat
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.state_stream import start_state_stream
+from noisy_studio.listener.turn_machine import ClipAction, user_interrupt
 from noisy_studio.listener.vad import VadConfig
 
 STT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_STT_LANGUAGE"
@@ -97,18 +98,11 @@ def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
     """
     from noisy_studio import playback
 
-    clip = state.playing_clip()
+    clip = state.playing_clip() or {}
     playback.stop_all_players()
-    # Whose clip did we cut? Krzysztof's rule (2026-09-13): when the user
-    # talks, everyone goes quiet - but only the ADDRESSEE's message may have
-    # become obsolete by what the user is about to say, so it parks as
-    # UNHEARD (replay or skip). Another agent's message is still valid: it
-    # waits and plays again, from the start, once the user has finished.
-    # Dictation addresses no conversation: every cut clip is still valid
-    # and plays again once the user has finished.
     addressee = None if dictating else state.active_agent
-    owner = (clip or {}).get("agent") or addressee
-    if clip and owner != addressee:
+    owner = clip.get("agent")
+    if user_interrupt(owner=owner, addressee=addressee) is ClipAction.REQUEUE:
         interrupted = state.interrupt_playing_as_unheard("waiting — you were speaking")
         text = str(clip.get("text") or "")
         if interrupted and text:
