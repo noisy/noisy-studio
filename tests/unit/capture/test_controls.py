@@ -78,3 +78,14 @@ def test_realtime_takes_only_new_frames_and_finishes_previous_turn(replay, mode)
         assert replay.streamed == question.tobytes()
     else:
         assert replay.batches == [question.tobytes()]
+
+
+def test_mic_change_keeps_open_turn_and_starts_fresh_on_new_device(replay):
+    first, stale, second = signal(20), signal(1, seed=2), signal(20, seed=3)
+    replay.provider.transcribe.side_effect = ["first", "second"]
+
+    state = replay.run(first, lambda s: s.set_input_device("mic2"), stale, second, silence(75))
+
+    assert replay.batches == [first.tobytes(), second.tobytes() + silence(67).tobytes()]
+    assert [t.text for t in state.drain("agent1")] == ["first", "second"]
+    assert not state.recording

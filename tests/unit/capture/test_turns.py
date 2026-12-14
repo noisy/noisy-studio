@@ -79,3 +79,25 @@ def test_switch_while_recognizing_keeps_original_recipient(replay, mode):
 
     assert state.drain("agent2") == []
     assert [(t.addressee, t.text) for t in state.drain("agent1")] == [("agent1", "for the first tab")]
+
+
+def test_delayed_result_still_belongs_to_first_turn_while_second_is_open(replay):
+    pending = []
+    replay.executor.submit.side_effect = lambda fn, *args: pending.append((fn, args))
+    replay.provider.transcribe.side_effect = ["first", "second"]
+
+    def complete_first(state):
+        assert state.recording
+        fn, args = pending.pop()
+        fn(*args)
+        assert state.recording
+
+    state = replay.run(
+        signal(20), silence(75), lambda s: s.set_active_agent("agent2"),
+        signal(20, seed=2), complete_first, silence(75),
+    )
+    [(fn, args)] = pending
+    fn(*args)
+
+    assert [(t.utterance_id, t.text) for t in state.drain("agent1")] == [(1, "first")]
+    assert [(t.utterance_id, t.text) for t in state.drain("agent2")] == [(2, "second")]

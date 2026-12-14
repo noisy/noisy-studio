@@ -50,8 +50,10 @@ class Replay:
         self.provider.cost_usd.return_value = self.provider.streaming_cost_usd.return_value = 0.0
         self.provider.open_stream.return_value = self.stream
         self.stream.finish.return_value = self.provider.transcribe.return_value = "heard"
+        self.executor = Mock()
+        self.executor.submit.side_effect = lambda fn, *args: fn(*args)
         self.stop_playback = Mock()
-        self.realtime = Mock()
+        self.realtime = Mock(agents=[])
         self.dictation = Mock(spec=dictation.Dictation)
 
     def monotonic(self):
@@ -78,6 +80,7 @@ class Replay:
         return self.state
 
     def _play(self, steps):
+        # Actions change state between frames. Follow them with PCM to exercise the loop.
         self.state.set_mode(self.mode)
         for step in steps:
             if callable(step):
@@ -124,6 +127,9 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(daemon.speech, "shutdown", Mock())  # shared across tests
     monkeypatch.setattr(daemon.speech, "submit", Mock())
     monkeypatch.setattr(daemon, "_reinitialize_portaudio", Mock())
+    guard = Mock()
+    guard.run.side_effect = lambda label, operation, **kwargs: (True, operation())
+    monkeypatch.setattr(daemon, "AudioCallGuard", Mock(return_value=guard))
     monkeypatch.setattr(daemon, "_archive_utterance_audio", Mock())
     monkeypatch.setattr(daemon, "time", replay)
     monkeypatch.setattr(state, "time", replay)
@@ -132,6 +138,4 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(daemon, "StampedFrames", lambda: replay.frames)
     monkeypatch.setattr(providers, "direction_ready", lambda direction: True)
     monkeypatch.setattr(providers, "active_stt", lambda: replay.provider)
-    executor = Mock()
-    executor.submit.side_effect = lambda fn, *args: fn(*args)
-    monkeypatch.setattr(daemon, "ThreadPoolExecutor", Mock(return_value=executor))
+    monkeypatch.setattr(daemon, "ThreadPoolExecutor", Mock(return_value=replay.executor))
