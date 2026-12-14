@@ -8,7 +8,7 @@ import json
 import pytest
 
 from noisy_studio.harness.base import Capabilities, Event, Observation
-from noisy_studio.listener import http_api
+from noisy_studio.listener import http_api, settings
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.http_api import start_http_api
 from noisy_studio.listener.state import ListenerState
@@ -104,7 +104,8 @@ def test_unknown_or_missing_conversation_is_an_error(post):
 def test_a_global_action_cannot_take_a_conversations_talk_key(state):
     state.conversations.set_talk_key("b", "F13")
 
-    stored, problems = http_api._apply_hotkeys(state, {"toggle": "F13"})
+    result = settings.update(state, http_api.SETTINGS_FILE, {"hotkeys": {"toggle": "F13"}})
+    stored, problems = result["hotkeys"], result["hotkey_problems"]
 
     assert (stored, problems) == (
         {"toggle": ""},
