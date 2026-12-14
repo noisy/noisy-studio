@@ -1,4 +1,10 @@
-"""Role-specific lifecycle codes. Text prefixes are for uncoded cards only."""
+"""Role-specific card lifecycle codes. Text prefixes are for uncoded cards only.
+
+A provider receipt can advance a card to a same-named state. Only delivery_state
+is a transport receipt: the card can change again independently (e.g. recovery).
+Live cards use the same display lifecycle but have live=True and never enter
+the delivery queue. Their final text must not trigger a delivery cue.
+"""
 
 _USER = {
     "recording": "recording", "transcribing": "transcribing", "ready": "ready",

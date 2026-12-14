@@ -90,3 +90,9 @@ it("cues an actual delivery when only the code changed", () => {
   expect(detectCues(snapshotUtterances([card]), [delivered], false)).toEqual(["delivered"]);
   expect(detectCues(snapshotUtterances([delivered]), [{ ...delivered, status: "changed" }], false)).toEqual([]);
 });
+
+it("does not announce a final live caption as a queue pickup", () => {
+  const partial = { ...utterance(1, "user", "caption"), live: true, status_code: "transcribing" };
+  const final = { ...partial, status_code: "delivered" };
+  expect(detectCues(snapshotUtterances([partial]), [final], false)).toEqual([]);
+});
