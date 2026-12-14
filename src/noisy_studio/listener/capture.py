@@ -10,6 +10,7 @@ import numpy as np
 from noisy_studio import providers
 from noisy_studio.listener import live_sessions, stt
 from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.turn_machine import MicState
 from noisy_studio.listener.vad import UtteranceSegmenter, VadConfig
 
 # Display gain for the dashboard mic level: int16 speech RMS is small
@@ -87,33 +88,19 @@ class NativeCapture:
         # when a dictation starts and ends.
         dictation = state.dictation_session
         ptt = state.detection_mode == "ptt" or bool(dictation)
-        if (
-            state.paused
-            and not state.user_muted
-            and ptt
-            and state.ptt_held
-        ):
-            # Echo mute vs a HELD key: the key wins (#61, #64).
+        if state.mic_state(ptt=ptt) is MicState.HANDOVER:
             if self._barge_in(bool(dictation)):
                 _log("[recording] push-to-talk interrupted the agent")
                 state.add_event("barge_in", "push-to-talk interrupted the agent's speech")
-        if state.paused:
-            # A muted mic isn't listening — the oscilloscope must
-            # flatline instead of showing our own playback echo.
+        # Sample again after stopping playback. Keep this very frame unless
+        # the user muted or playback claimed the mic in the meantime (#61, #64).
+        mic = state.mic_state()
+        if mic is not MicState.LISTENING:
             state.set_mic_level(0.0)
-            # And it must never CLAIM to be recording (#61): the UI
-            # read a stale flag while no frame reached the segmenter.
             if not segmenter.is_recording:
                 state.set_recording(False)
-            # A muted mic must not stay recording either: paused
-            # frames never reach the segmenter, so an utterance
-            # open at mute time would freeze in "transcribing…"
-            # until unmute. Mute is the hardest end-of-turn signal
-            # there is — close the segment NOW with the audio it
-            # already holds. Only for the user's explicit mute:
-            # the transient echo-pause during playback must not
-            # cut a PTT barge-in recording short.
-            if segmenter.is_recording and state.user_muted:
+            elif mic is MicState.MUTED:
+                # Only explicit mute ends the turn. Echo pause holds it open.
                 _log("[recording] closed by mic mute")
                 state.add_event("recording_done", "closed by mic mute")
                 self._finalize_open_segment()

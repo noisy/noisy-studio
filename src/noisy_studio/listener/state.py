@@ -15,6 +15,7 @@ from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning
+from noisy_studio.listener.turn_machine import MicState, mic_step
 from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
@@ -761,7 +762,10 @@ class ListenerState:
     @property
     def ptt_held(self) -> bool:
         with self._lock:
-            return time.monotonic() - self._ptt_last_hold < PTT_LEASE_SECONDS
+            return self._ptt_held_locked()
+
+    def _ptt_held_locked(self) -> bool:
+        return time.monotonic() - self._ptt_last_hold < PTT_LEASE_SECONDS
 
     @property
     def smart_turn_mode(self) -> str:
@@ -2136,6 +2140,16 @@ class ListenerState:
                         self._paused = True
                     return generation
                 self._turn_cond.wait(timeout=wait_s)
+
+    def mic_state(self, *, ptt: bool = False) -> MicState:
+        """Sample the echo guard, explicit mute and key lease under the same lock."""
+        with self._lock:
+            return mic_step(
+                echo_paused=self._paused,
+                user_muted=self._user_muted,
+                ptt=ptt,
+                held=self._ptt_held_locked(),
+            )
 
     @property
     def paused(self) -> bool:
