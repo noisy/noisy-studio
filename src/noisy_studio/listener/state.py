@@ -15,7 +15,7 @@ from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning
-from noisy_studio.listener.turn_machine import MicState, mic_step
+from noisy_studio.listener.turn_machine import ClipAction, MicState, agent_interrupt, mic_step, user_interrupt
 from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
@@ -153,6 +153,17 @@ def user_turn_wait_seconds(
 
 # Statuses of a dictation utterance whose words are not in the app yet.
 DICTATION_IN_FLIGHT = ("recording", "transcribing", "dictation — inserting")
+
+
+# Preparation only detaches a generation. Its returned operation does all I/O.
+PrepareStop = Callable[[], Callable[[], None]]
+
+
+@dataclass(frozen=True)
+class InterruptedClip:
+    utterance_id: int
+    text: str
+    resume_agent: str | None
 
 
 class ListenerState:
@@ -1926,6 +1937,35 @@ class ListenerState:
         with self._lock:
             return self._playing_utterance_id
 
+    def interrupt_for_user(self, *, dictating: bool, prepare_stop: PrepareStop) -> InterruptedClip:
+        """Bind the resume payload and the cancelled players to one turn."""
+        with self._lock:
+            clip = self._playing_clip_locked() or {}
+            owner = clip.get("agent")
+            addressee = None if dictating else self._active_agent
+            resume = user_interrupt(owner=owner, addressee=addressee) is ClipAction.REQUEUE
+            reason = "waiting — you were speaking" if resume else "interrupted by push-to-talk"
+            cut = self._interrupt_playing_locked(reason, None, "unheard", self._active_agent)
+            result = InterruptedClip(cut, str(clip.get("text") or ""), owner if resume else None)
+            # Same lock order as the playback handoff. Even without a card,
+            # cancel a connecting player and lift the remaining echo guard.
+            stop = prepare_stop()
+            self._paused = False
+            self._turn_cond.notify_all()
+        stop()
+        return result
+
+    def interrupt_for_agent(self, requester: str | None, *, prepare_stop: PrepareStop) -> bool:
+        """Check ownership and detach the old generation before a successor can claim it."""
+        with self._lock:
+            owner = (self._playing_clip_locked() or {}).get("agent")
+            if agent_interrupt(owner=owner, requester=requester) is ClipAction.WAIT:
+                return False
+            self._interrupt_playing_locked("replaced by a newer message", None, "unheard", self._active_agent)
+            stop = prepare_stop()
+        stop()
+        return True
+
     def interrupt_playing_as_unheard(
         self, reason: str, agent: str | None = None, label: str = "unheard"
     ) -> int:
@@ -1941,7 +1981,7 @@ class ListenerState:
 
     def _playing_owner_locked(self) -> str | None:
         """Whose clip is on the speakers (agent-less clips: the active one)."""
-        playing = next((u for u in self._utterances if u["id"] == self._playing_utterance_id), None)
+        playing = self._playing_clip_locked()
         return (playing.get("agent") or self._active_agent) if playing else None
 
     def _cut_silenced_clip_locked(self, owner: str | None, active_then: str | None) -> int:
@@ -1988,13 +2028,13 @@ class ListenerState:
     def playing_clip(self) -> dict | None:
         """A copy of the card on the speakers right now, or None."""
         with self._lock:
-            utterance_id = self._playing_utterance_id
-            if not utterance_id:
-                return None
-            for utterance in self._utterances:
-                if utterance["id"] == utterance_id:
-                    return dict(utterance)
+            clip = self._playing_clip_locked()
+            return dict(clip) if clip else None
+
+    def _playing_clip_locked(self) -> dict | None:
+        if not self._playing_utterance_id:
             return None
+        return next((u for u in self._utterances if u["id"] == self._playing_utterance_id), None)
 
     def consume_interrupted(self, utterance_id: int) -> str | None:
         """Was this clip cut short by the user? Returns its final status once."""

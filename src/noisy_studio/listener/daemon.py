@@ -38,7 +38,6 @@ from noisy_studio.listener.identity import canonical_identity, is_transcript_pat
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.state_stream import start_state_stream
-from noisy_studio.listener.turn_machine import ClipAction, user_interrupt
 from noisy_studio.listener.vad import VadConfig
 
 STT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_STT_LANGUAGE"
@@ -98,22 +97,16 @@ def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
     """
     from noisy_studio import playback
 
-    clip = state.playing_clip() or {}
-    playback.stop_all_players()
-    addressee = None if dictating else state.active_agent
-    owner = clip.get("agent")
-    if user_interrupt(owner=owner, addressee=addressee) is ClipAction.REQUEUE:
-        interrupted = state.interrupt_playing_as_unheard("waiting — you were speaking")
-        text = str(clip.get("text") or "")
-        if interrupted and text:
-            try:
-                speech.submit(state, text, agent=owner, card=False, source_id=interrupted, automatic_resume=True)
-            except Exception:
-                pass  # worst case the card stays unheard and is replayable
-    else:
-        interrupted = state.interrupt_playing_as_unheard("interrupted by push-to-talk")
-    state.set_paused(False)
-    return bool(interrupted)
+    cut = state.interrupt_for_user(dictating=dictating, prepare_stop=playback.prepare_stop_all_players)
+    if cut.utterance_id and cut.resume_agent and cut.text:
+        try:
+            speech.submit(
+                state, cut.text, agent=cut.resume_agent, card=False,
+                source_id=cut.utterance_id, automatic_resume=True,
+            )
+        except Exception:
+            pass  # The card stays unheard and is replayable.
+    return bool(cut.utterance_id)
 
 
 def _load_history(state: ListenerState) -> None:
