@@ -73,3 +73,13 @@ describe("detectCues", () => {
     expect(detectCues(before, burst, false)).toEqual(["claude"]);
   });
 });
+
+it("cues actual pickup after an offline interval, even for an agent named Ready Player", () => {
+  const transcribing = [utterance(1, "user", "transcribing (live)…")];
+  const offline = [utterance(1, "user", "undelivered — no listener on this tab (session offline)")];
+  const delivered = [utterance(1, "user", "delivered to Ready Player")];
+
+  expect(detectCues(snapshotUtterances(transcribing), offline, false)).toEqual([]);
+  expect(detectCues(snapshotUtterances(offline), delivered, false)).toEqual(["delivered"]);
+  expect(detectCues(snapshotUtterances(transcribing), delivered, false)).toEqual(["delivered"]);
+});

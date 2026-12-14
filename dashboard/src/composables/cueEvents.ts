@@ -3,6 +3,7 @@
 The composable feeds consecutive utterance snapshots through detectCues;
 this module only decides WHAT happened — playing sounds is elsewhere. */
 
+import { statusToState } from "../machines/chat";
 import type { Utterance } from "../types";
 
 export type CueName =
@@ -16,11 +17,6 @@ type Snapshot = Map<number, { role: string; status: string }>;
 
 export function snapshotUtterances(utterances: Utterance[]): Snapshot {
   return new Map(utterances.map((u) => [u.id, { role: u.role, status: u.status }]));
-}
-
-function isLive(status: string): boolean {
-  const s = status.toLowerCase();
-  return s.includes("recording") || s.includes("transcribing");
 }
 
 export function detectCues(
@@ -39,14 +35,14 @@ export function detectCues(
     // Live talk is heard as it happens; a blip per sentence would only interrupt it.
     if (u.live) continue;
     const before = previous.get(u.id);
-    const status = u.status.toLowerCase();
     if (u.role === "user") {
-      if (before && isLive(before.status) && status.includes("ready")) {
+      if (!before || before.status === u.status) continue;
+      const from = statusToState("user", before.status);
+      const to = statusToState("user", u.status);
+      if ((from === "recording" || from === "transcribing") && to === "ready") {
         cues.push("committed");
       }
-      if (before && !before.status.includes("delivered") && status.includes("delivered")) {
-        cues.push("delivered");
-      }
+      if (from !== "delivered" && to === "delivered") cues.push("delivered");
     } else if ((u.role === "claude" || u.role === "daemon") && !before) {
       // Skip history backfill: only cue cards that appear while running.
       // Daemon speech (setup confirmations) is an arrival like any other.
