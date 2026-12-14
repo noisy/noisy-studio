@@ -28,7 +28,7 @@ it("follows the turn through a cut even when legacy playback flags linger", asyn
   const status = ref({
     active_agent: "a1", agent_labels: { a1: "Notes", a2: "Review" },
     speaking_agents: ["a1", "a2"], claude_speaking: true,
-    turn: { state: "agent_speaking", owner: "a2" },
+    turn: { state: "agent_speaking", playback_active: true, owner: "a2" },
   } as unknown as DaemonStatus);
   const scope = effectScope();
   scope.run(() => useTabStatus(status));
@@ -41,7 +41,7 @@ it("follows the turn through a cut even when legacy playback flags linger", asyn
     ["muted", true, "muted — Notes"],
     ["idle", false, "Notes — Noisy Studio"],
   ] as const) {
-    status.value = { ...status.value, recording, turn: { state, owner: null } };
+    status.value = { ...status.value, recording, turn: { state, playback_active: false, owner: null } };
     await nextTick();
     expect(document.title).toBe(title);
   }

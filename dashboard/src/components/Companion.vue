@@ -44,6 +44,7 @@ export interface CompanionAgent {
 
 const props = withDefaults(
   defineProps<{
+    playbackActive?: boolean;
     mode?: "claude" | "user" | "on-air" | "handover" | "idle";
     muted?: boolean;
     voiceMuted?: boolean;
@@ -491,7 +492,7 @@ watch(
     <div v-if="tip" class="avatar-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">{{ tip.text }}</div>
 
     <!-- Session controls stay below the scrollable conversation. -->
-    <div class="rail right" :class="{ active: mode === 'claude' }">
+    <div class="rail right" :class="{ active: playbackActive || mode === 'claude' }">
       <!-- Selection preserves the session order and button sizes. -->
       <button
         v-for="a in agents"

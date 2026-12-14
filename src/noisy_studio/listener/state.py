@@ -16,7 +16,7 @@ from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning
 from noisy_studio.listener.turn_machine import (
-    ClipAction, MicState, TurnState, agent_interrupt, mic_step, turn_state, uses_ptt,
+    ClipAction, MicState, agent_interrupt, mic_step, turn_state, uses_ptt,
     user_interrupt, user_turn_wait_seconds,
 )
 from noisy_studio.listener.tuning import (
@@ -2219,12 +2219,14 @@ class ListenerState:
                 recording=self._recording, agent_speaking=speaking,
             )
             owner = None
-            if turn is TurnState.AGENT_SPEAKING:
-                owner = self._playing_owner_locked()
+            # Muting input or requesting a handover doesn't itself stop audio.
+            # Keep the actual speaker available to captions until the cut.
+            if speaking:
+                owner = self._playing_owner_locked() if self._speaking_clip_id is not None else None
                 if not owner and len(self._speaking_agents) == 1:
                     owner = next(iter(self._speaking_agents))
             return {
-                "turn": {"state": turn.value, "owner": owner},
+                "turn": {"state": turn.value, "playback_active": speaking, "owner": owner},
                 "listening": not (self._paused or self._user_muted),
                 "muted": self._user_muted,
                 "recording": self._recording,

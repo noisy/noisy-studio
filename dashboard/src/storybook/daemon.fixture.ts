@@ -28,7 +28,7 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
     agents_meta:next === 'no-tabs' ? {} : {codex:{label:'Codex',online:true,activated_at:1,offline_since:null},claude:{label:'Code review',online:true,activated_at:2,offline_since:null},docs:{label:'Documentation',online:false,activated_at:3,offline_since:now-60}}
   };
   if (next === 'handover') {
-    status.turn = { state: 'handover', owner: null };
+    status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
     status.ptt_held = true;
     status.listening = false;
     status.claude_speaking = true;

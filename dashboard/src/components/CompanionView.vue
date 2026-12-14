@@ -115,6 +115,7 @@ const mode = computed(() => {
       <Companion
         draggable
         :mode="mode"
+        :playback-active="turn?.playback_active"
         :muted="turn?.state === 'muted'"
         :voice-muted="status?.voice_muted || (!!viewedAgent && status?.muted_agents?.includes(viewedAgent))"
         :offline="offline"

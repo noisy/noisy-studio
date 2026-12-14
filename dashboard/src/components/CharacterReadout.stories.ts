@@ -96,7 +96,7 @@ export const Status: StoryObj = {
     components: { StatusStrip },
     setup: () => ({
       status: {
-        turn: { state: "handover", owner: null }, ptt_held: true,
+        turn: { state: "handover", playback_active: true, owner: "a1" }, ptt_held: true,
         listening: false, muted: false, recording: false, claude_speaking: true,
         speaking_agents: [], queued: 1, session_cost_usd: { user: 0.0021, claude: 0.0226 },
         credits_usd: 4.53, mode: "live", tts_mode: "live", end_silence_ms: 800, mic_sensitivity: 50,

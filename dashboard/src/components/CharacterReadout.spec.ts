@@ -123,9 +123,9 @@ describe("stateLabel", () => {
   it.each([
     [null, true, "OFFLINE"],
     [status({ muted: true }), false, "MUTED"],
-    [status({ turn: { state: "idle", owner: null }, listening: false }), false, "PAUSED"],
-    [status({ turn: { state: "handover", owner: null }, listening: false }), false, "HANDOVER"],
-    [status({ turn: { state: "user_speaking", owner: null }, ptt_held: true }), false, "ON AIR"],
+    [status({ turn: { state: "idle", playback_active: false, owner: null }, listening: false }), false, "PAUSED"],
+    [status({ turn: { state: "handover", playback_active: true, owner: "a1" }, listening: false }), false, "HANDOVER"],
+    [status({ turn: { state: "user_speaking", playback_active: false, owner: null }, ptt_held: true }), false, "ON AIR"],
     [status({ listening: false }), false, "SPEAKING"],
     [status({ recording: true }), false, "RECORDING"],
     [status({}), false, "LISTENING"],

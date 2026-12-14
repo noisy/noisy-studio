@@ -887,14 +887,14 @@ def test_turn_tracks_playback_not_the_claim_or_echo_tail():
     state.set_active_agent("agent1")
     clip = state.create_utterance("claude", "queued", agent="agent2")
     state.wait_for_user_silence(playback_id=clip)
-    assert state.turn_snapshot()["turn"] == {"state": "idle", "owner": None}
+    assert state.turn_snapshot()["turn"] == {"state": "idle", "playback_active": False, "owner": None}
 
     assert state.begin_playback(clip, "agent2")
-    assert state.turn_snapshot()["turn"] == {"state": "agent_speaking", "owner": "agent2"}
+    assert state.turn_snapshot()["turn"] == {"state": "agent_speaking", "playback_active": True, "owner": "agent2"}
     assert state.complete_playback(clip, 1.0)
     tail = state.turn_snapshot()
     assert tail["claude_speaking"] and not tail["listening"]
-    assert tail["turn"] == {"state": "idle", "owner": None}
+    assert tail["turn"] == {"state": "idle", "playback_active": False, "owner": None}
 
 
 def test_turn_leaves_interrupted_agent_before_its_worker_releases_playback(monkeypatch):
@@ -905,10 +905,10 @@ def test_turn_leaves_interrupted_agent_before_its_worker_releases_playback(monke
     assert state.begin_playback(clip, "agent1")
     state.set_detection_mode("ptt")
     state.refresh_ptt_hold()
-    assert state.turn_snapshot()["turn"] == {"state": "handover", "owner": None}
+    assert state.turn_snapshot()["turn"] == {"state": "handover", "playback_active": True, "owner": "agent1"}
     state.interrupt_for_user(dictating=False, prepare_stop=lambda: lambda: None)
     held = state.turn_snapshot()
-    assert held["turn"] == {"state": "user_speaking", "owner": None}
+    assert held["turn"] == {"state": "user_speaking", "playback_active": False, "owner": None}
     assert held["ptt_held"] and not held["recording"]
     state.release_ptt()
     assert state.claude_speaking

@@ -340,8 +340,8 @@ def test_status_and_stream_agree_on_external_speaker_and_explicit_mute(daemon):
     state, call, _ = daemon
     call("POST", "/speaking", {"agent": "agent1", "speaking": True})
     for muted, expected in [
-        (False, {"state": "agent_speaking", "owner": "agent1"}),
-        (True, {"state": "muted", "owner": None}),
+        (False, {"state": "agent_speaking", "playback_active": True, "owner": "agent1"}),
+        (True, {"state": "muted", "playback_active": True, "owner": "agent1"}),
     ]:
         state.set_user_muted(muted)
         _, status = call("GET", "/status")

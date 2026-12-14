@@ -75,6 +75,8 @@ export interface ProviderQuota {
 export const TURN_STATES = ["idle", "user_speaking", "agent_speaking", "handover", "muted"] as const;
 export interface Turn {
   state: typeof TURN_STATES[number];
+  /** Output can continue during a mic mute or until a handover actually cuts it. */
+  playback_active: boolean;
   owner: string | null;
 }
 
