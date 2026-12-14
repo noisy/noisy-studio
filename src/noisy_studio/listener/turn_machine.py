@@ -51,7 +51,7 @@ class FrameRoute(Enum):
 
 
 def frame_route(mic: MicState, *, recording: bool, realtime: bool, ready: bool) -> FrameRoute:
-    """Route the frame after handover. Only local recognition consumes a pending abort."""
+    """Route the frame after handover. Closing a turn checks cancellation separately."""
     if mic is not MicState.LISTENING:
         if not recording:
             return FrameRoute.IDLE

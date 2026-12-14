@@ -7,26 +7,42 @@ from noisy_studio import providers
 from .replay import CONFIG, signal, silence
 
 
-@pytest.mark.parametrize("event", ["mute", "realtime"])
-def test_forced_end_currently_precedes_pending_abort(replay, event):
-    # Characterize the original order before changing it in #195.
+@pytest.mark.parametrize("mode", ["batch", "live", "fallback"])
+@pytest.mark.parametrize("event", ["mute", "realtime", "device"])
+def test_abort_beats_forced_end_and_leaves_next_turn_intact(replay, mode, event):
     def end(state):
         state.request_recording_abort()
         if event == "mute":
             state.set_user_muted(True)
-        else:
+        elif event == "realtime":
             state.route_to_realtime("agent1")
+        else:
+            state.set_input_device("mic2")
 
-    speech, boundary = signal(20), signal(1, seed=2)
-    state = replay.run(speech, end, boundary)
+    def resume(state):
+        assert not state.recording
+        assert not state.recording_abort_pending
+        assert [u["status"] for u in state.utterances()] == ["cancelled by you"]
+        replay.archive.assert_not_called()
+        replay.provider.transcribe.assert_not_called()
+        replay.stream.finish.assert_not_called()
+        if mode == "live":
+            replay.stream.abort.assert_called_once_with()
+        else:
+            replay.stream.abort.assert_not_called()
+        state.set_user_muted(False)
+        state.route_to_realtime("")
+        state.set_mode("batch")
 
-    assert replay.batches == [speech.tobytes()]
-    assert [t.text for t in state.drain("agent1")] == ["heard"]
-    assert state.recording_abort_pending
-    if event == "mute":
-        replay.realtime.feed.assert_not_called()
-    else:
+    boundary, next_turn = signal(1, seed=2), signal(20, seed=3)
+    state = replay.run(signal(20), end, boundary, resume, next_turn, silence(75), mode=mode)
+
+    assert replay.batches == [next_turn.tobytes() + silence(67).tobytes()]
+    assert [t.utterance_id for t in state.drain("agent1")] == [2]
+    if event == "realtime":
         replay.realtime.feed.assert_called_once_with(boundary.tobytes(), CONFIG.sample_rate)
+    else:
+        replay.realtime.feed.assert_not_called()
 
 
 def test_abort_survives_echo_pause_and_beats_dictation_boundary(replay):
@@ -95,3 +111,56 @@ def test_ptt_ignores_idle_audio_holds_through_silence_and_keeps_release_audio(re
     # Soft close waits for 14 quiet frames (420 ms), even after release.
     assert replay.batches == [first.tobytes() + pause.tobytes() + last.tobytes() + silence(14).tobytes()]
     assert not state.recording
+
+
+def test_immediate_restart_after_abort_cannot_reuse_cancelled_audio(replay):
+    first, second = signal(20), signal(20, seed=2)
+
+    state = replay.run(first, lambda s: s.request_recording_abort(), silence(1), second, silence(75))
+
+    assert replay.batches == [second.tobytes() + silence(67).tobytes()]
+    assert [t.utterance_id for t in state.drain("agent1")] == [2]
+
+
+def test_abort_arriving_during_the_last_silence_frame_still_wins(replay, monkeypatch):
+    from noisy_studio.listener.vad import UtteranceSegmenter
+
+    feed = UtteranceSegmenter.feed
+
+    def cancel_after_detection(segmenter, frame):
+        audio = feed(segmenter, frame)
+        if audio is not None:
+            assert replay.state.recording
+            replay.state.request_recording_abort()
+        return audio
+
+    monkeypatch.setattr(UtteranceSegmenter, "feed", cancel_after_detection)
+    state = replay.run(signal(20), silence(75), mode="live")
+
+    assert [u["status"] for u in state.utterances()] == ["cancelled by you"]
+    assert not state.recording_abort_pending
+    replay.stream.abort.assert_called_once_with()
+    replay.stream.finish.assert_not_called()
+    replay.archive.assert_not_called()
+
+
+def test_abort_after_handoff_cannot_cancel_the_following_turn(replay):
+    def late_abort(*args):
+        assert not replay.state.recording
+        replay.state.request_recording_abort()
+        return "first"
+
+    replay.provider.transcribe.side_effect = late_abort
+
+    def restart(state):
+        assert state.recording_abort_pending
+        replay.provider.transcribe.side_effect = None
+        state.set_user_muted(False)
+
+    state = replay.run(
+        signal(20), lambda s: s.set_user_muted(True), silence(1),
+        restart, signal(20, seed=2), silence(75),
+    )
+
+    assert [t.text for t in state.drain("agent1")] == ["first", "heard"]
+    assert not state.recording_abort_pending

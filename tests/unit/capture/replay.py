@@ -52,6 +52,7 @@ class Replay:
         self.stream.finish.return_value = self.provider.transcribe.return_value = "heard"
         self.executor = Mock()
         self.executor.submit.side_effect = lambda fn, *args: fn(*args)
+        self.archive = Mock()
         self.stop_playback = Mock()
         self.submit_speech = Mock()
         self.realtime = Mock(agents=[])
@@ -131,7 +132,7 @@ def isolate(replay, monkeypatch, tmp_path):
     guard = Mock()
     guard.run.side_effect = lambda label, operation, **kwargs: (True, operation())
     monkeypatch.setattr(daemon, "AudioCallGuard", Mock(return_value=guard))
-    monkeypatch.setattr(daemon, "_archive_utterance_audio", Mock())
+    monkeypatch.setattr(daemon, "_archive_utterance_audio", replay.archive)
     monkeypatch.setattr(daemon, "time", replay)
     monkeypatch.setattr(capture, "time", replay)
     monkeypatch.setattr(state, "time", replay)
