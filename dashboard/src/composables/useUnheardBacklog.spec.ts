@@ -34,7 +34,11 @@ function backlog(mutedAgents: string[], disconnected = false) {
     card(1, "unheard — conversation muted", 10),
     card(3, "played", 30),
   ]);
-  return useUnheardBacklog(status, utterances, ref("alpha"), createIntents(status, ref(disconnected), report, vi.fn()));
+  const intents = createIntents(status, ref(disconnected), report, () => {
+    status.value = { ...status.value, muted_agents: [] };
+    intents.applied([card(4, "unheard", 40)]);
+  });
+  return useUnheardBacklog(status, utterances, ref("alpha"), intents);
 }
 
 beforeEach(() => {

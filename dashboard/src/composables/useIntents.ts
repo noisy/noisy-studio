@@ -1,5 +1,5 @@
 import { computed, inject, shallowReactive, ref, type InjectionKey, type Ref } from "vue";
-import type { DaemonStatus } from "../types";
+import type { DaemonStatus, Utterance } from "../types";
 
 type Intent = {
   label: string;
@@ -13,7 +13,7 @@ type Intent = {
   preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
   // Commands without a durable snapshot field (e.g. queueing speech) have
   // only the command acknowledgement. Never infer playback from acceptance.
-  confirms?: (snapshot: DaemonStatus) => boolean;
+  confirms?: (snapshot: DaemonStatus, all: readonly Utterance[]) => boolean;
   timeout?: number;
   kind?: string;
   failure?: (reason: unknown) => string;
@@ -33,6 +33,8 @@ export function createIntents(
   const sending = new Set<string>();
   const failure = ref("");
   let failedKey = "";
+  let frame = 0;
+  let utterances: readonly Utterance[] = [];
   const labels = computed(() => [...new Set([...pending.values()].map(e => e.intent.label))]);
   const status = computed(() => {
     let shown = replica.value;
@@ -99,7 +101,7 @@ export function createIntents(
         if ((queued.intent.group ?? next) === group) dispatch(next);
       }
     }
-    const before = replica.value;
+    const before = frame;
     let acknowledged = false;
     let observed = false;
     let done = false;
@@ -119,7 +121,7 @@ export function createIntents(
     const confirms = intent.confirms;
     if (confirms) entry.check = () => {
       const snapshot = replica.value;
-      if (snapshot && snapshot !== before && confirms(snapshot)) observed = true;
+      if (snapshot && frame > before && confirms(snapshot, utterances)) observed = true;
       if (acknowledged && observed) settle();
     };
     async function send() {
@@ -141,7 +143,10 @@ export function createIntents(
     void send();
   }
 
-  function applied() {
+  function applied(all: readonly Utterance[] = []) {
+    // An utterance-only patch reuses the same status object.
+    frame++;
+    utterances = all;
     for (const [key, entry] of [...pending]) {
       if (entry.check) entry.check();
       else dispatch(key);
@@ -150,11 +155,17 @@ export function createIntents(
 
   // Inline forms already render their own busy state and specific errors.
   // Give them the same offline and timeout handling while preserving results.
-  async function request<T>(label: string, send: () => Promise<T>, timeout = 30000): Promise<T> {
+  async function request<T>(
+    label: string,
+    send: () => Promise<T>,
+    confirms?: (result: T, snapshot: DaemonStatus, all: readonly Utterance[]) => boolean,
+  ): Promise<T> {
     let value!: T;
     let cause: unknown;
-    const ok = await run({ key: label, label, policy: "refuse", timeout,
-      send: async () => { value = await send(); },
+    let received = false;
+    const ok = await run({ key: label, label, policy: "refuse", timeout: confirms ? CONFIRM_MS : 30000,
+      confirms: confirms ? (s, all) => received && confirms(value, s, all) : undefined,
+      send: async () => { value = await send(); received = true; },
       failure: reason => { cause = reason; return "Request failed. Check the details and retry."; },
     });
     if (!ok) throw cause ?? new Error(failure.value);
@@ -167,9 +178,11 @@ export function createIntents(
 
 export type Intents = ReturnType<typeof createIntents>;
 export const intentKey: InjectionKey<Intents> = Symbol("dashboard intents");
-export function useIntentRequest() {
+export function useIntentRequest(): Intents["request"] {
   const intents = inject(intentKey, null);
   // Standalone forms have no stream. They show errors inline and still
   // need bounded requests (including in the standalone diagnostics window).
-  return intents?.request ?? createIntents(ref(null), ref(false), () => {}, () => {}).request;
+  if (intents) return intents.request;
+  const standalone = createIntents(ref(null), ref(false), () => {}, () => {});
+  return (label, send) => standalone.request(label, send);
 }

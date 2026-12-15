@@ -27,8 +27,15 @@ export function useUnheardBacklog(
     const parked = [...unheard.value].sort(
       (a, b) => (a.committed_at || a.started_at) - (b.committed_at || b.started_at),
     );
+    const ids = new Set(parked.map(u => u.id));
     return intents.run({
       key: `backlog:${agent}`, label: action, policy: "refuse",
+      confirms: (s, all) => {
+        if (s.voice_muted || (agent && s.muted_agents?.includes(agent))) return false;
+        // A replay can wait behind other audio. Only skip/summary settle
+        // every card immediately. New arrivals belong to the next batch.
+        return action === "Catch up" || !all.some(u => ids.has(u.id) && statusToState("claude", u) === "unheard");
+      },
       send: async check => {
         // Settle before unmuting. A refused summary leaves both mutes alone.
         if (action === "Skip unheard" && !(await skipUnheard(agent)).skipped)

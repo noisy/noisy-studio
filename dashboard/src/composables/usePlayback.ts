@@ -1,6 +1,7 @@
 import type { Ref } from "vue";
 import { cancelTranscript, interruptPlayback, speakText, togglePlaybackPause } from "../api/client";
 import { replaySpeechText } from "../components/bubbleStatus";
+import { statusToState } from "../machines/chat";
 import type { Utterance } from "../types";
 import type { Intents } from "./useIntents";
 
@@ -38,6 +39,10 @@ export function usePlayback(intents: Intents, viewedAgent: Ref<string | null>) {
   function cancel({ id }: Utterance) {
     return intents.run({
       key: `cancel:${id}`, label: "Recall transcript", policy: "refuse", send: () => cancelTranscript(id),
+      confirms: (_, all) => {
+        const card = all.find(u => u.id === id);
+        return !card || statusToState("user", card) === "cancelled";
+      },
     });
   }
 

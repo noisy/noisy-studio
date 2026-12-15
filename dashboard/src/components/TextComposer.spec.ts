@@ -1,5 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
+import { createIntents, intentKey } from "../composables/useIntents";
+import type { DaemonStatus, Utterance } from "../types";
 import TextComposer from "./TextComposer.vue";
 import { sendConversationMessage } from "../api/client";
 import { useTextComposer } from "../composables/useTextComposer";
@@ -84,5 +87,20 @@ it("keeps a new draft typed while a previous message is pending", async () => {
   finish();
   await flushPromises();
   expect(w.get("textarea").element.value).toBe("Next");
+  w.unmount();
+});
+
+it("clears the submitted draft only once the utterance appears in the replica", async () => {
+  const intents = createIntents(ref({} as DaemonStatus), ref(false), vi.fn(), vi.fn());
+  useTextComposer().setOpen("codex", true);
+  const w = mount(TextComposer, { props: { agent: "codex" }, global: { provide: { [intentKey as symbol]: intents } } });
+  await w.get("textarea").setValue("First");
+  await w.get("form").trigger("submit");
+  await flushPromises();
+  intents.applied([{ agent: "codex", id: 6 } as Utterance]);
+  expect(w.get("textarea").element.value).toBe("First");
+  intents.applied([{ agent: "codex", id: 7 } as Utterance]);
+  await flushPromises();
+  expect(w.get("textarea").element.value).toBe("");
   w.unmount();
 });

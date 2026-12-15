@@ -40,3 +40,8 @@ export const Offline: Story = {
 
 export const Pending = { ...OpenWithDraft, decorators: [intentStory("pending")] };
 export const Refused = { ...OpenWithDraft, decorators: [intentStory("refused")] };
+
+// The draft remains in the field while the message is being confirmed.
+export const SendingWithDraft = { ...Pending, play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  canvasElement.querySelector<HTMLButtonElement>(".send")?.click();
+} };

@@ -34,7 +34,8 @@ async function send() {
   sending.value = true;
   failed.value = false;
   try {
-    await command("Send message", () => sendConversationMessage(agent, message));
+    await command("Send message", () => sendConversationMessage(agent, message),
+      (receipt, _, all) => all.some(u => u.id === receipt.utterance_id && u.agent === agent));
     if (drafts[agent]?.trim() === message) drafts[agent] = "";
   } catch {
     failed.value = true; // the text stays, to send again

@@ -151,7 +151,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     replica.value = s;
     offline.value = false;
     armProbe();
-    intents.applied();
+    intents.applied(all);
     auditTransitions(all);
     allUtterances.value = all;
     showConversation(intents.hasPrefix("selection") ? viewedAgent.value : s.active_agent);
