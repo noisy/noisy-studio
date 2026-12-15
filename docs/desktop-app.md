@@ -65,6 +65,30 @@ it upload to Apple's notary service and staple the ticket. The workflow then
 prints `spctl -a -vv`, which must say `accepted` and `source=Notarized
 Developer ID`. GitHub masks the secret values in logs; on a failed import electron-builder prints file paths and an unsalted sha256 of the export password, which is why that password is 32 random characters. An independent audit on 2026-09-15 confirmed no private material reaches the bundle, the release assets or git.
 
+## The installer window (#150)
+
+The disk image opens a designed Finder window. `build.dmg` in
+`desktop/package.json` sets the window (640x400), the icon size (128) and the
+two icons: the app at x 180 and Applications at x 460, both at y 150. It also
+sets a background drawn from `desktop/build/dmg-background.svg`. The dev build
+keeps that layout and uses `dmg-background-dev.svg`, in the dev icon's
+colours, so the two images are not confused.
+
+`npm run build:dmg-backgrounds` renders each SVG with headless Chrome, which
+draws the system font. It writes `name.png` and `name@2x.png` at exactly the
+window's size and twice it. Commit the PNGs: the release workflow does not
+render them. electron-builder merges the pair into one Retina TIFF on the
+volume. `desktop/dmg.test.js` fails when an image and the window disagree.
+A mismatched image is cropped or leaves a bare strip. An icon outside the
+window makes Finder open the window scrolled.
+
+Finder draws the icon labels itself, black in light mode and white in dark
+mode. The art is therefore a mid-tone that keeps about 4.5:1 against both.
+With hidden files shown (`AppleShowAllFiles`), Finder also lists `.background`,
+`.VolumeIcon.icns` and `.fseventsd`. electron-builder parks them at x 2560 and
+beyond, outside the window, so expect a horizontal scrollbar then. Judge the
+window with hidden files off, as on a fresh account.
+
 ## Quality gates - nobody launches an alpha by hand to find out it crashes
 
 Five checks, cheapest first, each catching a class of failure we have
