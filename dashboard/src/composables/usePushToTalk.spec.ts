@@ -93,3 +93,21 @@ it("stops a failed renewal and reports it once", async () => {
   expect(report).toHaveBeenCalledOnce();
   w.unmount();
 });
+
+it("shows the press as pending, never its renewals", async () => {
+  vi.mocked(setPtt).mockImplementation(() => new Promise(resolve => setTimeout(resolve, 100)));
+  const status = ref({ detection_mode: "ptt" } as DaemonStatus);
+  const intents = createIntents(status, ref(false), report, vi.fn());
+  const w = mount(defineComponent({ setup: () => usePushToTalk(status, ref(false), intents), render: () => null }));
+  w.vm.startPtt();
+  const seen = [[...intents.labels.value]];
+  await vi.advanceTimersByTimeAsync(50);
+  for (const _ of [1, 2, 3]) { // sample each renewal while its request is in flight
+    await vi.advanceTimersByTimeAsync(500);
+    seen.push([...intents.labels.value]);
+  }
+
+  expect([seen, vi.mocked(setPtt).mock.calls.length]).toEqual([[["Push to talk"], [], [], []], 4]);
+  w.unmount();
+  vi.mocked(setPtt).mockImplementation(async () => {});
+});

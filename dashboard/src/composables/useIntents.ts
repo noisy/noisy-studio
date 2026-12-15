@@ -8,6 +8,9 @@ type Intent = {
   group?: string;
   // Rapid recipient switches supersede each other, but cannot replay offline.
   replace?: boolean;
+  // Routine repeats (a push-to-talk renewal) stay out of the pending labels;
+  // their failures are still reported.
+  quiet?: boolean;
   onFailure?: (detail: string) => void;
   send: (check: () => void) => Promise<unknown>;
   preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
@@ -36,7 +39,7 @@ export function createIntents(
   let frame = 0;
   // The last applied utterance list, for forms that confirm a receipt later.
   const utterances = shallowRef<readonly Utterance[]>([]);
-  const labels = computed(() => [...new Set([...pending.values()].map(e => e.intent.label))]);
+  const labels = computed(() => [...new Set([...pending.values()].filter(e => !e.intent.quiet).map(e => e.intent.label))]);
   const status = computed(() => {
     let shown = replica.value;
     if (shown) for (const { intent } of pending.values()) {

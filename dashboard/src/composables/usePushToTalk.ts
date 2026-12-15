@@ -14,11 +14,13 @@ export function usePushToTalk(status: Ref<DaemonStatus | null>, taskReviewOpen: 
     if (pttTimer) return;
     const hold = ++generation;
     let renewing = false;
+    let renewals = 0;
     async function renew() {
       if (renewing) return;
       renewing = true;
+      // Only the press shows as pending; a renewal every RENEW_MS would flash.
       const ok = await intents.run({
-        key: `ptt:${hold}`, label: "Push to talk", policy: "refuse",
+        key: `ptt:${hold}`, label: "Push to talk", policy: "refuse", quiet: renewals++ > 0,
         send: () => setPtt(true),
       });
       renewing = false;
