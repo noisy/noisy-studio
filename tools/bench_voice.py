@@ -75,7 +75,7 @@ def bench_whisper(wav_bytes: bytes, duration: float) -> list[dict]:
         model = WhisperModel(model_name, device="auto", compute_type="auto")
         load_s = time.monotonic() - t0
 
-        def run() -> float:
+        def run(model=model) -> float:
             t = time.monotonic()
             segments, _ = model.transcribe(samples, language="en")
             list(segments)  # generator — consume it or nothing runs
