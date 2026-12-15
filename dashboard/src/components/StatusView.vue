@@ -3,7 +3,7 @@
 // demand. Speech to text is a MATRIX - recordings down, pipelines across,
 // compact PASS/FAIL chips in the cells. Detail (transcript + word diff)
 // appears only where something is red: green needs no explanation.
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 import { useIntentRequest } from "../composables/useIntents";
 const command = useIntentRequest();
@@ -64,6 +64,8 @@ function diffLines(expected: string, actual: string): { exp: Seg[]; act: Seg[] }
   return { exp, act };
 }
 const cell = (file: string, path: string) => cells.value[key(file, path)];
+// One RUN ALL at a time: a second batch would start its own workers and pass the limit.
+const running = computed(() => Object.values(cells.value).some(c => c.running));
 
 async function refresh() {
   try {
@@ -125,7 +127,7 @@ function failures(file: string) {
       <header class="sec-head">
         <h2>Speech to text</h2>
         <span class="meta">{{ engine }} · {{ tests.length }} recordings</span>
-        <button :disabled="!tests.length" @click="runAll">RUN ALL</button>
+        <button :disabled="!tests.length || running" @click="runAll">RUN ALL</button>
       </header>
       <p v-if="loadError" role="alert">{{ loadError }} <button @click="refresh">Retry</button></p>
       <p v-else-if="!tests.length" class="meta">

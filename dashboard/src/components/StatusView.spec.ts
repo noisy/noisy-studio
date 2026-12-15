@@ -38,8 +38,11 @@ it("runs every recording a few at a time, each within its own time limit", async
   await flushPromises();
   await w.get("button").trigger("click");
   const queued = w.findAll(".meta").filter(m => m.text() === "queued").length;
-  await vi.advanceTimersByTimeAsync(80000);
+  await vi.advanceTimersByTimeAsync(25000); // some runs are done, others still queued
+  const locked = w.get("button").attributes("disabled") !== undefined;
+  await vi.advanceTimersByTimeAsync(55000);
 
-  expect([peak, queued, w.findAll(".chip.ok").length, w.findAll(".fail-detail").length]).toEqual([3, 5, 8, 0]);
+  expect([peak, queued, locked, w.findAll(".chip.ok").length, w.findAll(".fail-detail").length, w.get("button").attributes("disabled")])
+    .toEqual([3, 5, true, 8, 0, undefined]);
   w.unmount();
 });
