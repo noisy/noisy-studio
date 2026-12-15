@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { Utterance } from "../types";
+import { messagePartStates } from "../storybook/messagePartStates";
 import ConversationLog from "./ConversationLog.vue";
 import { fullDateTime } from "./messageTime";
 
@@ -237,4 +238,40 @@ it("says when each message was said relative to now, with the full date on hover
   const wrapper = mount(ConversationLog, { props: { utterances: [{ ...utterance(1, "user"), started_at: said }, { ...utterance(2, "claude"), started_at: said }] } });
 
   expect(wrapper.findAll(".tm").map((t) => [t.text(), t.attributes("title")])).toEqual([["5 min ago", fullDateTime(said)], ["5 min ago", fullDateTime(said)]]);
+});
+
+describe("a long message in parts (#38)", () => {
+  const tags = (wrapper: ReturnType<typeof mount>) => wrapper.findAll(".parttag").map((n) => n.text());
+
+  it("shows the part being transcribed in the feed while the next part records", () => {
+    const wrapper = mount(ConversationLog, { props: { utterances: messagePartStates.PartInProgress } });
+
+    expect([tags(wrapper), wrapper.find(".liveslot .parttag").text()]).toEqual([["Part 1 · continues…", "Part 2"], "Part 2"]);
+    expect(wrapper.find(".feed .msg.accent-amber .st").text()).toBe("◌ TRANSCRIBING");
+  });
+
+  it("stacks a finished message's parts under one header", () => {
+    const wrapper = mount(ConversationLog, { props: { utterances: messagePartStates.Stacked } });
+    const you = wrapper.findAll(".msg.accent-amber");
+
+    expect(you).toHaveLength(1);
+    expect(you[0].findAll(".partname").map((n) => n.text())).toEqual(["Part 1 · ✓ DELIVERED", "Part 2"]);
+    expect([tags(wrapper), you[0].find(".mfoot").text()]).toEqual([[], "182.4s audio · 2 parts$0.0042"]);
+  });
+
+  it("drops the continues tag once the last part was scratched", () => {
+    const wrapper = mount(ConversationLog, { props: { utterances: messagePartStates.LastPartScratched } });
+
+    expect([tags(wrapper), wrapper.findAll(".partname").map((n) => n.text()), wrapper.find(".msg.accent-amber .mfoot span").text()]).toEqual(
+      [[], ["Part 1"], "170.0s audio · 1 part"]);
+  });
+
+  it("recalls every part of a stack that still waits for pickup", async () => {
+    const waiting = messagePartStates.Stacked.map((u) => (u.role === "user" ? { ...u, status: "ready — awaiting pickup" } : u));
+    const wrapper = mount(ConversationLog, { props: { utterances: waiting } });
+
+    await wrapper.find(".cancel").trigger("click");
+
+    expect(wrapper.emitted("cancel")?.map(([u]) => (u as Utterance).id)).toEqual([2, 3]);
+  });
 });

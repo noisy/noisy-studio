@@ -29,10 +29,12 @@ function commitTime(u: Utterance): number {
 }
 
 // Dashboard placement: keep in-progress user utterances in the composer.
-// The widget receives the same cards and renders them inline.
+// The widget receives the same cards and renders them inline. A long
+// message's part that continues (#38) leaves the composer to the part being
+// recorded and waits in the feed, even while it is still transcribed.
 const LIVE_STATES = new Set(["recording", "transcribing"]);
 function isLiveUser(u: Utterance): boolean {
-  return u.role === "user" && LIVE_STATES.has(statusToState("user", u) ?? "");
+  return u.role === "user" && u.final !== false && LIVE_STATES.has(statusToState("user", u) ?? "");
 }
 
 export function useConversationFeed(utterances: Ref<Utterance[]>) {

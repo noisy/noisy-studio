@@ -271,3 +271,18 @@ export const Fills: StoryObj = {
     </div>`,
   }),
 };
+
+// A long message in parts (#38): a part still followed by more wears its
+// tag in the header; a finished message stacks its parts under one header,
+// a part whose status differs from the header's naming its own.
+export const MessageInParts: StoryObj = {
+  render: () => ({
+    components: { UserBubble },
+    setup: () => {
+      const first = utterance({ id: 1, message_id: 1, part: 1, final: false, text: "So the plan for the billing module: split the invoice builder from the tax rules first.", duration_s: 170 });
+      const last = utterance({ id: 2, message_id: 1, part: 2, final: true, status: "ready — awaiting pickup", text: "And keep the old endpoint alive until the mobile app ships.", duration_s: 9.6 });
+      return { first, last, parts: [first, last] };
+    },
+    template: `<div style="${feedStyle}"><UserBubble :utterance="first" /><UserBubble :utterance="last" :parts="parts" /></div>`,
+  }),
+};

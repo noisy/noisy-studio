@@ -142,3 +142,14 @@ export const RecordingCard: StoryObj<typeof ConversationLog> = { args: { utteran
 export const TranscribingCard: StoryObj<typeof ConversationLog> = { args: { utterances: [voiceMessageStates.Transcribing] } };
 export const LivePartialCard: StoryObj<typeof ConversationLog> = { args: { utterances: [voiceMessageStates.LivePartial] } };
 export const AwaitingAgentCard: StoryObj<typeof ConversationLog> = { args: { utterances: [voiceMessageStates.AwaitingAgent] } };
+
+// A long voice message handed out in parts (#38). Past 170 s the part in
+// progress is committed and recording goes on into the next one: the
+// committed part waits in the feed as "Part 1 · continues…", the next part
+// fills the composer, and once the message is finished its parts stack
+// under one header at the last part's place.
+import { messagePartStates } from '../storybook/messagePartStates';
+export const LongMessagePartInProgress: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.PartInProgress } };
+export const LongMessageContinues: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.Continues } };
+export const LongMessageStacked: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.Stacked } };
+export const LongMessageLastPartScratched: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.LastPartScratched } };

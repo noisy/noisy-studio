@@ -3,15 +3,28 @@ import { computed } from "vue";
 import { statusAllows, statusToState } from "../machines/chat";
 import type { Utterance } from "../types";
 import { conversationCard } from "../conversationCard";
+import { partLabel } from "../messageParts";
 import Bubble from "./Bubble.vue";
-import { formatCost } from "./bubbleStatus";
+import { formatCost, statusChip } from "./bubbleStatus";
 import { fullDateTime, relativeTime } from "./messageTime";
 import { useNow } from "../composables/useNow";
 
-const props = defineProps<{ utterance: Utterance }>();
-defineEmits<{ cancel: [utterance: Utterance] }>();
+// `parts`: a finished long message (#38) - every shown part, in order;
+// `utterance` is the last of them and its status heads the stack.
+const props = defineProps<{ utterance: Utterance; parts?: Utterance[] }>();
+const emit = defineEmits<{ cancel: [utterance: Utterance] }>();
 
 const card = computed(() => conversationCard(props.utterance));
+const stack = computed(() => (props.parts?.length ? props.parts : null));
+const first = computed(() => stack.value?.[0] ?? props.utterance);
+// A part whose status differs from the header's says so in its own label.
+const sections = computed(() => stack.value?.map((part) => {
+  const chip = statusChip(part, "user").label;
+  return {
+    label: `Part ${part.part}${chip === card.value.statusLabel ? "" : ` · ${chip}`}`,
+    text: conversationCard(part).text,
+  };
+}));
 const notice = computed(() => {
   const state = statusToState("user", props.utterance);
   if (state !== "unavailable") return "";
@@ -22,9 +35,18 @@ const notice = computed(() => {
   }
   return detail || "Open this conversation in your agent and type and send any message to reconnect voice delivery. No special command is needed.";
 });
-const pending = computed(() => !props.utterance.text);
+const detail = computed(() => {
+  const delivery = notice.value ? "" : props.utterance.delivery_detail;
+  if (!stack.value) return [props.utterance.detail, delivery].filter(Boolean).join(" · ");
+  const seconds = stack.value.reduce((total, part) => total + (part.duration_s ?? 0), 0);
+  const count = stack.value.length;
+  return [seconds ? `${seconds.toFixed(1)}s audio` : "", `${count} part${count === 1 ? "" : "s"}`, delivery].filter(Boolean).join(" · ");
+});
+const cost = computed(() => formatCost((stack.value ?? [props.utterance]).reduce((sum, part) => sum + part.cost_usd, 0)));
+const pending = computed(() => !stack.value && !props.utterance.text);
 // Recall is offered exactly where the machine allows it: awaiting pickup.
-const cancelable = computed(() => statusAllows("user", props.utterance, "CANCEL"));
+// On a stack it recalls every part still waiting.
+const recallable = computed(() => (stack.value ?? [props.utterance]).filter((part) => statusAllows("user", part, "CANCEL")));
 const now = useNow();
 </script>
 
@@ -33,17 +55,19 @@ const now = useNow();
     side="left"
     accent="amber"
     who="YOU"
+    :tag="stack ? '' : partLabel(utterance)"
     :text="card.text"
+    :sections="sections"
     :status-kind="card.statusKind"
     :status-label="card.statusLabel"
-    :time="relativeTime(utterance.started_at, now)"
-    :time-title="fullDateTime(utterance.started_at)"
-    :cost="formatCost(utterance.cost_usd)"
+    :time="relativeTime(first.started_at, now)"
+    :time-title="fullDateTime(first.started_at)"
+    :cost="cost"
     :notice="notice"
-    :detail="[utterance.detail, notice ? '' : utterance.delivery_detail].filter(Boolean).join(' · ')"
+    :detail="detail"
     :live="card.statusKind === 'rec'"
     :pending="pending"
-    :cancelable="cancelable"
-    @cancel="$emit('cancel', utterance)"
+    :cancelable="recallable.length > 0"
+    @cancel="recallable.forEach((part) => emit('cancel', part))"
   />
 </template>
