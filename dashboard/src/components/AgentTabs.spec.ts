@@ -130,6 +130,14 @@ describe("AgentTabs", () => {
       expect(wrapper.findAll("button.tab").map((b) => b.get(".tab-label").text())).toEqual(["Retries"]);
     });
 
+    it("says it on a row in the Pinned section too, in place of its project", () => {
+      const asking = row(mountAsking({ listening: "pinned", pinned: ["id-a"], heard: ["id-a"] }));
+
+      expect([asking.find(".askmark").exists(), asking.get(".where").text()]).toEqual([
+        true, "Asks you: Where should the retry queue live? (SQLite file / Redis / In memory)",
+      ]);
+    });
+
     it("keeps a row with one line per repository at its height", () => {
       const repos = [{ repo: "acme", branch: "main", current: true }, { repo: "notes", branch: "main", current: false }];
       const meta = { "id-a": { label: "Retries", online: true, activated_at: 1, offline_since: null, project: "acme", branch: "main", repos } };
