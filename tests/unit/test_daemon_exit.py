@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -70,7 +71,6 @@ def _restored_texts() -> list[str]:
     return [card["text"] for card in restored.utterances()]
 
 
-@pytest.mark.xfail(strict=True, raises=InjectedFailure, reason="#217: a failed log line ends the watcher before it exits")
 def test_failing_shutdown_log_still_saves_tears_down_audio_and_exits(
     monkeypatch, history_file, exits, state, audio_teardowns,
 ):
@@ -81,7 +81,6 @@ def test_failing_shutdown_log_still_saves_tears_down_audio_and_exits(
     assert (exits, audio_teardowns, _restored_texts()) == ([0], ["audio"], ["Keep this reply"])
 
 
-@pytest.mark.xfail(strict=True, raises=InjectedFailure, reason="#217: a failed save skips audio teardown and the exit")
 def test_failing_history_save_still_tears_down_audio_and_exits(
     monkeypatch, history_file, exits, state, audio_teardowns,
 ):
@@ -92,13 +91,26 @@ def test_failing_history_save_still_tears_down_audio_and_exits(
     assert (exits, audio_teardowns) == ([0], ["audio"])
 
 
-@pytest.mark.xfail(strict=True, raises=InjectedFailure, reason="#217: a failed audio teardown skips the exit")
 def test_failing_audio_teardown_still_exits_after_saving(monkeypatch, history_file, exits, state):
     monkeypatch.setattr(state, "shutdown_speech", _fail)
 
     daemon._shutdown_watcher(state)
 
     assert (exits, _restored_texts()) == ([0], ["Keep this reply"])
+
+
+def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, state):
+    wedged = threading.Event()
+    monkeypatch.setattr(state, "shutdown_speech", wedged.wait)
+    monkeypatch.setattr(daemon, "EXIT_BUDGET_SECONDS", 0.2)
+    watcher = threading.Thread(target=daemon._shutdown_watcher, args=(state,), daemon=True)
+
+    watcher.start()
+    watcher.join(timeout=5)
+    exited_while_wedged = not watcher.is_alive()
+    wedged.set()
+
+    assert (exited_while_wedged, exits, _restored_texts()) == (True, [0], ["Keep this reply"])
 
 
 # The real daemon in a child process, with everything that would reach the

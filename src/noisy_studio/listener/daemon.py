@@ -81,6 +81,11 @@ PENDING_FILE = CONFIG_DIR / "pending.json"
 HISTORY_SAVE_SECONDS = 5.0
 # How often snoozed conversations are checked: a wake-up lands within this.
 SNOOZE_CHECK_SECONDS = 30.0
+# The parent watchdog hard-stops 5 s after scheduling an exit, so a graceful
+# exit must finish inside that. Audio teardown alone can take ~6 s (a 1 s
+# speech join plus a 5 s device guard); the budget cuts it, never the save.
+EXIT_BUDGET_SECONDS = 4.0
+_EXIT_LOCK = threading.Lock()
 
 
 def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
@@ -340,14 +345,50 @@ def _shutdown_audio(state: ListenerState) -> None:
         _log(f"[shutdown] failed to close real-time sessions: {error}")
 
 
+def _exit_daemon(state: ListenerState, reason: str, budget: float) -> None:
+    """The one way the daemon ends: save, tear down audio, then os._exit.
+
+    The steps run on their own thread, so a stalled disk or a wedged audio
+    device cannot hold the process past `budget`, and each step's failure
+    is contained so the next one still runs (#217). Saving comes before
+    audio because only the save matters after exit. A second caller returns
+    at once: the first exit already ends the process within its budget.
+    """
+    if not _EXIT_LOCK.acquire(blocking=False):
+        return
+    try:
+        steps = threading.Thread(target=_exit_steps, args=(state, reason), name="daemon-exit", daemon=True)
+        steps.start()
+        steps.join(budget)
+    finally:
+        try:
+            os._exit(0)  # bypasses run()'s finally; the steps above replace it
+        finally:
+            _EXIT_LOCK.release()  # reached only where tests substitute os._exit
+
+
+def _exit_steps(state: ListenerState, reason: str) -> None:
+    _attempt("logging the exit", lambda: _log(f"[shutdown] {reason}"))
+    # Nothing accepted after the final snapshot may be lost silently.
+    _attempt("closing speech admission", state.speech.close_admission)
+    _attempt("saving history", lambda: _save_history(state))
+    _attempt("closing audio", lambda: _shutdown_audio(state))
+
+
+def _attempt(label: str, step) -> None:
+    try:
+        step()
+    except Exception as error:  # noqa: BLE001 - the next exit step must still run
+        try:
+            _log(f"[shutdown] {label} failed: {error!r}")
+        except Exception:  # noqa: BLE001 - the log may be what is failing
+            pass
+
+
 def _shutdown_watcher(state: ListenerState) -> None:
     while not state.claim_scheduled_shutdown():
         time.sleep(0.5)
-    _log("[shutdown] graceful exit (requested via /shutdown)")
-    # Admission is already closed. Persist before waiting on any audio device.
-    _save_history(state)
-    _shutdown_audio(state)  # os._exit bypasses the outer finally
-    os._exit(0)
+    _exit_daemon(state, "graceful exit (requested via /shutdown)", EXIT_BUDGET_SECONDS)
 
 
 def _run(state: ListenerState, config: VadConfig) -> None:
