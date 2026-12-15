@@ -1,13 +1,22 @@
 import { computed, type Ref } from "vue";
 import type { DaemonStatus } from "../types";
 
-/** The timestamp marks the last tool boundary, not a heartbeat. The daemon
- * clears activity at turn end. An ended session cannot still be working. */
+/** How long activity counts as work with no new hook event. The hooks set
+ * activity at every tool step and the daemon clears it at turn end, but a
+ * turn interrupted with Esc never sends Stop, so nothing would clear it.
+ * The timestamp marks the last tool boundary, not a heartbeat: a single
+ * tool run under this age still reads as working. */
+export const ACTIVITY_STALE_S = 600;
+
+/** One rule for the tabs, the log and the widget. An ended session cannot
+ * still be working. The age is read when a daemon snapshot arrives; the
+ * stream refreshes at least every second while any conversation exists. */
 export function useAgentActivity(status: Ref<DaemonStatus | null>) {
   function activityFor(name: string | null) {
     if (!name || status.value?.agents_meta?.[name]?.online === false) return null;
     const activity = status.value?.activity?.[name];
-    return activity?.text ? activity : null;
+    if (!activity?.text || Date.now() / 1000 - activity.at >= ACTIVITY_STALE_S) return null;
+    return activity;
   }
 
   const thinking = computed(() => Object.keys(status.value?.activity ?? {}).filter(activityFor));

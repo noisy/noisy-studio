@@ -32,6 +32,8 @@ export const BackgroundSpeaker = story('conversation', {
 export const EndedSelection = story('conversation', { active_agent: 'docs' });
 
 export const LongToolRun = story('long-tool');
+/** Esc skips the Stop hook: activity past the cap no longer reads as working. */
+export const InterruptedTurn = story('interrupted-turn');
 
 export const Focus = story('conversation', {
   listening_mode: 'focus', silenced_agents: ['claude', 'docs'], muted_agents: ['docs'],

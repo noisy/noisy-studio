@@ -1,6 +1,6 @@
 import { useAgentActivity } from "./useAgentActivity";
 import { ref } from "vue";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { voiceMessageStates } from "../storybook/voiceMessageStates";
 import type { DaemonStatus } from "../types";
 import { useCompanionModel } from "./useCompanionModel";
@@ -60,8 +60,10 @@ it("uses the tab's metadata title and ended flag with a live fallback for legacy
   ]);
 });
 
+afterEach(() => { vi.useRealTimers(); });
+
 it("keeps a long tool run in the tab, log and widget until the daemon ends the turn", () => {
-  const running = { text: "Running tests", at: Date.now() / 1000 - 720 };
+  const running = { text: "Running tests", at: Date.now() / 1000 - 540 };
   const { model, status, viewedAgent } = companion({
     activity: { a1: running, a2: { text: "Old task", at: running.at } },
     agents_meta: { a2: { label: "Review", online: false, activated_at: 2, offline_since: 10 } },
@@ -74,6 +76,25 @@ it("keeps a long tool run in the tab, log and widget until the daemon ends the t
   expect(model.value.activity).toBe(running.text);
   status.value!.activity = {};
   expect([thinking.value, activityFor("a1"), model.value.activity]).toEqual([[], null, null]);
+});
+
+it("stops counting a turn as working after 600 s without a hook event, as when Esc skips Stop", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const started = Date.now() / 1000;
+  const { model, status, viewedAgent } = companion({ activity: { a1: { text: "Running tests", at: started } } });
+  const { thinking, activityFor } = useAgentActivity(status);
+  viewedAgent.value = "a1";
+  // The tab's working pulse, the log's activity line and the widget's.
+  const surfaces = () => [thinking.value, activityFor("a1")?.text ?? null, model.value.activity];
+  const snapshotAfter = (seconds: number) => {
+    vi.setSystemTime((started + seconds) * 1000);
+    status.value = { ...status.value! }; // the next daemon snapshot, nothing new in it
+    return surfaces();
+  };
+  expect([snapshotAfter(540), snapshotAfter(660)]).toEqual([
+    [["a1"], "Running tests", "Running tests"], [[], null, null]]);
+  status.value = { ...status.value!, activity: { a1: { text: "Editing", at: Date.now() / 1000 } } };
+  expect(surfaces()).toEqual([["a1"], "Editing", "Editing"]);
 });
 
 it("marks the actual Focus recipient, excludes hand mutes and never treats quiet as muted", () => {

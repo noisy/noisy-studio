@@ -82,3 +82,5 @@ export const DevInstance = instanceStory('7765');
 export const SourceCompatibilityPort = instanceStory('8765');
 
 export const LongToolRun = story('long-tool');
+/** Esc skips the Stop hook: activity past the cap no longer reads as working. */
+export const InterruptedTurn = story('interrupted-turn');
