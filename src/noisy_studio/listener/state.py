@@ -996,24 +996,23 @@ class ListenerState:
             self._update_utterance_locked(utterance_id, **fields)
 
     def _update_utterance_locked(self, utterance_id: int, **fields: str) -> None:
-        for utterance in self._utterances:
-            if utterance["id"] == utterance_id:
-                apply_status(utterance, fields)
-                utterance["updated_at"] = time.time()
-                return
+        utterance = self._utterances.edit(utterance_id)
+        if utterance is not None:
+            apply_status(utterance, fields)
+            utterance["updated_at"] = time.time()
 
     def begin_replay(self, utterance_id: int) -> None:
         with self._lock:
-            for utterance in self._utterances:
-                if utterance["id"] == utterance_id:
-                    if utterance.get("status_code") in ("skipped", "played"):
-                        utterance["replay_settled_status"] = utterance["status"]
-                        utterance["replay_settled_code"] = utterance["status_code"]
-                        utterance["replay_coded_text"] = utterance["status"]
-                    set_status(utterance, "queued — replay requested", "queued")
-                    utterance["updated_at"] = time.time()
-                    self._interrupted.pop(utterance_id, None)
-                    return
+            utterance = self._utterances.edit(utterance_id)
+            if utterance is None:
+                return
+            if utterance.get("status_code") in ("skipped", "played"):
+                utterance["replay_settled_status"] = utterance["status"]
+                utterance["replay_settled_code"] = utterance["status_code"]
+                utterance["replay_coded_text"] = utterance["status"]
+            set_status(utterance, "queued — replay requested", "queued")
+            utterance["updated_at"] = time.time()
+            self._interrupted.pop(utterance_id, None)
 
     def begin_automatic_resume(self, utterance_id: int) -> bool:
         """Resume only an interrupted card; user dismissal always wins."""
@@ -1109,14 +1108,14 @@ class ListenerState:
                     continue
                 self._transcripts.append(transcript)
                 restored += 1
-                for utterance in self._utterances:
-                    if utterance.get("id") == transcript.utterance_id and utterance.get("role") == "user":
-                        if transcript.delivery_state == "unknown":
-                            set_status(utterance, "delivery unknown", "unknown")
-                        elif transcript.delivery_state in ("sent", "accepted", "uncertain"):
-                            set_status(utterance, "delivery uncertain — not retried", "uncertain")
-                        else:
-                            set_status(utterance, "ready — awaiting pickup", "ready")
+                utterance = self._utterances.edit(transcript.utterance_id)
+                if utterance is not None and utterance.get("role") == "user":
+                    if transcript.delivery_state == "unknown":
+                        set_status(utterance, "delivery unknown", "unknown")
+                    elif transcript.delivery_state in ("sent", "accepted", "uncertain"):
+                        set_status(utterance, "delivery uncertain — not retried", "uncertain")
+                    else:
+                        set_status(utterance, "ready — awaiting pickup", "ready")
             if restored:
                 self._add_event_locked("restored", f"{restored} waiting message(s) survived the restart")
             if stale:
@@ -1139,14 +1138,12 @@ class ListenerState:
 
     def utterances(self, agent: str | None = None) -> list[dict]:
         with self._lock:
-            items = [dict(u) for u in self._utterances]
-            for item in items:
-                label = self._agent_labels.get(item.get("agent"))
-                if label:
-                    item["agent_label"] = label
-        if agent is not None:
-            items = [u for u in items if u.get("agent") == agent]
-        return items
+            return self._utterances.display_rows(self._agent_labels, agent)
+
+    def stream_utterances(self) -> list[dict]:
+        """Shared read-only history for the stream. HTTP callers use utterances()."""
+        with self._lock:
+            return self._utterances.stream_rows(self._agent_labels)
 
     def add_transcript(self, text: str, utterance_id: int = 0, addressee: str = "") -> None:
         session = self._dictation_of(utterance_id)

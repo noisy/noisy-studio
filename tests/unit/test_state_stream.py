@@ -238,3 +238,67 @@ def test_real_socket_receives_snapshot_then_patch(daemon):
 
     assert ((snapshot["type"], snapshot["seq"]), patch) == (
         ("snapshot", 0), {"type": "patch", "v": 2, "seq": 1, "status": [[["active_agent"], "b"]]})
+
+
+def test_status_only_changes_reuse_history_without_copying_cards(monkeypatch):
+    from noisy_studio.listener import http_api
+    from noisy_studio.listener.state import ListenerState
+
+    state = ListenerState()
+    state.register_agent("agent-1", "First")
+    card = state.create_utterance("claude", "played", agent="agent-1", text="Hello")
+    monkeypatch.setattr(http_api, "status_payload", lambda s: {"recording": s.recording})
+    original = http_api.state_snapshot(state)["utterances"]
+    state.set_recording(True)
+    state.register_agent("agent-1", "First")
+    assert http_api.state_snapshot(state)["utterances"] is original
+    state.utterances()[0]["text"] = "mutated by caller"
+    assert original[0]["text"] == "Hello"
+    state.begin_replay(card)
+    replay = http_api.state_snapshot(state)["utterances"]
+    assert original[0]["status_code"] == "played"
+    assert replay[0]["status_code"] == "queued"
+    state.update_utterance(card, text="Updated")
+    assert http_api.state_snapshot(state)["utterances"][0]["text"] == "Updated"
+    assert replay[0]["text"] == "Hello"
+
+
+def test_label_changes_reach_both_protocols_without_changing_the_card(monkeypatch):
+    from noisy_studio.listener import http_api
+    from noisy_studio.listener.state import ListenerState
+
+    state = ListenerState()
+    monkeypatch.setattr(http_api, "status_payload", lambda _: {})
+    state.register_agent("agent-1", "First")
+    state.create_utterance("claude", "played", agent="agent-1")
+    broadcaster = StateBroadcaster(lambda: http_api.state_snapshot(state))
+    legacy, current = FakeSocket(), FakeSocket()
+    broadcaster.attach(legacy, 1)
+    broadcaster.attach(current, 2)
+    state.register_agent("agent-1", "Renamed")
+    broadcaster.tick()
+    assert legacy.sent[-1]["utterances"][0]["agent_label"] == "Renamed"
+    assert current.sent[-1]["utterances"]["upsert"][0]["agent_label"] == "Renamed"
+    state.dismiss_agent("agent-1", force=True)
+    broadcaster.tick()
+    assert "agent_label" not in current.sent[-1]["utterances"]["upsert"][0]
+    assert len(legacy.sent) == len(current.sent) == 3
+
+
+def test_stream_refreshes_after_restore_pickup_and_retention():
+    from noisy_studio.listener.history import CONVERSATION_HISTORY_SIZE
+    from noisy_studio.listener.state import ListenerState
+
+    state = ListenerState()
+    assert state.stream_utterances() == []
+    state.load_utterances([{"id": 1, "role": "user", "agent": "agent-1", "text": "Hi", "status": "recording"}])
+    before = state.stream_utterances()
+    state.load_transcripts([{"utterance_id": 1, "addressee": "agent-1", "text": "Hi", "timestamp": 10}], now=11)
+    ready = state.stream_utterances()
+    assert before[0]["status"] != ready[0]["status"]
+    assert ready[0]["status_code"] == "ready"
+    for _ in range(CONVERSATION_HISTORY_SIZE):
+        state.create_utterance("claude", "played", agent="agent-1")
+    after = state.stream_utterances()
+    assert len(after) == CONVERSATION_HISTORY_SIZE and after[0]["id"] == 2
+    assert len(ready) == 1
