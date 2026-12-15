@@ -36,7 +36,7 @@ const FEED: CompanionMessage[] = [
 const AGENTS: CompanionAgent[] = [
   { name: "stream-day-2", voice: "lux", active: true },
   { name: "chat", voice: "eve" },
-  { name: "talk-me-through", voice: "atlas", unread: true },
+  { name: "talk-me-through", voice: "atlas", waiting: 1 },
 ];
 
 const base = { voice: "lux", maxHeight: 200, agents: AGENTS };
@@ -119,7 +119,7 @@ export const RailTwo: Story = {
     feed: FEED,
     agents: [
       { name: "stream-day-2", voice: "lux", active: true },
-      { name: "chat", voice: "eve", unread: true },
+      { name: "chat", voice: "eve", waiting: 1 },
     ],
   },
 };
@@ -134,7 +134,7 @@ export const RailCrowded: Story = {
       { name: "stream-day-2", voice: "lux" },
       { name: "chat", voice: "eve" },
       { name: "talk-me-through", voice: "atlas", active: true },
-      { name: "word-up", voice: "iris", unread: true },
+      { name: "word-up", voice: "iris", waiting: 1 },
       { name: "test16", voice: "kepler" },
     ],
   },
@@ -263,7 +263,7 @@ export const WaitingBadges: StoryObj = {
           :feed="[{ id: 1, role: 'claude', text: SHORT }]"
           :agents="[
             { name: 'stream-day-4', voice: 'lux', active: true, waiting: 3 },
-            { name: 'chat', voice: 'eve', unread: true, waiting: 12 },
+            { name: 'chat', voice: 'eve', waiting: 12 },
             { name: 'website', voice: 'atlas' },
           ]"
         />
@@ -276,7 +276,7 @@ export const Muted: Story = { args: { ...base, muted:true, voiceMuted:true, feed
 export const Offline: Story = { args: { ...base, offline:true, feed:FEED } };
 export const Working: Story = { args: { ...base, activity:'Running the dashboard tests', feed:FEED } };
 export const PendingReplies: Story = {
-  args:{...base, feed:[...FEED, {id:4,role:'claude',text:'The checks passed. Ready when you are.',zone:'pending',statusKind:'off',statusLabel:'Unheard'}]},
+  args:{...base, agents:[{ ...AGENTS[0]!, waiting: 1 }], feed:[...FEED, {id:4,role:'claude',text:'The checks passed. Ready when you are.',zone:'pending',statusKind:'off',statusLabel:'Unheard'}]},
 };
 export const LongSessionName: Story = {
   args:{...base,feed:FEED,agents:[{name:'codex / investigate-checkout-performance-and-retry-handling',voice:'lux',active:true}]},
@@ -303,6 +303,18 @@ export const DuringRealTime: Story = {
   },
 };
 
+/** Real-time heads wear the tab's bolt: cyan while live, violet while the reasoning model
+ * works, dim when parked, amber in an unused session's last minute. */
+export const RealTimeHeads: Story = {
+  args: {
+    ...base, feed: FEED, agents: [
+      { name: "stream-day-2", label: "Stream day", voice: "lux", active: true, live: true },
+      { name: "chat", label: "Chat", voice: "eve", parked: true, working: true },
+      { name: "talk-me-through", label: "Talk me through", voice: "atlas", parked: true, closing: true },
+    ],
+  },
+};
+
 /** The desktop widget's bar: drag on the left, Hide (–) on the right, as the tray's "Hide
  * widget". The button exists only when the desktop shell provides it; here a stand-in does. */
 export const DesktopBarWithHide: Story = {
@@ -315,4 +327,16 @@ export const DesktopBarWithHide: Story = {
     },
     template: `<div style="width:420px"><Companion v-bind="args" /></div>`,
   }),
+};
+
+export const GuestAndDaemon: Story = {
+  args: {
+    waiting: 1,
+    feed: [
+      conversationCard({ ...voiceMessageStates.Delivered, role: "claude", status: "played",
+        speaker: "viewer", text: "Can we see the result?" }, undefined,
+        { speaker_colors: { viewer: "purple" }, speaker_labels: { viewer: "Chat · Rowan" } }),
+      conversationCard({ ...voiceMessageStates.Delivered, id: 2, role: "daemon", status: "queued", text: "" }),
+    ],
+  },
 };

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 /** Compact conversation surface shared by the desktop window and browser companion. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { BubbleIdentity } from "./bubbleIdentity";
 import Bubble from "./Bubble.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 import VoiceAvatar from "./VoiceAvatar.vue";
 import type { AvatarSetId } from "../avatars/catalog";
+import { agentIndicator, agentStatus, focusNote, type AgentState } from "../agentState";
 import { conversationLabel } from "../conversationLabel";
 
 export interface CompanionMessage {
   role: "user" | "claude";
+  identity?: BubbleIdentity;
   text: string;
   /** Timeline zone from machines/chat.ts. "pending" is still waiting its
    *  turn - a transcript not picked up yet, or a reply queued behind the
@@ -27,19 +30,14 @@ export interface CompanionMessage {
 }
 
 /** One conversation in the rail, in the dashboard's own tab order. */
-export interface CompanionAgent {
+export interface CompanionAgent extends Partial<AgentState> {
   /** The agent's ID - a session hash. Identity, never shown to a human. */
   name: string;
   /** The human title; legacy names are used only when safe to display. */
   label?: string;
   voice: string;
-  /** The conversation currently on screen: bigger, lit, never dimmed. */
+  /** Selection and playback ownership are independent. */
   active?: boolean;
-  /** Something happened here while you were looking elsewhere. */
-  unread?: boolean;
-  /** Messages queued to be SPOKEN in this conversation - shown as a small
-   *  numeric badge on the head (0/undefined = no badge). */
-  waiting?: number;
 }
 
 const props = withDefaults(
@@ -173,31 +171,64 @@ const sessionName = computed(
     : 'Companion',
 );
 
+function byline(message: CompanionMessage) {
+  if (message.role === "user") return { who: "You", accent: "amber" } as const;
+  return message.identity ?? { who: sessionName.value, accent: "violet" } as const;
+}
+
+function headLabel(agent: CompanionAgent) {
+  const state = agentStatus(agent);
+  return [conversationLabel(agent.label, agent.name), state === "Ready" ? "" : state, focusNote(agent)]
+    .filter(Boolean).join(" · ");
+}
+
 /* Where the pointer is, in the widget's own coordinates, so the tooltip can
  * be drawn OUTSIDE the avatar rail. The rail scrolls horizontally, and
  * anything painted inside it is clipped - which is why the leftmost
  * avatar's tooltip vanished when it lived there. */
-const tip = ref<{ text: string; x: number; y: number } | null>(null);
-function showTip(event: Event, text: string) {
+const tip = ref<{ name: string; x: number; y: number; width: number } | null>(null);
+const tipAgent = computed(() => props.agents.find(a => a.name === tip.value?.name));
+function showTip(event: Event, name: string) {
   const btn = event.currentTarget as HTMLElement;
   const box = root.value;
   if (!box) return;
   const b = btn.getBoundingClientRect();
   const r = box.getBoundingClientRect();
-  tip.value = { text, x: b.left - r.left + b.width / 2, y: b.top - r.top };
+  tip.value = { name, width: r.width, x: b.left - r.left + b.width / 2, y: b.top - r.top };
 }
-const waitingCount = computed(() => activeAgent.value?.waiting || props.waiting || props.feed.filter(m => m.zone === 'pending').length);
-const stateLabel = computed(() => {
-  if (props.offline) return 'Offline';
-  if (props.muted) return 'Microphone muted';
-  if (props.mode === 'handover') return 'Taking the mic';
-  if (props.mode === 'on-air') return 'On air';
-  if (props.mode === 'user') return 'Recording';
-  if (props.mode === 'claude') return 'Speaking';
-  if (props.voiceMuted) return 'Playback muted';
-  if (props.activity) return 'Working';
-  return waitingCount.value ? `${waitingCount.value} waiting` : 'Ready';
+const selected = computed(() => ({
+  ...activeAgent.value,
+  waiting: activeAgent.value?.waiting ?? props.waiting,
+  working: activeAgent.value?.working ?? !!props.activity,
+  speaking: activeAgent.value?.speaking ?? props.mode === "claude",
+}));
+const inputLabel = computed(() => {
+  if (props.mode === "handover") return "Taking the mic";
+  if (props.mode === "on-air") return "On air";
+  if (props.mode === "user") return "Recording";
+  return "";
 });
+const headerState = computed(() => {
+  if (props.offline) return { label: "Offline", tone: "warning" };
+  if (props.muted && props.voiceMuted) return { label: "Mic and all agents muted", tone: "warning" };
+  if (props.muted) return { label: "Microphone muted", tone: "warning" };
+  if (props.voiceMuted) return { label: "All agents muted", tone: "warning" };
+  const agent = selected.value;
+  const label = agentStatus(agent, true);
+  if (agent.online === false) return { label, tone: "ended" };
+  if (agent.muted) return { label, tone: "warning" };
+  if (inputLabel.value) return { label: inputLabel.value, tone: "input" };
+  const indicator = agentIndicator(agent);
+  if (indicator === "realtime" && agent.closing) return { label, tone: "queued" };
+  if (indicator === "waiting") return { label, tone: "queued" };
+  if (indicator === "speaking") return { label, tone: "speaking" };
+  return { label, tone: agent.working ? "working" : "idle" };
+});
+/* What stays in the transparent window at rest: warnings, an ended
+ * conversation and messages waiting. Working does not: the activity line in
+ * the thread already says it, and a bar pinned through every turn would
+ * almost never fade. */
+const persistent = computed(() => ["warning", "ended", "queued"].includes(headerState.value.tone));
 
 const emit = defineEmits<{ (e: "select", name: string): void }>();
 void emit;
@@ -397,7 +428,7 @@ watch(
 
 <template>
   <div ref="root" class="companion" :class="{ narrow }"  @mousemove="trackPointer" @mouseleave="nearScroll = false">
-    <header class="companion-header" :class="{ 'drag-strip': draggable }" :title="draggable ? 'Drag this bar to move the desktop window. Resize at the edges.' : undefined">
+    <header class="companion-header" :class="{ 'drag-strip': draggable, persistent }" :title="draggable ? 'Drag this bar to move the desktop window. Resize at the edges.' : undefined">
       <span v-if="draggable" class="drag-hint">
         <svg aria-hidden="true" width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
           <circle cx="2" cy="3" r="1" /><circle cx="8" cy="3" r="1" />
@@ -406,7 +437,8 @@ watch(
         </svg>
         Drag to move
       </span>
-      <strong :title="sessionName">{{ sessionName }}</strong><span class="companion-state" :class="{ warning: offline || muted || voiceMuted }" role="status">{{ stateLabel }}</span>
+      <strong :title="sessionName">{{ sessionName }}</strong>
+      <span class="companion-state" :class="headerState.tone" role="status">{{ headerState.label }}</span>
       <button v-if="canHide" type="button" class="hide-widget" aria-label="Hide widget" title="Hide the widget - show it again from the menu bar icon" @click="hideWidget">–</button>
     </header>
     <!-- Left rail: the user's indicator. Lights up while they talk. -->
@@ -420,7 +452,7 @@ watch(
             rx="2" />
         </g>
       </svg>
-      <span>{{ muted ? "Mic off" : mode === "user" || mode === "on-air" ? stateLabel : "Microphone" }}</span>
+      <span>{{ muted ? "Mic off" : inputLabel || "Microphone" }}</span>
     </div>
 
     <!-- The thread: pixel-clamped, scrollable, pinned to the newest. -->
@@ -436,8 +468,7 @@ watch(
           :class="[sizeOf(m.text), { older: i < history.length - 1 || !!liveText }]"
           compact
           :side="m.role === 'claude' ? 'right' : 'left'"
-          :accent="m.role === 'claude' ? 'violet' : 'amber'"
-          :who="m.role === 'user' ? 'You' : sessionName" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
+          v-bind="byline(m)" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
           :text="m.text"
         />
       </transition-group>
@@ -452,7 +483,7 @@ watch(
         :text="liveText"
       />
       <span v-else-if="!composingMessages.length && mode === 'user'" class="listening">Listening…</span>
-      <span v-else-if="!feed.length && !liveText && !activity" class="listening">Start talking. Your conversation will appear here.</span>
+      <span v-else-if="!offline && !feed.length && !liveText && !activity && activeAgent?.online !== false" class="listening">Start talking. Your conversation will appear here.</span>
 
       <!-- The present: what the agent is doing between messages. -->
       <span v-if="activity" class="activity">{{ activity }}<i /><i /><i /></span>
@@ -465,11 +496,10 @@ watch(
         :class="sizeOf(m.text)"
         compact
         :side="m.role === 'claude' ? 'right' : 'left'"
-        :accent="m.role === 'claude' ? 'violet' : 'amber'"
-        :who="m.role === 'user' ? 'You' : sessionName" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
+        v-bind="byline(m)" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
         :text="m.text"
       />
-      <span v-if="waitingExtra" class="listening">+{{ waitingExtra }} waiting</span>
+      <span v-if="waitingExtra" class="listening">+{{ waitingExtra }} more</span>
 
       <!-- The dashboard composer is inline at the widget thread’s bottom. -->
       <Bubble
@@ -489,7 +519,8 @@ watch(
     <!-- Drawn here, not in the rail: the rail scrolls and would clip it.
          Sits above everything so a full-screen widget still names the
          avatar under the pointer, where the pointer already is. -->
-    <div v-if="tip" class="avatar-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">{{ tip.text }}</div>
+    <div v-if="tip && tipAgent" class="avatar-tip"
+      :style="{ '--center': tip.x + 'px', '--room': tip.width + 'px', top: tip.y + 'px' }">{{ headLabel(tipAgent) }}</div>
 
     <!-- Session controls stay below the scrollable conversation. -->
     <div class="rail right" :class="{ active: playbackActive || mode === 'claude' }">
@@ -498,12 +529,27 @@ watch(
         v-for="a in agents"
         :key="a.name"
         class="head"
-        :class="{ other: !a.active, current: a.active, unread: a.unread }"
-        :aria-label="conversationLabel(a.label, a.name)" :aria-pressed="!!a.active"
-        @mouseenter="showTip($event, conversationLabel(a.label, a.name))" @mouseleave="tip = null"
-        @focus="showTip($event, conversationLabel(a.label, a.name))" @blur="tip = null"
+        :class="{ other: !a.active, current: a.active, ended: a.online === false, quiet: a.quiet, speaking: agentIndicator(a) === 'speaking' }"
+        :aria-label="headLabel(a)" :aria-pressed="!!a.active"
+        @mouseenter="showTip($event, a.name)" @mouseleave="tip = null"
+        @focus="showTip($event, a.name)" @blur="tip = null"
         @click="$emit('select', a.name)"
-      ><VoiceAvatar :voice="a.voice" :size="44" :set="avatarSet" /><span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span></button>
+      >
+        <VoiceAvatar :voice="a.voice" :size="44" :set="avatarSet" />
+        <svg v-if="a.muted || agentIndicator(a) === 'heard'" class="output-mark"
+          :class="a.muted ? 'mutespk' : { heard: true, think: a.working }" viewBox="0 0 14 14" aria-hidden="true">
+          <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
+          <path v-if="a.muted" d="M10 5 L13 9 M13 5 L10 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          <path v-else d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <!-- The tab's real-time bolt: cyan, violet while its reasoning model
+             works, dim when parked, amber in its last unused minute. -->
+        <svg v-else-if="agentIndicator(a) === 'realtime'" class="output-mark livebolt"
+          :class="{ think: a.working, parked: a.parked, closing: a.closing }" viewBox="0 0 14 14" aria-hidden="true">
+          <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
+        </svg>
+        <span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span>
+      </button>
       <!-- No agent list (Storybook, single conversation): just the portrait. -->
       <span v-if="!agents.length" class="head current"
       ><VoiceAvatar :voice="voice" :size="44" :set="avatarSet" /><span v-if="waiting" class="waiting">{{ waiting > 9 ? "9+" : waiting }}</span></span>
@@ -516,14 +562,16 @@ body.companion-transparent, body.companion-transparent #app { background:transpa
 :is(body, div).companion-transparent .companion { background:transparent; border-color:transparent; box-shadow:none; }
 /* Reveal the fixed window boundary and drag bar only when reached for. */
 :is(body, div).companion-transparent .companion-window::after { content:""; position:absolute; inset:1px; border:1px solid #f3f4f5b3; border-radius:10px; box-shadow:inset 0 0 0 1px #151619cc; pointer-events:none; opacity:0; transition:opacity .15s; }
-/* Invisible at rest, but NOT pointer-events:none.
+/* Hide idle chrome at rest. Warnings, an ended conversation and waiting
+ * messages stay visible (`persistent`).
  *
  * A bar that ignores the pointer cannot trigger the :hover that reveals it,
  * so approaching the widget from ABOVE - the natural way to reach a title
  * bar - left it hidden, while approaching across a bubble lit it up. Same
  * gesture, opposite result. (This is NOT what broke dragging; see the
  * drag-region note below for that.) */
-:is(body, div).companion-transparent .companion-window .companion-header { opacity:0; transition:opacity .15s; }
+:is(body, div).companion-transparent .companion-window .companion-header { transition:opacity .15s; }
+:is(body, div).companion-transparent .companion-window .companion-header:where(:not(.persistent)) { opacity:0; }
 :is(body, div).companion-transparent .companion-window:hover::after,
 body.companion-transparent.hovering .companion-window::after,
 :is(body, div).companion-transparent .companion-window:focus-within::after { opacity:1; }
@@ -559,8 +607,12 @@ body.companion-transparent button { cursor:pointer; }
 .companion { width:100%; min-width:0; max-height:100%; overflow:hidden; box-sizing:border-box; border:1px solid var(--line-strong); background:var(--panel-solid); color:var(--ink); border-radius:14px; padding:14px; font-family:var(--sans); display:flex; flex-wrap:wrap; gap:12px; align-items:center; position:relative; box-shadow:0 8px 28px #0003; }
 .companion-header { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; padding-bottom:12px; border-bottom:1px solid var(--line); order:-2; }
 .companion-header strong { font-size:13px; font-weight:600; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.companion-state { flex:none; font-size:11px; color:var(--green); }
-.companion-state.warning { color:var(--waiting); }
+.companion-state { flex:none; font-size:11px; color:var(--cyan); }
+.companion-state.working { color:var(--violet); }
+.companion-state.queued { color:var(--waiting); }
+.companion-state.speaking { color:var(--green); }
+.companion-state.ended { color:var(--muted); }
+.companion-state.warning { color:var(--red); }
 .companion .companion-header.drag-strip { box-sizing:border-box; min-height:34px; gap:10px; padding:5px 8px; border:1px solid transparent; border-radius:6px; background:var(--panel-solid); box-shadow:none; -webkit-app-region:drag; cursor:grab; user-select:none; }
 .drag-strip strong { margin-right:auto; font-size:12px; }
 /* The whole bar reads as a handle, children included - a text cursor over
@@ -595,24 +647,28 @@ body.companion-transparent button { cursor:pointer; }
 .rail.right::-webkit-scrollbar { display:none; }
 .head { position:relative; display:flex; flex:none; width:48px; height:48px; border:2px solid transparent; border-radius:12px; background-color:var(--surface-hover); padding:0; }
 .head.current { border-color:var(--cyan); }
+.head.ended { border-style:dashed; }
+.head.ended:not(.current) { border-color:var(--muted); }
+.head.quiet .voice-avatar { opacity:.72; }
+.output-mark { position:absolute; bottom:-4px; left:-4px; width:15px; height:15px; padding:2px; border-radius:50%; background:var(--panel-solid); color:var(--cyan); }
+.output-mark.mutespk { color:var(--red); }
+.output-mark.think { color:var(--violet); }
+/* Dim the glyph, never the plate: a see-through badge would show the portrait through it. */
+.output-mark.parked path { opacity:.45; }
+.output-mark.closing { color:var(--waiting); }
+.output-mark.closing path { opacity:1; }
+.head.ended .voice-avatar { opacity:.45; }
 .head:hover { border-color:var(--ink); }
 .avatar-tip {
-  position:absolute; transform:translate(-50%, -100%); margin-top:-8px;
+  position:absolute; left:0; margin-top:-8px;
+  transform:translate(clamp(6px, calc(var(--center) - 50%), calc(var(--room) - 100% - 8px)), -100%);
+  max-width:calc(100% - 32px); overflow:hidden; text-overflow:ellipsis;
   padding:5px 9px; border-radius:8px; background:color-mix(in srgb, var(--panel-solid) 97%, transparent);
   box-shadow:0 0 0 1px rgba(243,244,245,.35), 0 6px 20px rgba(0,0,0,.5);
   color:var(--ink); font-size:12px; line-height:1; white-space:nowrap;
   pointer-events:none; z-index:50;
 }
-/* The title bar is showing a name you are POINTING AT, not the one you are
-   in - dim it slightly so the two are never confused. */
-/* Naming the hovered avatar happens in the TITLE BAR, not in a tooltip
- * beside the rail: this rail scrolls horizontally (overflow-x), which
- * clips anything drawn outside it - the leftmost avatar's tooltip had
- * nowhere to go and simply vanished. The title bar is already visible on
- * hover, already says which conversation you are in, and is the place the
- * eye is anyway. */
-.head.unread { border-bottom-color:var(--waiting); }
-.rail.active .head.current { border-color:var(--green); }
+.head.speaking, .rail.active .head.current { border-color:var(--green); }
 .waiting { position:absolute; top:-5px; right:-6px; min-width:14px; height:14px; padding:0 3px; background:var(--waiting); color:var(--bg0); border-radius:7px; font:600 9px/14px var(--sans); }
 .listening { padding:16px 8px; color:var(--muted); font-size:13px; }
 .activity { color:var(--violet); font-size:12px; overflow-wrap:anywhere; align-self:flex-end; padding:6px 10px; }

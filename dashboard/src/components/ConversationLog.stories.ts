@@ -154,3 +154,15 @@ export const LongMessageContinues: StoryObj<typeof ConversationLog> = { ...Feed,
 export const LongMessageFinalPartTranscribing: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.FinalPartTranscribing } };
 export const LongMessageStacked: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.Stacked } };
 export const LongMessageLastPartScratched: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.LastPartScratched } };
+
+export const GuestAndDaemon: StoryObj<typeof ConversationLog> = {
+  ...Feed,
+  args: {
+    speakerColors: { viewer: "purple" },
+    speakerLabels: { viewer: "Chat · Rowan" },
+    utterances: [
+      { ...feed[1]!, speaker: "viewer", text: "Can we see the result?" },
+      { ...feed[3]!, role: "daemon", status: "queued" },
+    ],
+  },
+};

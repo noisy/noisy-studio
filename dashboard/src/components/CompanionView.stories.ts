@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
+import type { DaemonStatus } from '../types';
 import CompanionView from './CompanionView.vue';
 import { resetScenario, type Scenario } from '../storybook/daemon.fixture';
 
 const meta: Meta = { title: 'Widget/CompanionView', component: CompanionView, parameters: { layout: 'fullscreen' } };
 export default meta;
-function story(scenario: Scenario): StoryObj {
+function story(scenario: Scenario, overrides: Partial<DaemonStatus> = {}): StoryObj {
   return { render: () => {
-    resetScenario(scenario);
+    resetScenario(scenario, overrides);
     return { components: { CompanionView }, template: '<div style="height:100dvh"><CompanionView /></div>' };
   } };
 }
@@ -23,3 +24,36 @@ export const DesktopWithHide: StoryObj = { render: () => {
   (window as unknown as { noisyShell?: object }).noisyShell = { hideWidget: () => console.info('hide widget') };
   return { components: { CompanionView }, template: '<div style="height:100dvh"><CompanionView /></div>' };
 } };
+
+export const BackgroundSpeaker = story('conversation', {
+  turn: { state: 'agent_speaking', playback_active: true, owner: 'claude' },
+  speaking_agents: ['codex', 'claude'],
+});
+export const EndedSelection = story('conversation', { active_agent: 'docs' });
+
+export const LongToolRun = story('long-tool');
+/** Esc skips the Stop hook: activity past the cap no longer reads as working. */
+export const InterruptedTurn = story('interrupted-turn');
+
+export const Focus = story('conversation', {
+  listening_mode: 'focus', silenced_agents: ['claude', 'docs'], muted_agents: ['docs'],
+  activity: { codex: { text: 'Checking retries', at: Date.now() / 1000 } },
+});
+export const ConversationMuted = story('conversation', { muted_agents: ['codex'], silenced_agents: ['codex'] });
+export const AllMuted = story('conversation', { listening_mode: 'focus', voice_muted: true, muted_agents: ['claude'] });
+
+/** In a transparent window warnings survive mouse-out, while idle chrome fades. */
+function transparent(scenario: Scenario, overrides: Partial<DaemonStatus> = {}): StoryObj {
+  return {
+    ...story(scenario, overrides),
+    decorators: [() => ({ template: '<div class="companion-transparent" style="width:360px"><story /></div>' })],
+  };
+}
+export const OfflineAtRest = transparent('offline');
+export const MicMutedAtRest = transparent('conversation', { muted: true });
+export const AllMutedAtRest = transparent('conversation', { voice_muted: true });
+export const ConversationMutedAtRest = transparent('conversation', { muted_agents: ['codex'] });
+export const WaitingAtRest = transparent('queued', { queued_by_agent: { codex: 2 } });
+/** Working fades with the idle chrome: the activity line in the thread says it. */
+export const WorkingAtRest = transparent('long-tool');
+export const EndedAtRest = transparent('conversation', { active_agent: 'docs' });

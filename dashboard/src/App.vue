@@ -41,6 +41,7 @@ function leaveReviewPage() {
 import SettingsView from "./components/SettingsView.vue";
 import { useSettingsNav } from "./composables/useSettingsNav";
 import ShutdownBanner from "./components/ShutdownBanner.vue";
+import { agentOutput } from "./agentState";
 import { speakingAgents } from "./turn";
 import { useTabStatus } from "./composables/useTabStatus";
 import ShowWidgetButton from "./components/ShowWidgetButton.vue";
@@ -58,8 +59,8 @@ const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, c
   useDaemonState();
 provide(intentKey, intents);
 
-// Live pulse, the list's Working section and what each agent is doing.
-const { thinking: thinkingAgents, activityText } = useAgentActivity(status);
+// The same turn activity drives the tabs and conversation log.
+const { thinking: thinkingAgents, activityText, activityFor } = useAgentActivity(status);
 // Left column: the conversation list and machine-global controls.
 const leftColumn = useColumnWidth(LEFT_COLUMN_WIDTH);
 // Each Tab N hotkey's armed chord (else the stored one), for the list rows.
@@ -342,8 +343,7 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
           :speaking="speakers"
           :thinking="thinkingAgents"
           :activity="activityText"
-          :queued="status?.queued_by_agent ?? {}"
-          :muted="status?.muted_agents ?? []" :silenced="status?.silenced_agents ?? []" :heard="status?.listening_mode === 'focus' && !status.voice_muted ? status.active_agent : null"
+          v-bind="agentOutput(status)"
           :live="realtime.agent.value" :parked-live="realtime.parkedAgents.value" :closing-live="realtime.closingAgents.value"
           :settled-agents="status?.settled_agents ?? null"
           @select="selectAgent"
@@ -401,7 +401,7 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
                 :speaker-labels="status?.speaker_labels ?? {}"
                 :playing-id="status?.playing_utterance_id ?? 0"
                 :playback-paused="!!status?.playback_paused"
-                :activity="status?.activity?.[viewedAgent ?? ''] ?? null"
+                :activity="activityFor(viewedAgent)"
                 @replay="replay"
                 @cancel="cancel"
                 @pause="pausePlayback"

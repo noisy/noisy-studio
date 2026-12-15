@@ -8,7 +8,7 @@ import CompanionView from "./CompanionView.vue";
 const status = ref<DaemonStatus | null>(null);
 vi.mock("../composables/useDaemonState", () => ({
   useDaemonState: () => ({
-    status, offline: ref(false), allUtterances: ref([]), character: ref(null), viewedAgent: ref(null),
+    status, offline: ref(false), allUtterances: ref([]), character: ref(null), viewedAgent: ref("a1"), intents: { run: vi.fn() },
   }),
 }));
 vi.mock("../composables/useMicStream", () => ({ useMicStream: () => ({ level: ref(0) }) }));

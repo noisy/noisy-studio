@@ -66,3 +66,33 @@ it('retains an old voice turn and pending reply when newer played replies fill w
   }
   widget.unmount();
 });
+
+it('credits the same speakers and shows empty replies in both history and the queue', () => {
+  const reply = { ...voiceMessageStates.Delivered, role: 'claude' as const, agent_label: 'Review', status: 'played' };
+  const utterances = [
+    { ...reply, speaker: 'viewer' },
+    { ...reply, id: 2, speaker: 'researcher' },
+    { ...reply, id: 3, status: 'played — voiced by real-time' },
+    { ...reply, id: 4, role: 'daemon' as const, speaker: 'viewer', status: 'queued', text: '' },
+    { ...reply, id: 5, speaker: 'editor', status: 'queued' },
+  ];
+  const speakerColors = { viewer: 'purple', editor: 'normal' };
+  const speakerLabels = { viewer: 'Chat · Rowan' };
+  const dashboard = mount(ConversationLog, { props: { utterances, speakerColors, speakerLabels } });
+  const { cards } = useConversationFeed(ref(utterances), ref({ speaker_colors: speakerColors, speaker_labels: speakerLabels }));
+  const widget = mount(Companion, { props: { feed: cards.value } });
+  const identities = (surface: typeof widget | typeof dashboard) =>
+    surface.findAllComponents(Bubble).map(b => {
+      const { who, accent, variant, tint, text } = b.props();
+      return { who, accent, variant, tint, text };
+    });
+  expect(identities(widget)).toEqual(identities(dashboard));
+  expect(identities(widget)).toMatchObject([
+    { who: 'CHAT · ROWAN', variant: 'guest', tint: 'purple' },
+    { who: 'RESEARCHER · REVIEW', variant: 'guest' },
+    { who: 'REVIEW · VIA REAL-TIME' },
+    { who: 'NOISY STUDIO', accent: 'cyan', variant: 'agent', text: 'rendering voice response…' },
+    { who: 'EDITOR · REVIEW', variant: 'agent' },
+  ]);
+  dashboard.unmount(); widget.unmount();
+});

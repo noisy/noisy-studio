@@ -1,30 +1,27 @@
 import { computed, type Ref } from "vue";
 import type { DaemonStatus } from "../types";
 
-/** What each agent is doing, read from the daemon's activity map.
- *
- * The hooks set an agent's activity at every tool step and clear it when
- * the turn ends, but its timestamp only moves at tool boundaries. So:
- * - thinking: activity updated in the last few seconds - the live violet
- *   pulse in the status slot.
- * - busy: activity present at all - a long tool call is still work. The
- *   age cap only guards against a lost end-of-turn hook; its text is the
- *   row's tooltip. */
-const THINKING_FRESH_S = 20;
-const BUSY_STALE_S = 600;
+/** How long activity counts as work with no new hook event. The hooks set
+ * activity at every tool step and the daemon clears it at turn end, but a
+ * turn interrupted with Esc never sends Stop, so nothing would clear it.
+ * The timestamp marks the last tool boundary, not a heartbeat: a single
+ * tool run under this age still reads as working. */
+export const ACTIVITY_STALE_S = 600;
 
+/** One rule for the tabs, the log and the widget. An ended session cannot
+ * still be working. The age is read when a daemon snapshot arrives; the
+ * stream refreshes at least every second while any conversation exists. */
 export function useAgentActivity(status: Ref<DaemonStatus | null>) {
-  const withActivity = (maxAgeS: number) => computed(() => {
-    const activity = status.value?.activity ?? {};
-    const now = Date.now() / 1000;
-    return Object.entries(activity)
-      .filter(([, a]) => a?.text && now - a.at < maxAgeS)
-      .map(([name]) => name);
-  });
-  const thinking = withActivity(THINKING_FRESH_S);
-  const busy = withActivity(BUSY_STALE_S);
+  function activityFor(name: string | null) {
+    if (!name || status.value?.agents_meta?.[name]?.online === false) return null;
+    const activity = status.value?.activity?.[name];
+    if (!activity?.text || Date.now() / 1000 - activity.at >= ACTIVITY_STALE_S) return null;
+    return activity;
+  }
+
+  const thinking = computed(() => Object.keys(status.value?.activity ?? {}).filter(activityFor));
   const activityText = computed(() =>
-    Object.fromEntries(busy.value.map((name) => [name, status.value?.activity?.[name]?.text ?? ""])),
+    Object.fromEntries(thinking.value.map(name => [name, activityFor(name)!.text])),
   );
-  return { thinking, activityText };
+  return { thinking, activityText, activityFor };
 }

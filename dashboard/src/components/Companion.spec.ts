@@ -27,7 +27,7 @@ describe('Companion state and routing',()=>{
   });
   it.each([
     [{mode:'handover'},'Taking the mic'],[{mode:'on-air'},'On air'],
-    [{offline:true},'Offline'],[{muted:true},'Microphone muted'],[{voiceMuted:true},'Playback muted'],[{mode:'user'},'Recording'],[{mode:'claude'},'Speaking'],[{activity:'Checking tests'},'Working'],[{},'Ready'],
+    [{offline:true},'Offline'],[{muted:true},'Microphone muted'],[{voiceMuted:true},'All agents muted'],[{mode:'user'},'Recording'],[{mode:'claude'},'Speaking'],[{activity:'Checking tests'},'Working'],[{},'Ready'],
   ])('labels state %j', (props,label)=>{
     const wrapper=mount(Companion,{props:props as Record<string,never>});
     expect(wrapper.get('[role="status"]').text()).toBe(label);
@@ -100,5 +100,105 @@ it('keeps the playback rail lit when only the microphone is muted', async () => 
   expect(wrapper.get('.rail.right').classes()).toContain('active');
   await wrapper.setProps({ playbackActive: false });
   expect(wrapper.get('.rail.right').classes()).not.toContain('active');
+  wrapper.unmount();
+});
+
+it('distinguishes an ended selection from a speaking background conversation', async () => {
+  const wrapper = mount(Companion, { props: { agents: [
+    { name: 'a1', label: 'Notes', voice: 'lux', active: true, online: false },
+    { name: 'a2', label: 'Review', voice: 'eve', speaking: true },
+  ] } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Ended');
+  expect(wrapper.get('.head.ended').attributes('aria-label')).toBe('Notes · Ended');
+  expect(wrapper.get('.head.speaking').attributes('aria-label')).toBe('Review · Speaking');
+  await wrapper.get('.head.ended').trigger('mouseenter');
+  expect(wrapper.get('.avatar-tip').text()).toBe('Notes · Ended');
+  wrapper.unmount();
+});
+
+it('counts only queued speech and respects a zero on the selected portrait', async () => {
+  const agent = { name: 'a1', voice: 'lux', active: true };
+  const wrapper = mount(Companion, { props: {
+    feed: [{ id: 1, role: 'user', text: 'Please check.', zone: 'pending', statusLabel: 'Awaiting agent' }],
+  } });
+  expect(wrapper.get('.pending').text()).toContain('Awaiting agent');
+  expect(wrapper.get('[role="status"]').text()).toBe('Ready');
+  await wrapper.setProps({ waiting: 4, agents: [{ ...agent, waiting: 0 }] });
+  expect(wrapper.find('.waiting').exists()).toBe(false);
+  expect(wrapper.get('[role="status"]').text()).toBe('Ready');
+  await wrapper.setProps({ agents: [{ ...agent, waiting: 2 }] });
+  expect(wrapper.get('.waiting').text()).toBe('2');
+  expect(wrapper.get('[role="status"]').text()).toBe('2 waiting');
+  wrapper.unmount();
+});
+
+it('separates all-agent mute from hand mute and shows which other conversations are quiet', async () => {
+  const wrapper = mount(Companion, { props: { agents: [
+    { name: 'a1', voice: 'lux', active: true, muted: true, waiting: 3 },
+    { name: 'a2', voice: 'eve', quiet: true, waiting: 2 },
+    { name: 'a3', voice: 'rex', heard: true, working: true },
+  ] } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Conversation muted');
+  expect(wrapper.find('.current .mutespk').exists()).toBe(true);
+  expect(wrapper.get('.quiet .waiting').text()).toBe('2');
+  expect(wrapper.find('.quiet .mutespk').exists()).toBe(false);
+  expect(wrapper.get('.heard').classes()).toContain('think');
+  await wrapper.setProps({ voiceMuted: true });
+  expect(wrapper.get('[role="status"]').text()).toBe('All agents muted');
+  expect(wrapper.find('.current .mutespk').exists()).toBe(true);
+  wrapper.unmount();
+});
+
+it('prioritizes speaking, then waiting, then a working Focus speaker', async () => {
+  const a = { name: 'a1', voice: 'lux', active: true, heard: true, working: true };
+  const wrapper = mount(Companion, { props: { agents: [a], activity: 'Checking tests' } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Working');
+  expect(wrapper.find('.heard').exists()).toBe(true);
+  await wrapper.setProps({ agents: [{ ...a, waiting: 3 }] });
+  expect(wrapper.get('[role="status"]').text()).toBe('3 waiting');
+  expect(wrapper.find('.heard').exists()).toBe(false);
+  await wrapper.setProps({ mode: 'claude' });
+  expect(wrapper.get('[role="status"]').text()).toBe('Speaking');
+  wrapper.unmount();
+});
+
+it.each([
+  [{ offline: true }, 'Offline'],
+  [{ muted: true }, 'Microphone muted'],
+  [{ voiceMuted: true }, 'All agents muted'],
+  [{ muted: true, voiceMuted: true }, 'Mic and all agents muted'],
+  [{ agents: [{ name: 'a1', voice: 'lux', active: true, muted: true }] }, 'Conversation muted'],
+  [{ agents: [{ name: 'a1', voice: 'lux', active: true, online: false }] }, 'Ended'],
+  [{ waiting: 2 }, '2 waiting'],
+] satisfies [Partial<InstanceType<typeof Companion>['$props']>, string][])('keeps %j visible in the transparent window without hover', async (props, label) => {
+  const wrapper = mount(Companion, { props: { draggable: true } });
+  expect(wrapper.get('.companion-header').classes()).not.toContain('persistent');
+  await wrapper.setProps({ ...props });
+  expect(wrapper.get('.companion-header.persistent [role="status"]').text()).toBe(label);
+  if ('offline' in props) expect(wrapper.text()).not.toContain('Start talking');
+  wrapper.unmount();
+});
+
+it.each([
+  [{}, 'Ready'],
+  [{ activity: 'Checking tests' }, 'Working'],
+] satisfies [Partial<InstanceType<typeof Companion>['$props']>, string][])('lets %j fade with the idle chrome in the transparent window', (props, label) => {
+  const wrapper = mount(Companion, { props: { draggable: true, ...props } });
+  expect([wrapper.get('[role="status"]').text(), wrapper.get('.companion-header').classes('persistent')]).toEqual([label, false]);
+  wrapper.unmount();
+});
+
+it('gives a real-time head the tab\'s bolt: violet while working, dim when parked, amber when closing, red when muted', () => {
+  const wrapper = mount(Companion, { props: { agents: [
+    { name: 'a1', label: 'Notes', voice: 'lux', active: true, live: true, working: true },
+    { name: 'a2', label: 'Review', voice: 'eve', parked: true, closing: true },
+    { name: 'a3', label: 'Docs', voice: 'rex', parked: true, muted: true },
+  ] } });
+  const heads = wrapper.findAll('.head');
+  expect(heads.map(head => [head.get('.output-mark').classes(), head.attributes('aria-label')])).toEqual([
+    [['output-mark', 'livebolt', 'think'], 'Notes · In background · real-time answers'],
+    [['output-mark', 'livebolt', 'parked', 'closing'], 'Review · Real-time parked · closes soon'],
+    [['output-mark', 'mutespk'], 'Docs · Muted'],
+  ]);
   wrapper.unmount();
 });

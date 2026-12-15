@@ -82,6 +82,10 @@ export const NativeApp = instanceStory('9765');
 export const DevInstance = instanceStory('7765');
 export const SourceCompatibilityPort = instanceStory('8765');
 
+export const LongToolRun = story('long-tool');
+/** Esc skips the Stop hook: activity past the cap no longer reads as working. */
+export const InterruptedTurn = story('interrupted-turn');
+
 // Exercise real controls against the isolated fixture. Pending commands
 // complete after a short delay, so they can be tried repeatedly.
 function action(scenario: Scenario, ...selectors: string[]): StoryObj {

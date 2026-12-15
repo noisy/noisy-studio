@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useConversationFeed } from "../composables/useConversationFeed";
+import { speakerStyle } from "./bubbleIdentity";
 import { partStacks } from "../messageParts";
 import type { Utterance } from "../types";
 import ActivityLine from "./ActivityLine.vue";
@@ -107,8 +108,7 @@ watch(
       <p v-if="historyTrimmed" class="history-trimmed" role="note">Older messages are no longer kept. Showing recent history.</p>
       <FeedRow
         v-for="utterance in shown(processed)"
-        :tint="(speakerColors?.[utterance.speaker ?? ''] as 'normal'|'green'|'purple'|'red') ?? 'green'"
-        :label="speakerLabels?.[utterance.speaker ?? ''] ?? ''"
+        v-bind="speakerStyle(utterance, speakerColors, speakerLabels)"
         :key="utterance.id"
         :utterance="utterance"
         :parts="stacking.stacks.get(utterance.id)"
@@ -124,8 +124,7 @@ watch(
       <ActivityLine :activity="activity" :playing-card-visible="playingCardVisible" />
       <FeedRow
         v-for="utterance in shown(pending)"
-        :tint="(speakerColors?.[utterance.speaker ?? ''] as 'normal'|'green'|'purple'|'red') ?? 'green'"
-        :label="speakerLabels?.[utterance.speaker ?? ''] ?? ''"
+        v-bind="speakerStyle(utterance, speakerColors, speakerLabels)"
         :key="utterance.id"
         :utterance="utterance"
         :parts="stacking.stacks.get(utterance.id)"

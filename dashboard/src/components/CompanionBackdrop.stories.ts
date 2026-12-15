@@ -27,7 +27,7 @@ const FEED: CompanionMessage[] = [
 
 const AGENTS: CompanionAgent[] = [
   { name: "stream-day-2", voice: "lux", active: true },
-  { name: "chat", voice: "eve", unread: true },
+  { name: "chat", voice: "eve", waiting: 1 },
 ];
 
 /** Grey ramp plus a few real-world backdrops. */
