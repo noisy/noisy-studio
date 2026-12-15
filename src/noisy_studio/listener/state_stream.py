@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import threading
 import time
 from collections import deque
@@ -39,6 +40,15 @@ STATE_PROTOCOL_VERSION = 2
 LEGACY_PROTOCOL_VERSION = 1
 STATE_PUSH_INTERVAL_SECONDS = 0.1
 MAX_PENDING_UPDATES = 8
+# A dashboard that stops reading fills the socket buffers and one send blocks
+# in sendall. websockets 16 holds the connection's protocol lock across that
+# sendall, and its keepalive ping, pong and close need the same lock, so the
+# library never notices. A send still unfinished after this long cuts the
+# socket; the dashboard reconnects into a fresh snapshot. Loopback delivers a
+# whole patch in milliseconds, and the handler checks at the slower cadence,
+# so a cut lands between the deadline and the deadline plus one check.
+STATE_SEND_DEADLINE_SECONDS = 10.0
+STATE_SEND_CHECK_SECONDS = 1.0
 # Fields that change on every tick by nature (clocks, meter levels). A change
 # in ONLY these is not "something happened"; they ride along with real
 # changes and otherwise refresh at this relaxed cadence.
@@ -48,6 +58,13 @@ STATE_VOLATILE_INTERVAL_SECONDS = 1.0
 StatusOp = list  # [path, value] sets, [path] deletes
 Snapshot = Callable[[], dict]
 EventsSince = Callable[[int], list[dict]]
+
+
+def _log(message: str) -> None:
+    try:
+        print(message, flush=True)
+    except (OSError, ValueError):  # a broken stdout must not stop the stream
+        pass
 
 
 def diff_status(old: Any, new: Any, path: tuple = ()) -> list[StatusOp]:
@@ -245,6 +262,7 @@ class _Outbox:
         self._pending: deque[str] = deque()
         self._resync = False
         self._closed = False
+        self._sending_since: float | None = None  # monotonic, only during a socket write
 
     def offer(self, payload: str) -> None:
         with self._ready:
@@ -270,6 +288,12 @@ class _Outbox:
             self._pending.clear()
             self._ready.notify()
 
+    def send_overdue(self) -> bool:
+        """True while one socket write has run past the deadline. Waiting for
+        work or rebuilding a snapshot never counts, so an idle reader stays."""
+        started = self._sending_since
+        return started is not None and time.monotonic() - started > STATE_SEND_DEADLINE_SECONDS
+
     def write(self, ws, broadcaster: StateBroadcaster) -> None:
         try:
             while True:
@@ -283,11 +307,27 @@ class _Outbox:
                     if not broadcaster.resync(self):
                         break
                 else:
-                    ws.send(payload)
+                    self._timed(ws.send, payload)
         except Exception:  # peer disconnected during a send
             pass
         broadcaster.detach(self)
-        ws.close()
+        self._timed(ws.close)  # its close frame can stall like any other send
+
+    def _timed(self, write: Callable[..., Any], *args: Any) -> None:
+        self._sending_since = time.monotonic()
+        try:
+            write(*args)
+        finally:
+            self._sending_since = None
+
+
+def _cut(ws) -> None:
+    """End a connection whose send is stuck. ws.close() would wait for the
+    lock that the stuck sendall holds; a shutdown fails that sendall at once."""
+    try:
+        ws.socket.shutdown(socket.SHUT_RDWR)
+    except OSError:  # already gone
+        pass
 
 
 class StateStream:
@@ -307,8 +347,16 @@ class StateStream:
             writer.start()
             while True:
                 # Client messages are heartbeats or nothing; a closed socket
-                # raises here and ends the connection.
-                ws.recv()
+                # raises here and ends the connection. Raw bytes: decoding
+                # text could need the lock a stuck send holds.
+                try:
+                    ws.recv(timeout=STATE_SEND_CHECK_SECONDS, decode=False)
+                except TimeoutError:
+                    if client.send_overdue():
+                        _cut(ws)  # before returning: the server's own close needs the lock too
+                        _log("noisy-studio-listener: state stream cut a dashboard that stopped reading;"
+                             " it resyncs when it reconnects")
+                        break
         except Exception:
             pass
         finally:

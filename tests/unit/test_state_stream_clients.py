@@ -1,13 +1,20 @@
 """Drive the socket handlers with deterministic backpressure."""
 
+import base64
 import json
+import os
 import queue
+import socket
 import threading
+import time
 from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
+from websockets.sync.client import connect
+from websockets.sync.server import serve
 
+from noisy_studio.listener import state_stream
 from noisy_studio.listener.state_stream import StateStream
 
 
@@ -29,9 +36,10 @@ class Socket:
                 raise TimeoutError("test did not release stalled client")
         self.messages.put(json.loads(payload))
 
-    def recv(self):
-        self.closed.wait(10)
-        raise ConnectionError("closed")
+    def recv(self, timeout=None, decode=None):
+        if self.closed.wait(10 if timeout is None else timeout):
+            raise ConnectionError("closed")
+        raise TimeoutError
 
     def close(self):
         self.closed.set()
@@ -191,3 +199,94 @@ def test_disconnecting_an_idle_client_ends_the_writer_waiting_on_its_empty_queue
         writer.join(1)
         assert not writer.is_alive()
     assert stream.broadcaster.client_count == 0
+
+
+def eventually(condition, within=5.0):
+    deadline = time.monotonic() + within
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def open_peer_that_never_reads(port):
+    """A dashboard that completes the handshake and then never reads again."""
+    peer = socket.socket()
+    peer.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    peer.connect(("127.0.0.1", port))
+    key = base64.b64encode(os.urandom(16)).decode()
+    peer.sendall(f"GET /state?v=2 HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                 f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+    response = b""
+    while not response.endswith(b"\r\n\r\n"):
+        response += peer.recv(1)
+    return peer
+
+
+def read_until_closed(peer):
+    peer.settimeout(5)
+    try:
+        while peer.recv(65536):
+            pass
+    except ConnectionResetError:
+        pass
+    return True
+
+
+def test_a_peer_that_never_reads_is_cut_at_the_send_deadline_and_resyncs_on_reconnect(monkeypatch):
+    monkeypatch.setattr(state_stream, "STATE_SEND_CHECK_SECONDS", 0.02)
+    monkeypatch.setattr(state_stream, "STATE_SEND_DEADLINE_SECONDS", 60.0)
+    status = {"n": 0, "blob": ""}
+    stream = StateStream(lambda: {"status": dict(status)})
+    sockets = []
+
+    def handle(ws):
+        # Small fixed buffers, so the stall does not depend on autotuning.
+        ws.socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 16384)
+        sockets.append(ws)
+        stream._handle(ws)
+
+    url = "ws://127.0.0.1:{}/state?v=2"
+    with serve(handle, "127.0.0.1", 0, ping_interval=0.1, ping_timeout=0.1) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.socket.getsockname()[1]
+        with connect(url.format(port), max_size=None) as healthy:
+            assert json.loads(healthy.recv(timeout=2))["seq"] == 0
+            status["blob"] = "x" * (1 << 20)
+            stream.broadcaster.tick()
+            assert json.loads(healthy.recv(timeout=2))["seq"] == 1
+            writers = {t for t in threading.enumerate() if t.name == "state-writer"}
+            # Its first snapshot alone overfills the buffers: sendall blocks
+            # before the first keepalive ping is even due.
+            stalled = open_peer_that_never_reads(port)
+            assert eventually(lambda: stream.broadcaster.client_count == 2)
+            (stalled_writer,) = [t for t in threading.enumerate() if t.name == "state-writer" and t not in writers]
+            for n in range(2, 22):  # more than its outbox holds
+                status["n"] = n
+                stream.broadcaster.tick()
+                assert json.loads(healthy.recv(timeout=2))["seq"] == n
+            time.sleep(0.6)  # three keepalive periods: a ping that got out would have timed out
+            # The library cannot help: its ping waits for the lock that sendall holds.
+            assert (stream.broadcaster.client_count, sockets[-1].protocol_mutex.locked()) == (2, True)
+
+            monkeypatch.setattr(state_stream, "STATE_SEND_DEADLINE_SECONDS", 0.2)
+            assert eventually(lambda: stream.broadcaster.client_count == 1)
+            stalled_writer.join(2)
+            assert not stalled_writer.is_alive()
+            assert read_until_closed(stalled)  # what makes a real dashboard reconnect
+            stalled.close()
+
+            time.sleep(0.5)  # idle for longer than the deadline: waiting is not a stalled send
+            status["n"] = 22
+            stream.broadcaster.tick()
+            assert json.loads(healthy.recv(timeout=2))["seq"] == 22
+        with connect(url.format(port), max_size=None) as returning:
+            snapshot = json.loads(returning.recv(timeout=2))
+            status["n"] = 23
+            stream.broadcaster.tick()
+            patch = json.loads(returning.recv(timeout=2))
+        server.shutdown()
+
+    assert ((snapshot["type"], snapshot["seq"], snapshot["status"]["n"]), (patch["type"], patch["seq"])) == (
+        ("snapshot", 22, 22), ("patch", 23))
