@@ -9,7 +9,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 from noisy_studio import harness
-from noisy_studio.harness.provider import Registration, Speech
+from noisy_studio.harness.provider import Registration
 
 if TYPE_CHECKING:
     from noisy_studio.listener.state import ListenerState
@@ -49,9 +49,8 @@ def _apply_harness_event(
             conversation.listener = None
         provider.observe(result.events)
         if connection is not None and result.participant is None and not provider.allows_hook_pickup:
-            for item in state.snapshot_transcripts():
-                if item["addressee"] == key and item.get("delivery_state", "queued") in ("queued", "unavailable"):
-                    state.submit_speech(Speech(item["utterance_id"], key, item["text"], item["timestamp"]))
+            for speech in state.pending_send(key):
+                state.submit_speech(speech)
     if conversation.hidden:
         # The user closed this tab. Routine hooks from a still-running
         # session must not resurrect it; only a new session or a new user

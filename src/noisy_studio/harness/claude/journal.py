@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import time
 
-from noisy_studio.harness.provider import Receipt, Registration, Speech
+from noisy_studio.harness.provider import HOOK_PICKUP, Receipt, Registration, Speech
 
 
 class Journal:
@@ -149,7 +149,7 @@ class Journal:
     def claim(self, speeches: list[Speech], *, hook_pickup: bool = False) -> list[Speech]:
         # A hook can collect known pre-write failures after socket rollback.
         # Socket retries still require explicit re-registration.
-        eligible = ("queued", "unavailable", "rejected") if hook_pickup else ("queued",)
+        eligible = HOOK_PICKUP if hook_pickup else ("queued",)
         placeholders = ",".join("?" for _ in eligible)
         with self._write() as db:
             claimed = []
@@ -166,5 +166,10 @@ class Journal:
         with self._write() as db:
             inserted = db.execute('INSERT OR IGNORE INTO deliveries (id, speech, state, detail) VALUES (?, ?, ?, ?)',
                                   (self.key(speech), json.dumps(asdict(speech)), 'cancelled', 'cancelled by user'))
-            result = db.execute("UPDATE deliveries SET state='cancelled', detail='cancelled by user' WHERE id=? AND state IN ('queued','unavailable','rejected','cancelled')", (self.key(speech),))
+            eligible = (*HOOK_PICKUP, "cancelled")
+            placeholders = ",".join("?" for _ in eligible)
+            result = db.execute(
+                "UPDATE deliveries SET state='cancelled', detail='cancelled by user' "
+                f"WHERE id=? AND state IN ({placeholders})", (self.key(speech), *eligible),
+            )
             return bool(inserted.rowcount or result.rowcount)

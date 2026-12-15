@@ -14,6 +14,12 @@ from noisy_studio.harness.base import Event
 DeliveryState = Literal['queued', 'sent', 'accepted', 'confirmed', 'rejected', 'unavailable', 'uncertain', 'unknown', 'cancelled']
 
 
+# A rejected send may be recalled or picked up by a hook after rollback,
+# but automatic socket resubmission must wait for a new registration.
+SENDABLE = ("queued", "unavailable")
+HOOK_PICKUP = (*SENDABLE, "rejected")
+
+
 @dataclass(frozen=True)
 class Speech:
     utterance_id: int

@@ -5,11 +5,12 @@ import time
 import zlib
 from collections import deque
 from collections.abc import Callable
-from dataclasses import replace, asdict, dataclass
+from dataclasses import asdict, dataclass
 
 from noisy_studio.listener.identity import canonical_identity, fold_by_identity
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.microphone_sample import MicrophoneSample
+from noisy_studio.listener.transcript_queue import Transcript, TranscriptQueue
 from noisy_studio.listener.history import ConversationHistory
 from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
@@ -128,21 +129,6 @@ TALKATIVE_NUDGE_ANCHORS = ((25, 600.0), (50, 300.0), (75, 120.0), (100, 75.0))
 NUDGE_ACTIVITY_FRESH_SECONDS = 30.0
 
 
-@dataclass(frozen=True)
-class Transcript:
-    text: str
-    timestamp: float
-    utterance_id: int = 0
-    # Which agent this speech was addressed TO — the agent active when the
-    # utterance STARTED (#17). Switching tabs while a sentence is finishing
-    # or transcribing must not reroute it. Empty = legacy/unstamped.
-    addressee: str = ""
-    delivery_state: str = "queued"
-
-    def speech(self) -> Speech:
-        return Speech(self.utterance_id, self.addressee, self.text, self.timestamp)
-
-
 # Statuses of a dictation utterance whose words are not in the app yet.
 DICTATION_IN_FLIGHT = ("recording", "transcribing", "dictation — inserting")
 
@@ -174,7 +160,7 @@ class ListenerState:
         # Signals every change to the recording/paused/muted flags, so
         # waiters (the playback gate) block on a condition instead of polling.
         self._turn_cond = threading.Condition(self._lock)
-        self._transcripts: list[Transcript] = []
+        self._transcripts = TranscriptQueue()
         # Notes for an agent that ride along at the end of the next message
         # it receives - never a message (or a wake) of their own; keyed, so the
         # one who left a note can take it back. Not on the user's card.
@@ -1067,7 +1053,7 @@ class ListenerState:
         """Capture cards and the queue at one point, before serialization or I/O."""
         with self._lock:
             saved = self._utterances.snapshot(self._utterance_seq)
-            pending = list(self._transcripts)  # immutable Transcript instances
+            pending = self._transcripts.snapshot()
         saved["pending"] = [asdict(t) for t in pending]
         return saved
 
@@ -1093,7 +1079,8 @@ class ListenerState:
     def snapshot_transcripts(self) -> list[dict]:
         """The transcripts still waiting for an agent, for persistence (#76)."""
         with self._lock:
-            return [asdict(t) for t in self._transcripts]
+            pending = self._transcripts.snapshot()
+        return [asdict(t) for t in pending]
 
     def load_transcripts(self, items: list[dict], now: float | None = None) -> int:
         """Restore transcripts a previous daemon run had not delivered yet.
@@ -1282,19 +1269,9 @@ class ListenerState:
                 for u in self._utterances
             ):
                 return  # An acknowledgement can beat completion of the socket write.
-            self._transcripts = [replace(t, delivery_state=receipt.state) if (
-                t.utterance_id == speech.utterance_id and t.addressee == speech.conversation
-                and t.timestamp == speech.created_at
-            ) else t for t in self._transcripts]
+            self._transcripts.record(speech, receipt.state)
             if receipt.state == "queued":
                 return
-            # Only a confirmed receipt retires pending speech. Sent/accepted
-            # describe weaker observations and must remain distinguishable.
-            if receipt.state in ("confirmed", "cancelled"):
-                self._transcripts = [t for t in self._transcripts if not (
-                    t.utterance_id == speech.utterance_id and t.addressee == speech.conversation
-                    and t.timestamp == speech.created_at
-                )]
             self._update_utterance_locked(
                 speech.utterance_id, delivery_state=receipt.state,
                 delivery_detail=receipt.detail, status_code=receipt.state,
@@ -1312,10 +1289,7 @@ class ListenerState:
         if time.time() - speech.created_at > PENDING_MAX_AGE_SECONDS:
             return
         with self._lock:
-            if not any(t.utterance_id == speech.utterance_id and t.addressee == speech.conversation
-                       and t.timestamp == speech.created_at for t in self._transcripts):
-                self._transcripts.append(Transcript(speech.text, speech.created_at, speech.utterance_id,
-                                                    speech.conversation, receipt.state))
+            self._transcripts.restore(speech, receipt.state)
             if speech.utterance_id and not any(u['id'] == speech.utterance_id for u in self._utterances):
                 self._utterances.append({
                     'id': speech.utterance_id, 'role': 'user', 'status': 'ready — awaiting pickup',
@@ -1327,6 +1301,10 @@ class ListenerState:
                 self._utterance_seq = max(self._utterance_seq, speech.utterance_id)
         self.record_delivery(speech, receipt)
 
+    def pending_send(self, agent: str) -> list[Speech]:
+        with self._lock:
+            return self._transcripts.pending_send(agent)
+
     def reserve_speech(self, speeches: list[Speech]) -> list[Speech]:
         """Atomically protect pending speech from cancellation once a send starts."""
         reserved = []
@@ -1335,14 +1313,8 @@ class ListenerState:
                 conversation = self.conversations.get(speech.conversation)
                 if conversation and (conversation.hidden or conversation.ended):
                     continue
-                for i, transcript in enumerate(self._transcripts):
-                    if (transcript.utterance_id == speech.utterance_id
-                            and transcript.addressee == speech.conversation
-                            and transcript.timestamp == speech.created_at
-                            and transcript.delivery_state in ("queued", "unavailable")):
-                        self._transcripts[i] = replace(transcript, delivery_state="uncertain")
-                        reserved.append(speech)
-                        break
+                if self._transcripts.reserve(speech):
+                    reserved.append(speech)
         return reserved
 
     def cancel_transcript(self, utterance_id: int) -> bool:
@@ -1352,12 +1324,11 @@ class ListenerState:
         Claude's; we return False and the card keeps its delivered status.
         """
         with self._lock:
-            candidates = [t for t in self._transcripts if t.utterance_id == utterance_id
-                          and t.delivery_state not in ("sent", "accepted", "uncertain", "unknown")]
+            candidates = self._transcripts.cancellable(utterance_id)
         cancelled_items = []
         for transcript in candidates:
             provider = self.conversations.providers.for_conversation(transcript.addressee)
-            speech = Speech(transcript.utterance_id, transcript.addressee, transcript.text, transcript.timestamp)
+            speech = transcript.speech()
             try:
                 if provider is None or provider.cancel(speech):
                     cancelled_items.append(transcript)
@@ -1365,32 +1336,16 @@ class ListenerState:
                 self.update_utterance(utterance_id, delivery_detail="Cancellation could not be saved; speech remains pending")
                 return False  # A cancellation that could not be persisted must not claim success.
         with self._lock:
-            cancelled_items = [t for t in cancelled_items if t in self._transcripts]
-            self._transcripts = [t for t in self._transcripts if t not in cancelled_items]
-            if cancelled_items:
+            cancelled = self._transcripts.finish_cancel(cancelled_items)
+            if cancelled:
                 self._add_event_locked("cancelled", f"utterance {utterance_id} recalled")
                 self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
-        return bool(cancelled_items)
-
-    def _pickup_candidates_locked(
-        self, agent: str | None, touch: bool, claimed: set[Speech] | None = None,
-    ) -> list[Transcript]:
-        # Unstamped speech belongs to the active agent. The first caller
-        # becomes active on its first drain. A legacy unnamed poll takes all.
-        active = agent if self._active_agent is None and touch else self._active_agent
-        addressed = [
-            t for t in self._transcripts
-            if agent is None or t.addressee == agent or (not t.addressee and active == agent)
-        ]
-        if claimed is None:
-            return [t for t in addressed if t.delivery_state in ("queued", "unavailable", "rejected")]
-        # Submission can read our own durable claim as "uncertain" while
-        # we are outside the lock. Only this claimant can finish that pickup.
-        return [t for t in addressed if t.speech() in claimed]
+        return cancelled
 
     def pending_pickup(self, agent: str | None, touch: bool) -> list[Speech]:
         with self._lock:
-            return [t.speech() for t in self._pickup_candidates_locked(agent, touch)]
+            active = agent if self._active_agent is None and touch else self._active_agent
+            return [t.speech() for t in self._transcripts.pickup(agent, active)]
 
     def drain(self, agent: str | None = None, touch: bool = True, *,
               claimed: set[Speech] | None = None) -> list[Transcript]:
@@ -1400,11 +1355,9 @@ class ListenerState:
                 self._touch_agent_locked(agent)
                 if self._active_agent is None:
                     self._active_agent = agent
-            transcripts = self._pickup_candidates_locked(agent, touch, claimed)
+            transcripts = self._transcripts.drain(agent, self._active_agent, claimed)
             if not transcripts:
                 return []
-            delivered_ids = {id(t) for t in transcripts}
-            self._transcripts = [t for t in self._transcripts if id(t) not in delivered_ids]
             self._add_event_locked(
                 "delivered", " ".join(t.text for t in transcripts)
             )
@@ -1840,7 +1793,7 @@ class ListenerState:
     @property
     def queued_count(self) -> int:
         with self._lock:
-            return sum(t.delivery_state in ("queued", "unavailable") for t in self._transcripts)
+            return self._transcripts.sendable_count()
 
     @property
     def last_transcript_at(self) -> float:
