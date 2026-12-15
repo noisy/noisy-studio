@@ -328,7 +328,7 @@ Paczka D jest sprawdzona: z 13 issues jedno jest naprawione, pięć zawężonych
 
 **Trzy PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`), #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`) i #174 (oba jego commity są już na main jako `c9cfed19` i `65905eb4`). #130 idzie do rebase i review w ramach tezy 2. #140 zostaje jako zaparkowany. Tabela z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md).
 
-**Jedno znalezisko z triage warte uwagi:** przycisk pobierania na stronie nadal prowadzi do wersji beta.1 (`website/src/App.vue:18`), a wydana jest beta.3. To zakres #148.
+**Jedno znalezisko z triage warte uwagi:** link pobierania na stronie wskazywał beta.1, a wydana jest beta.3. Poprawiony: wersja jest teraz w jednym miejscu (`website/src/release.ts`). Link `/releases/latest/download/` nie zadziała. Wszystkie wydania 3.0 to prerelease, więc „latest” to v2.17.0 bez plików, a nazwy plików mają numer wersji. Przycisk na stronie jest nadal wyłączony (`macDownloadEnabled = false`), więc odwiedzający nie zobaczą zmiany. Automatyczny link to zakres #148.
 
 ## Czego nie zmierzyłem
 
