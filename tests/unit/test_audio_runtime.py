@@ -90,3 +90,62 @@ def test_two_daemon_runs_release_audio_even_after_startup_failure(monkeypatch):
     assert first.speech.cache is not second.speech.cache
     assert not any(t.name.startswith(("tts-synth", "playback", "live-sessions"))
                    for t in set(threading.enumerate()) - before)
+
+
+@pytest.mark.asyncio
+async def test_accepted_speech_cancelled_during_synthesis_is_unconfirmed_and_survives_restart(monkeypatch, tmp_path):
+    import asyncio
+
+    from noisy_studio import server
+    from noisy_studio.listener import daemon, http_api
+
+    state = ListenerState()
+    rendering = threading.Event()
+    waiting = threading.Event()
+    finish = threading.Event()
+    play = speech._play_prepared
+    join = state.speech.join
+
+    def slow_render(*_args):
+        rendering.set()
+        assert finish.wait(5)
+        return speech._PreparedSpeech("eve", "", 1, stream=True)
+
+    def await_render(*args):
+        waiting.set()
+        return play(*args)
+
+    def finish_after_close():
+        finish.set()
+        join()
+
+    monkeypatch.setattr(speech, "_prepare_audio", slow_render)
+    monkeypatch.setattr(speech, "_play_prepared", await_render)
+    monkeypatch.setattr(state.speech, "join", finish_after_close)
+    monkeypatch.setattr(daemon, "HISTORY_FILE", tmp_path / "history.json")
+    monkeypatch.setattr(daemon, "PENDING_FILE", tmp_path / "pending.json")
+    monkeypatch.setattr(server, "_ensure_daemon", lambda: pytest.fail("accepted speech must not be retried"))
+    listener = http_api.start_http_api(state, 0)
+    monkeypatch.setenv(server.LISTENER_PORT_ENV_VAR, str(listener.server_address[1]))
+    try:
+        call = asyncio.create_task(server.speak("Keep this reply", agent_id="agent-1"))
+        assert await asyncio.to_thread(rendering.wait, 2)
+        assert await asyncio.to_thread(waiting.wait, 2)
+        # A late render must not report success through the muted-speaker path.
+        state.set_voice_muted(True)
+        daemon._save_history(state)
+        state.shutdown_speech()
+        result = await asyncio.wait_for(call, timeout=3)
+    finally:
+        finish.set()
+        state.shutdown_speech()
+        listener.shutdown()
+        listener.server_close()
+
+    restored = ListenerState()
+    daemon._load_history(restored)
+    assert [(row["text"], row["status"]) for row in restored.utterances()] == [
+        ("Keep this reply", "unheard — daemon restarted")
+    ]
+    assert result == server.UNCONFIRMED_MESSAGE
+    assert "do not send it again" in result

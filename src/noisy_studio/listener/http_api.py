@@ -1576,7 +1576,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             try:
                 voice = speech.wait_until_spoken(state, future)
             except speech.SpeechClosed:
-                self._respond({"error": "listener shutting down"}, status=503)
+                # Admission already succeeded. The card can survive restart as
+                # unheard, so the caller must not enqueue a second copy.
+                self._respond({"unconfirmed": True})
                 return
             except Exception as error:  # surface synth/playback failure to caller
                 self._respond({"error": str(error)[:300]}, status=500)
