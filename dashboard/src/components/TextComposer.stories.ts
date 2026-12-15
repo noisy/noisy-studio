@@ -41,7 +41,11 @@ export const Offline: Story = {
 export const Pending = { ...OpenWithDraft, decorators: [intentStory("pending")] };
 export const Refused = { ...OpenWithDraft, decorators: [intentStory("refused")] };
 
-// The draft remains in the field while the message is being confirmed.
-export const SendingWithDraft = { ...Pending, play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+const clickSend = ({ canvasElement }: { canvasElement: HTMLElement }) => {
   canvasElement.querySelector<HTMLButtonElement>(".send")?.click();
-} };
+};
+// The draft remains in the field until the voice service answers.
+export const SendingWithDraft = { ...Pending, play: clickSend };
+/** Accepted (the daemon returned its id) but no snapshot shows it yet: the
+ * draft is cleared so a resend cannot duplicate it, and the note is amber. */
+export const Unconfirmed = { ...OpenWithDraft, decorators: [intentStory("unconfirmed")], play: clickSend };

@@ -2,14 +2,15 @@ import { provide, ref } from "vue";
 import { createIntents, intentKey } from "../composables/useIntents";
 import IntentTicker from "../components/IntentTicker.vue";
 
-/** Hold a command open or refuse it before reaching even the fixture API. */
-export function intentStory(outcome: "pending" | "refused") {
+/** Hold a command open, refuse it before reaching even the fixture API, or
+ * let the fixture accept it while no snapshot ever arrives (a stalled stream). */
+export function intentStory(outcome: "pending" | "refused" | "unconfirmed") {
   return (story: () => unknown) => ({
     components: { story, IntentTicker },
     setup() {
       const offline = ref(outcome === "refused");
       const intents = createIntents(ref(null), offline, () => {}, () => {});
-      if (!offline.value) {
+      if (outcome === "pending") {
         const request = intents.request;
         intents.request = label => request(label, () => new Promise(() => {}));
       }

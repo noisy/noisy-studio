@@ -1,4 +1,4 @@
-import { computed, inject, shallowReactive, ref, type InjectionKey, type Ref } from "vue";
+import { computed, inject, shallowReactive, shallowRef, ref, triggerRef, type InjectionKey, type Ref } from "vue";
 import type { DaemonStatus, Utterance } from "../types";
 
 type Intent = {
@@ -34,7 +34,8 @@ export function createIntents(
   const failure = ref("");
   let failedKey = "";
   let frame = 0;
-  let utterances: readonly Utterance[] = [];
+  // The last applied utterance list, for forms that confirm a receipt later.
+  const utterances = shallowRef<readonly Utterance[]>([]);
   const labels = computed(() => [...new Set([...pending.values()].map(e => e.intent.label))]);
   const status = computed(() => {
     let shown = replica.value;
@@ -120,10 +121,10 @@ export function createIntents(
     // its HTTP reply is lost. For a no-op, an unrelated frame proves
     // nothing. And a one-shot command still needs its own receipt.
     const confirms = intent.confirms;
-    const needsReceipt = intent.policy === "refuse" || !replica.value || confirms?.(replica.value, utterances);
+    const needsReceipt = intent.policy === "refuse" || !replica.value || confirms?.(replica.value, utterances.value);
     if (confirms) entry.check = () => {
       const snapshot = replica.value;
-      if (snapshot && frame > before && confirms(snapshot, utterances)) observed = true;
+      if (snapshot && frame > before && confirms(snapshot, utterances.value)) observed = true;
       if (observed && (acknowledged || !needsReceipt)) settle();
     };
     async function send() {
@@ -148,7 +149,8 @@ export function createIntents(
   function applied(all: readonly Utterance[] = []) {
     // An utterance-only patch reuses the same status object.
     frame++;
-    utterances = all;
+    utterances.value = all;
+    triggerRef(utterances); // a patch may reuse the same list
     for (const [key, entry] of [...pending]) {
       if (entry.check) entry.check();
       else dispatch(key);
@@ -157,17 +159,14 @@ export function createIntents(
 
   // Inline forms already render their own busy state and specific errors.
   // Give them the same offline and timeout handling while preserving results.
-  async function request<T>(
-    label: string,
-    send: () => Promise<T>,
-    confirms?: (result: T, snapshot: DaemonStatus, all: readonly Utterance[]) => boolean,
-  ): Promise<T> {
+  // The reply settles the request: a form that also wants to see its change
+  // in a snapshot watches `utterances` itself, so a quiet stream never turns
+  // an accepted request into a failed one.
+  async function request<T>(label: string, send: () => Promise<T>): Promise<T> {
     let value!: T;
     let cause: unknown;
-    let received = false;
-    const ok = await run({ key: label, label, policy: "refuse", timeout: confirms ? CONFIRM_MS : 30000,
-      confirms: confirms ? (s, all) => received && confirms(value, s, all) : undefined,
-      send: async () => { value = await send(); received = true; },
+    const ok = await run({ key: label, label, policy: "refuse", timeout: 30000,
+      send: async () => { value = await send(); },
       failure: reason => { cause = reason; return "Request failed. Check the details and retry."; },
     });
     if (!ok) throw cause ?? new Error(failure.value);
@@ -175,7 +174,7 @@ export function createIntents(
   }
 
   const hasPrefix = (prefix: string) => [...pending.keys()].some(key => key.startsWith(prefix));
-  return { replica, hasPrefix, status, labels, failure, run, applied, request };
+  return { replica, utterances, hasPrefix, status, labels, failure, run, applied, request };
 }
 
 export type Intents = ReturnType<typeof createIntents>;
