@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
-import { h } from "vue";
+import { h, ref } from "vue";
 import MockRail from "./MockRail.vue";
+import MockSegmentHeader, { type Placement } from "./MockSegmentHeader.vue";
 import MockStageWindow from "./MockStageWindow.vue";
-import type { Mode } from "./model";
+import { stageWorld } from "./fixtures";
+import { bringOnStage, leaveStage, setMode, type Mode } from "./model";
+import { CANDIDATES, nameById, type ModeName } from "./names";
 import type { Variant } from "./rowView";
 import "../../styles/dashboard.css";
 
@@ -19,7 +22,7 @@ const board = (columns: ReturnType<typeof h>[]) =>
   h("div", { style: "display:flex; flex-wrap:wrap; gap:48px; align-items:flex-start; padding:24px; background:var(--bg0); min-height:100vh; box-sizing:border-box;" }, columns);
 type RailProps = { variant: Variant; width?: number; picked?: string[]; folded?: string[]; mode?: Mode; idle?: boolean };
 const column = (label: string, props: RailProps) => h("div", { style: "flex:none;" }, [caption(label), h(MockRail, props)]);
-type WindowProps = { width?: number; rail?: number; badges?: number; stage?: string[]; open?: string };
+type WindowProps = { width?: number; rail?: number; badges?: number; stage?: string[]; open?: string; placement?: Placement; name?: ModeName };
 const mockWindow = (label: string, props: WindowProps) => h("div", { style: "flex:none;" }, [caption(label), h(MockStageWindow, props)]);
 
 /** Focus today (every other row muted in red) beside the same moment marked the other way round. */
@@ -77,4 +80,50 @@ export const D_StageModeNarrow: Story = {
 /** D after opening a conversation that is not on stage. */
 export const D_ClickOutsideStage: Story = {
   render: () => () => board([mockWindow("D · OPENED OFF STAGE: THE MIC FOLLOWS, THE STAGE DOES NOT", { open: "ci" })]),
+};
+
+/* E - D with the members on the middle segment, never right of ADHD, and
+ * the middle mode renamed: "Stage" is kept for agents that hear each other.
+ * `name` switches among the candidates (names.ts); `narrow` is a 600 px
+ * window with the 220 px list, four in the set and one heard via the mic. */
+type EArgs = { name: string; narrow: boolean };
+const eArgTypes = { name: { control: "select" as const, options: CANDIDATES.map((name) => name.id) }, narrow: { control: "boolean" as const } };
+const SLOTS = { wide: 4, narrow: 3 };
+const NARROW: WindowProps = { width: 600, rail: 220, badges: SLOTS.narrow, stage: ["release", "limits", "docs", "export"], open: "ci" };
+// Toggling `narrow` remounts the window: its state starts from these props.
+const eStory = (label: string, placement: Placement): StoryObj<EArgs> => ({
+  args: { name: "earshot", narrow: false },
+  argTypes: eArgTypes,
+  render: (args) => ({
+    setup: () => () => board([h("div", { key: args.narrow ? "narrow" : "wide" }, [
+      mockWindow(`${label} · ${nameById(args.name).label.toUpperCase()}`, { placement, name: nameById(args.name), badges: SLOTS.wide, ...(args.narrow ? NARROW : {}) }),
+    ])]),
+  }),
+});
+
+/** E1 - the segment holds its name, the badges and "+". */
+export const E1_BadgesInSegment = eStory("E1 · BADGES IN THE SEGMENT", "in-segment");
+
+/** E2 - faces and a count on the segment; a click opens the members. */
+export const E2_AvatarStack = eStory("E2 · AVATAR STACK", "stack");
+
+/** E3 - a tray hangs from the segment, one line below the switch. */
+export const E3_UnderSegment = eStory("E3 · UNDER THE SEGMENT", "under");
+
+/** E4 - the name over a row of small badges, inside the segment. */
+export const E4_TwoLineSegment = eStory("E4 · TWO LINES IN THE SEGMENT", "two-line");
+
+/** E1-E4 headers on one state: four in the set, one heard via the mic. */
+export const E_AllFour: StoryObj<EArgs> = {
+  args: { name: "earshot", narrow: false },
+  argTypes: { name: eArgTypes.name },
+  render: (args) => ({
+    setup: () => {
+      const world = ref(stageWorld({ stage: ["release", "limits", "docs", "export"], open: "ci" }));
+      const on = { onMode: (mode: Mode) => { world.value = setMode(world.value, mode); }, onAdd: (id: string) => { world.value = bringOnStage(world.value, id); }, onRemove: (id: string) => { world.value = leaveStage(world.value, id); } };
+      const rows: [string, Placement][] = [["E1 · IN THE SEGMENT", "in-segment"], ["E2 · AVATAR STACK", "stack"], ["E3 · UNDER THE SEGMENT", "under"], ["E4 · TWO LINES", "two-line"]];
+      return () => board([h("div", { style: "display:flex; flex-direction:column; gap:28px;" }, rows.map(([label, placement]) =>
+        h("div", [caption(label), h(MockSegmentHeader, { world: world.value, placement, name: nameById(args.name), slots: SLOTS.narrow, ...on })])))]);
+    },
+  }),
 };
