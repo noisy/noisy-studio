@@ -116,10 +116,14 @@ class SpeechRuntime:
         self.admission = threading.RLock()
         self.closed = False
 
-    def close(self) -> None:
+    def close_admission(self) -> None:
+        """Freeze new cards and automatic resumes before the final history snapshot."""
         with self.admission:
             self.closed = True
             self.deferred_resumes.clear()
+
+    def close(self) -> None:
+        self.close_admission()
         self.playback.stop()
         self.synth.stop()
 

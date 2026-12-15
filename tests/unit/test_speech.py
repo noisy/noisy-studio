@@ -911,3 +911,23 @@ def test_cardless_playback_still_uses_cancelled_generation_after_handoff(monkeyp
     player.kill.assert_called_once_with()
     assert not state.paused
     assert not state.utterances()
+
+
+def test_scheduled_exit_between_turn_hold_and_speaker_start_does_not_confirm_playback(monkeypatch, batch_pipeline):
+    from concurrent.futures import CancelledError
+
+    state = ListenerState()
+    _install_fake_synth(monkeypatch, [])
+    plays = []
+    _install_fake_play(monkeypatch, plays)
+
+    def shutdown_after_hold(_agent):
+        state.schedule_shutdown(0)
+        assert state.claim_scheduled_shutdown()
+
+    monkeypatch.setattr(state, "note_agent_spoke", shutdown_after_hold)
+    future = speech.submit(state, "reply")
+    with pytest.raises(CancelledError):
+        future.result(timeout=2)
+    assert not plays
+    assert not state.paused

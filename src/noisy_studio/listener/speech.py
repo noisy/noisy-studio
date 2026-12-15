@@ -508,6 +508,8 @@ def _play_prepared(
         _log(f"[speak] playing [{prepared.voice}] ({len(text)} chars) „{text[:60]}”")
         playing_since = time.monotonic()
         if not state.begin_playback(source_id, agent):
+            if state.speech.closed:
+                raise concurrent.futures.CancelledError()
             # A cut during the handoff already settled the card.
             state.consume_interrupted(source_id)
             return prepared.voice

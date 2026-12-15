@@ -780,6 +780,16 @@ class ListenerState:
             self._shutdown_at = time.time() + max(0.0, delay_seconds)
             return self._shutdown_at
 
+    def claim_scheduled_shutdown(self) -> bool:
+        """Serialize the last idle check with submit and the speaker handoff."""
+        with self.speech.admission, self._lock:
+            if not self._shutdown_at or time.time() < self._shutdown_at:
+                return False
+            if self._recording or self._speaking_clip_id is not None or self._external_speaking:
+                return False
+            self.speech.close_admission()
+            return True
+
     def postpone_shutdown(self, seconds: float) -> float:
         """Push a scheduled shutdown further out; no-op when none is set."""
         with self._lock:
@@ -2010,7 +2020,7 @@ class ListenerState:
     def begin_playback(self, utterance_id: int, agent: str | None) -> bool:
         """Start only if this turn still owns the handoff and was not dismissed."""
         with self._lock:
-            if self._playing_utterance_id != utterance_id:
+            if self.speech.closed or self._playing_utterance_id != utterance_id:
                 return False
             clip = self._playing_clip_locked()
             if clip and clip.get("status_code") in ("skipped", "played"):

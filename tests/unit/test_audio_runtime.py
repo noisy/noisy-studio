@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,7 @@ from noisy_studio.listener.state import ListenerState
 def test_importing_speech_does_not_start_workers():
     subprocess.run([sys.executable, "-c", """
 import threading
+from types import SimpleNamespace
 from noisy_studio.listener import speech, live_sessions
 assert not any(t.name.startswith(("tts-synth", "playback", "live-sessions")) for t in threading.enumerate())
 """], check=True, timeout=10)
@@ -72,19 +74,19 @@ def test_two_daemon_runs_release_audio_even_after_startup_failure(monkeypatch):
     listeners = []
     before = set(threading.enumerate())
 
-    def run_without_devices(state, config):
+    def fail_loading_characters(state):
         listeners.append(state)
         assert not state.live_sessions.agents
         state.speech.synth.submit(1, lambda: None).result(timeout=2)
         state.speech.playback.submit(1, lambda: None).result(timeout=2)
         assert any(t.name == "live-sessions" for t in set(threading.enumerate()) - before)
-        if len(listeners) == 1:
-            raise OSError("no input")
+        raise OSError("unreadable character settings")
 
-    monkeypatch.setattr(daemon, "_run", run_without_devices)
-    with pytest.raises(OSError, match="no input"):
-        daemon.run()
-    daemon.run()
+    monkeypatch.setattr(daemon, "load_saved_characters", fail_loading_characters)
+    for _ in range(2):
+        with pytest.raises(OSError, match="unreadable character settings"):
+            daemon.run()
+        assert listeners[-1].speech.closed
     first, second = listeners
     assert first.live_sessions is not second.live_sessions
     assert first.speech.cache is not second.speech.cache
@@ -100,6 +102,7 @@ async def test_accepted_speech_cancelled_during_synthesis_is_unconfirmed_and_sur
     from noisy_studio.listener import daemon, http_api
 
     state = ListenerState()
+    state.live_sessions.bind(state)
     rendering = threading.Event()
     waiting = threading.Event()
     finish = threading.Event()
@@ -125,6 +128,9 @@ async def test_accepted_speech_cancelled_during_synthesis_is_unconfirmed_and_sur
     monkeypatch.setattr(daemon, "HISTORY_FILE", tmp_path / "history.json")
     monkeypatch.setattr(daemon, "PENDING_FILE", tmp_path / "pending.json")
     monkeypatch.setattr(server, "_ensure_daemon", lambda: pytest.fail("accepted speech must not be retried"))
+    exit_codes = []
+    monkeypatch.setattr(daemon, "os", SimpleNamespace(_exit=exit_codes.append))
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(sleep=lambda _: pytest.fail("idle shutdown stalled")))
     listener = http_api.start_http_api(state, 0)
     monkeypatch.setenv(server.LISTENER_PORT_ENV_VAR, str(listener.server_address[1]))
     try:
@@ -133,12 +139,14 @@ async def test_accepted_speech_cancelled_during_synthesis_is_unconfirmed_and_sur
         assert await asyncio.to_thread(waiting.wait, 2)
         # A late render must not report success through the muted-speaker path.
         state.set_voice_muted(True)
-        daemon._save_history(state)
-        state.shutdown_speech()
+        state.schedule_shutdown(0)
+        daemon._shutdown_watcher(state)
+        assert exit_codes == [0]
+        assert finish.is_set()
         result = await asyncio.wait_for(call, timeout=3)
     finally:
         finish.set()
-        state.shutdown_speech()
+        daemon._shutdown_audio(state)
         listener.shutdown()
         listener.server_close()
 
@@ -149,3 +157,70 @@ async def test_accepted_speech_cancelled_during_synthesis_is_unconfirmed_and_sur
     ]
     assert result == server.UNCONFIRMED_MESSAGE
     assert "do not send it again" in result
+
+
+def test_scheduled_shutdown_closes_admission_before_saving_and_discards_deferred_resumes(monkeypatch):
+    from noisy_studio.listener import daemon
+
+    state = ListenerState()
+    state.live_sessions.bind(state, tick=False)
+    card = state.create_utterance("claude", "played", text="First")
+    release = threading.Event()
+    monkeypatch.setattr(speech, "_prepare_audio", lambda *_: None)
+    monkeypatch.setattr(speech, "_play_prepared", lambda *_: release.wait(3))
+    observed = []
+
+    def save(listener):
+        observed.append(("save", listener.speech.closed, dict(listener.speech.deferred_resumes)))
+        with pytest.raises(speech.SpeechClosed):
+            speech.submit(listener, "Too late")
+        release.set()
+
+    monkeypatch.setattr(daemon, "_save_history", save)
+    monkeypatch.setattr(daemon, "os", SimpleNamespace(_exit=lambda code: observed.append(("exit", code))))
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(sleep=lambda _: pytest.fail("idle shutdown stalled")))
+    try:
+        speech.submit(state, "First", card=False, source_id=card)
+        speech.submit(state, "First", card=False, source_id=card, automatic_resume=True)
+        assert card in state.speech.deferred_resumes
+        state.schedule_shutdown(0)
+        daemon._shutdown_watcher(state)
+        assert observed == [("save", True, {}), ("exit", 0)]
+    finally:
+        release.set()
+        state.shutdown_speech()
+
+
+def test_shutdown_stops_speech_before_guarding_the_live_device_close(monkeypatch):
+    from noisy_studio.listener import daemon
+
+    state = ListenerState()
+    observed = []
+
+    def guarded_close(_label, close):
+        observed.append((state.speech.closed, close))
+        return False, None  # simulate the device call timing out
+
+    monkeypatch.setattr(daemon, "AudioCallGuard", lambda _log: SimpleNamespace(run=guarded_close))
+    daemon._shutdown_audio(state)
+    assert observed == [(True, state.live_sessions.shutdown)]
+
+
+def test_scheduled_shutdown_waits_for_the_deadline_and_an_idle_turn():
+    state = ListenerState()
+    assert not state.claim_scheduled_shutdown()
+    state.schedule_shutdown(60)
+    assert not state.claim_scheduled_shutdown()
+    state.schedule_shutdown(0)
+    state.set_recording(True)
+    assert not state.claim_scheduled_shutdown()
+    state.set_recording(False)
+    card = state.create_utterance("claude", "queued", text="Hello")
+    state.set_playing_utterance_id(card)
+    assert state.begin_playback(card, "agent-1")
+    assert not state.claim_scheduled_shutdown()
+    assert not state.speech.closed
+    state.release_playback(card, "agent-1")
+    state.set_playing_utterance_id(card)  # a second handoff has not yet started playing
+    assert state.claim_scheduled_shutdown()
+    assert not state.begin_playback(card, "agent-1")

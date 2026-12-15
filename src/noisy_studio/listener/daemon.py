@@ -333,10 +333,21 @@ def run(config: VadConfig | None = None) -> None:
 
 
 def _shutdown_audio(state: ListenerState) -> None:
+    state.shutdown_speech()
     try:
-        state.live_sessions.shutdown()
-    finally:
-        state.shutdown_speech()
+        AudioCallGuard(_log).run("closing real-time sessions", state.live_sessions.shutdown)
+    except Exception as error:
+        _log(f"[shutdown] failed to close real-time sessions: {error}")
+
+
+def _shutdown_watcher(state: ListenerState) -> None:
+    while not state.claim_scheduled_shutdown():
+        time.sleep(0.5)
+    _log("[shutdown] graceful exit (requested via /shutdown)")
+    # Admission is already closed. Persist before waiting on any audio device.
+    _save_history(state)
+    _shutdown_audio(state)  # os._exit bypasses the outer finally
+    os._exit(0)
 
 
 def _run(state: ListenerState, config: VadConfig) -> None:
@@ -417,28 +428,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
 
     threading.Thread(target=_parent_watchdog, daemon=True, name="parent-watchdog").start()
 
-    def _shutdown_watcher() -> None:
-        # Graceful shutdown (#35): exit only past the deadline AND never
-        # mid-recording - an in-flight utterance gets to finish first.
-        import time as _time
-
-        while True:
-            _time.sleep(0.5)
-            at = state.shutdown_at
-            if not at or _time.time() < at:
-                continue
-            if state.recording or state.claude_speaking:
-                # Mid-sentence speech is safe in BOTH directions: the
-                # user's recording finishes, and Claude's clip on the
-                # speakers plays out (a killed clip would resurrect as a
-                # duplicate via the MCP retry).
-                continue
-            _log("[shutdown] graceful exit (requested via /shutdown)")
-            _save_history(state)
-            _shutdown_audio(state)  # os._exit bypasses the outer finally
-            os._exit(0)
-
-    threading.Thread(target=_shutdown_watcher, daemon=True).start()
+    threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
     server = start_http_api(state, port)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
@@ -567,6 +557,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         except KeyboardInterrupt:
             _log("\nnoisy-studio-listener: stopping")
         finally:
+            state.speech.close_admission()
             _save_history(state)
             server.shutdown()
             stt_executor.shutdown(wait=False)
