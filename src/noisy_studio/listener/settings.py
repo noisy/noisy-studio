@@ -115,7 +115,9 @@ def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> d
 
 
 def update_pinned(state: ListenerState, path: Path, name: str, pinned: bool) -> list[str]:
-    """Unpinning can cut an audible clip. Only apply after the write succeeds."""
+    """Unpinning can cut an audible clip. Only apply after the write succeeds.
+    The write lock covers read, save and apply, so concurrent pins neither
+    lose one another nor leave the file behind memory."""
     from noisy_studio.listener.pinned import set_pinned
 
     with _WRITE_LOCK:

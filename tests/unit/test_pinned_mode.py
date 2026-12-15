@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import threading
 
 import pytest
 
@@ -170,6 +171,50 @@ def test_a_conversation_muted_by_hand_cannot_be_pinned(state, post):
 @pytest.mark.parametrize("body, status", [({}, 400), ({"agent": "nobody"}, 404)])
 def test_http_refuses_a_pin_without_a_known_conversation(state, post, body, status):
     assert (post("/pin-agent", body)[0], state.pins.snapshot()) == (status, [])
+
+
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None, []])
+def test_http_refuses_a_pinned_value_that_is_not_a_json_boolean(state, post, value):
+    post("/pin-agent", {"agent": "b"})
+
+    status, _ = post("/pin-agent", {"agent": "c", "pinned": value})
+    unpin_status, _ = post("/pin-agent", {"agent": "b", "pinned": value})
+
+    assert (status, unpin_status, state.pins.snapshot()) == (400, 400, ["b"])
+
+
+def _together(calls):
+    start = threading.Barrier(len(calls))
+
+    def run(call):
+        start.wait()
+        call()
+
+    threads = [threading.Thread(target=run, args=(call,)) for call in calls]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+
+def test_many_pins_at_once_all_land_in_memory_and_in_the_saved_file(state, tmp_path):
+    path = tmp_path / "settings.json"
+    names = [f"n{index}" for index in range(40)]
+
+    _together([lambda name=name: settings.update_pinned(state, path, name, True) for name in names])
+
+    saved = json.loads(path.read_text())["pinned_agents"]
+    assert (sorted(state.pins.snapshot()), sorted(saved), saved) == (sorted(names), sorted(names), state.pins.snapshot())
+
+
+def test_pins_and_unpins_at_once_in_memory_lose_no_change(state):
+    names = [f"n{index}" for index in range(40)]
+    for name in names[:20]:
+        set_pinned(state, name, True)
+
+    _together([lambda name=name: set_pinned(state, name, name not in names[:20]) for name in names] * 5)
+
+    assert sorted(state.pins.snapshot()) == sorted(names[20:])
 
 
 def test_a_pin_that_cannot_be_saved_is_not_applied(state, post, monkeypatch):
