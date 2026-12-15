@@ -1,6 +1,6 @@
 """Push-to-talk beats the echo mute (#61, #64)."""
 
-from noisy_studio.listener.daemon import _ptt_barge_in
+from noisy_studio.listener.speech import ptt_barge_in
 from noisy_studio.listener.state import ListenerState
 
 
@@ -12,7 +12,7 @@ def test_held_key_lifts_the_mute_and_parks_the_cut_clip_as_unheard():
     state.set_claude_speaking(True, "tab-a")
     state.set_paused(True)  # the echo mute the speech thread sets while playing
 
-    assert _ptt_barge_in(state) is True
+    assert ptt_barge_in(state) is True
 
     assert state.paused is False  # capture may proceed on this very frame
     card = next(u for u in state.utterances() if u["id"] == clip)
@@ -23,7 +23,7 @@ def test_held_key_lifts_the_mute_and_parks_the_cut_clip_as_unheard():
 def test_barge_in_with_nothing_playing_only_lifts_the_mute():
     state = ListenerState()
     state.set_paused(True)
-    assert _ptt_barge_in(state) is False
+    assert ptt_barge_in(state) is False
     assert state.paused is False
 
 
@@ -33,7 +33,7 @@ def test_user_mute_is_not_overridden_by_the_key():
     state = ListenerState()
     state.set_user_muted(True)
     state.set_paused(True)
-    _ptt_barge_in(state)
+    ptt_barge_in(state)
     assert state.user_muted is True
     assert state.paused is True  # paused property includes the user mute
 
@@ -56,13 +56,13 @@ def test_daemon_boot_helpers_are_importable():
     # rehome_default_voice_copies() called save_characters() that daemon.py
     # never imported. Keep every boot-time helper resolvable.
     from noisy_studio.listener import daemon
-    for name in ("save_characters", "_load_history", "_save_history", "_ptt_barge_in"):
+    for name in ("save_characters", "_load_history", "_save_history"):
         assert callable(getattr(daemon, name))
 
 
 
 def test_barge_in_parks_the_addressees_clip_but_requeues_another_agents(monkeypatch):
-    from noisy_studio.listener import daemon, speech
+    from noisy_studio.listener import speech
 
     requeued = []
     monkeypatch.setattr(speech, "submit", lambda state, text, **kw: requeued.append((text, kw)) or None)
@@ -73,7 +73,7 @@ def test_barge_in_parks_the_addressees_clip_but_requeues_another_agents(monkeypa
     state.set_active_agent("me")
     clip = state.create_utterance("claude", "playing…", text="old answer", agent="me")
     state.set_playing_utterance_id(clip); state.set_paused(True)
-    assert daemon._ptt_barge_in(state) is True
+    assert speech.ptt_barge_in(state) is True
     assert state.playing_clip() is None
     assert next(u for u in state.utterances() if u["id"] == clip)["status"] == "unheard — interrupted by push-to-talk"
     assert requeued == []
@@ -81,7 +81,7 @@ def test_barge_in_parks_the_addressees_clip_but_requeues_another_agents(monkeypa
     # Case 2: a DIFFERENT agent is speaking -> still valid -> waits and replays from the start.
     clip2 = state.create_utterance("claude", "playing…", text="valid update", agent="other")
     state.set_playing_utterance_id(clip2); state.set_paused(True)
-    assert daemon._ptt_barge_in(state) is True
+    assert speech.ptt_barge_in(state) is True
     card = next(u for u in state.utterances() if u["id"] == clip2)
     assert card["status"] == "unheard — waiting — you were speaking"
     assert requeued == [("valid update", {"agent": "other", "card": False, "source_id": clip2, "automatic_resume": True})]
@@ -112,7 +112,7 @@ def test_dictation_barge_in_lets_the_cut_clip_play_again_later(monkeypatch):
     state.set_playing_utterance_id(clip)
     state.set_paused(True)
 
-    assert _ptt_barge_in(state, dictating=True) is True
+    assert ptt_barge_in(state, dictating=True) is True
 
     card = next(u for u in state.utterances() if u["id"] == clip)
     assert (card["status"], resubmitted) == ("unheard — waiting — you were speaking", ["tab-a"])
@@ -143,7 +143,7 @@ def test_ptt_cuts_and_resumes_the_same_card_when_playback_changes_during_stop(mo
     process.kill.side_effect = advance_player
     playback.register_player(process)
     try:
-        assert _ptt_barge_in(state)
+        assert ptt_barge_in(state)
     finally:
         playback.unregister_player(process)
 

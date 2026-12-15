@@ -288,6 +288,21 @@ def pause_playback(state: ListenerState) -> tuple[dict, int]:
     return {"paused": state.set_playback_paused(playback.toggle_pause)}, 200
 
 
+def push_to_talk(state: ListenerState, body: dict) -> tuple[dict, int]:
+    """POST /ptt - renew or release the push-to-talk lease; the dashboard
+    and the phone renew while their button is held (see PTT_LEASE_SECONDS).
+    Renewing extends the same turn: only a new press cuts the speaker, and
+    it cuts the way the held hotkey does, recording whose clip it was before
+    any player stops, so another conversation's answer resumes after the
+    turn (#208). The cut ignores an explicit mic mute, as it always has."""
+    if bool(body.get("held", False)):
+        if state.refresh_ptt_hold() and state.detection_mode == "ptt" and speech.ptt_barge_in(state):
+            state.add_event("barge_in", "a remote push-to-talk press interrupted the agent's speech")
+    else:
+        state.release_ptt()
+    return {"held": state.ptt_held}, 200
+
+
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
     """POST /cancel - recall a transcript before its agent picks it up. For
     a part of a long message the agent still learns of the recall where it
@@ -1410,17 +1425,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     state.set_activity(agent, str(body.get("text") or ""))
                 self._respond({"ok": True})
             elif self.path == "/ptt":
-                # Lease renewal/release for push-to-talk; the UI renews
-                # while the button is held (see PTT_LEASE_SECONDS).
-                if bool(self._read_json_body().get("held", False)):
-                    newly_held = state.refresh_ptt_hold()
-                    # Renewing a lease extends the same user turn; only its
-                    # beginning invalidates pending/active player processes.
-                    if newly_held and state.detection_mode == "ptt":
-                        playback.stop_all_players()
-                else:
-                    state.release_ptt()
-                self._respond({"held": state.ptt_held})
+                self._respond(*push_to_talk(state, self._read_json_body()))
             elif self.path == "/credentials":
                 key = str(self._read_json_body().get("xai_api_key", "")).strip()
                 if len(key) < 8:
