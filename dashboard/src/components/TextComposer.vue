@@ -25,7 +25,8 @@ const failed = ref(false);
 // message it reads "unconfirmed", never "failed". Kept per conversation.
 const unconfirmed = reactive<Record<string, number>>({});
 const shown = (agent: string, id: number) => !!intents?.utterances.value.some(u => u.id === id && u.agent === agent);
-watch(() => intents?.utterances.value, () => {
+// Watch the shallow ref itself: a patch may hand over the same list again.
+if (intents) watch(intents.utterances, () => {
   for (const [agent, id] of Object.entries(unconfirmed)) if (shown(agent, id)) delete unconfirmed[agent];
 });
 const box = ref<HTMLTextAreaElement | null>(null);

@@ -113,6 +113,24 @@ it("treats a receipt as sent and says unconfirmed, not failed, until a snapshot 
   vi.useRealTimers();
 });
 
+it("is confirmed by a patch that reuses the same utterance list", async () => {
+  const intents = createIntents(ref({} as DaemonStatus), ref(false), vi.fn(), vi.fn());
+  const all: Utterance[] = [];
+  useTextComposer().setOpen("codex", true);
+  const w = mount(TextComposer, { props: { agent: "codex" }, global: { provide: { [intentKey as symbol]: intents } } });
+  intents.applied(all);
+  await w.get("textarea").setValue("First");
+  await w.get("form").trigger("submit");
+  await flushPromises();
+  const before = w.find('[role="status"]').exists();
+  all.push({ agent: "codex", id: 7 } as Utterance);
+  intents.applied(all);
+  await flushPromises();
+
+  expect([before, w.find('[role="status"]').exists()]).toEqual([true, false]);
+  w.unmount();
+});
+
 it("is confirmed at once when the snapshot shows the message before its receipt", async () => {
   const intents = createIntents(ref({} as DaemonStatus), ref(false), vi.fn(), vi.fn());
   sent.mockImplementationOnce(async () => {
