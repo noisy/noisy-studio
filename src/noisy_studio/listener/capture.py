@@ -240,17 +240,21 @@ class NativeCapture:
 
     def _open_stream(self) -> None:
         """A live recognizer for the open card. Its end-of-turn signal may
-        close that card only: a part's stream still finishing after the next
-        part opened must not cut the next part short (#38)."""
-        utterance_id = self._current_utterance_id
+        close that card only, so it lapses once the capture lets go of the
+        stream: a cancelled or finishing stream, or an earlier part's, must
+        not cut the next turn or part short (#38, #208)."""
+        opened: list[providers.STTStreamSession] = []
 
         def turn_ended() -> None:
-            if self._current_utterance_id == utterance_id:
+            if opened and self._stream is opened[0]:
                 self._segmenter.request_close()
 
         self._stream = _start_stream(
-            self._segmenter, self._config, self._state, utterance_id, self._recognition_request, turn_ended
+            self._segmenter, self._config, self._state, self._current_utterance_id,
+            self._recognition_request, turn_ended,
         )
+        if self._stream is not None:
+            opened.append(self._stream)
 
     def _end_message(self) -> None:
         """The open card is its message's last: a later part says so."""
