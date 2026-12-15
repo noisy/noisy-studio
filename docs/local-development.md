@@ -36,6 +36,13 @@ Open port 5173 for hot reload. New backend routes must be added to
 (`/state`) is proxied separately to the daemon's HTTP port + 1. Build with
 `npm run build` to update the daemon-served dashboard.
 
+## Scripts and one-off runs
+
+Set `NOISY_STUDIO_CONFIG_DIR` (and `NOISY_STUDIO_HOOK_LOG`) to a temporary
+folder before importing `noisy_studio` outside pytest; `tests/conftest.py`
+does it for tests. Without it the code uses the installed app's folder. Saving
+settings there from a checkout is refused, but other files are not protected.
+
 ## Integrations
 
 For a source Claude MCP process, set `NOISY_STUDIO_LISTENER_PORT=7765` and

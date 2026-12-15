@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import threading
 
+from noisy_studio.config_dir import CONFIG_DIR_ENV_VAR, belongs_to_installed_app
 from noisy_studio.listener import tuning
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 
@@ -186,6 +187,8 @@ def _write(state: ListenerState, path: Path, values: dict) -> None:
 
 
 def _store(path: Path, values: dict) -> None:
+    if belongs_to_installed_app(path):
+        raise PermissionError(f"A checkout may not save over the installed app's settings; set {CONFIG_DIR_ENV_VAR}")
     values.update(_legacy_keys(values["hotkeys"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete_on_close=False, encoding="utf-8", mode="w") as file:
