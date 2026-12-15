@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { foldedProjectSummary, groupAgents, moveProject, moveWithinProject, rowsKeptInFoldedProject, settledRows } from "./agentOrder";
-import type { SettledAgent, SettledAgents } from "../types";
-import { computed, onBeforeUnmount, ref } from "vue";
+import type { ListeningMode, SettledAgent, SettledAgents } from "../types";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { agentIndicator, agentState, agentStatus, focusNote, type AgentState } from "../agentState";
 import { conversationLabel } from "../conversationLabel";
 import { chordLabel, projectHue, waitLabel } from "./tabDetails";
@@ -44,7 +44,9 @@ const props = withDefaults(
     queued?: Record<string, number>; // waiting messages per agent
     muted?: string[]; // muted by hand (muted_agents): the red glyph, in every mode
     silenced?: string[]; // every conversation you do not hear now (silenced_agents); not muted by hand = only quiet
-    heard?: string | null; // Focus: the one conversation you hear (the mic's); null in ADHD or with every agent muted
+    heard?: string[]; // the conversations a mode picks out: Focus - the mic's; Pinned - the pinned and the mic's; empty in ADHD or with every agent muted
+    pinned?: string[]; // the pinned conversations, oldest pin first (kept in every mode)
+    listening?: ListeningMode; // who you hear; "pinned" shows the Pinned section
     live?: string; // the conversation whose real-time session hears the mic ("" none): its reasoning model works in the background
     parkedLive?: string[]; // conversations whose real-time session waits parked (the mic is elsewhere)
     closingLive?: string[]; // real-time sessions in their last minute before closing unused
@@ -60,7 +62,7 @@ const props = withDefaults(
     // How rows show their repositories; omit for the reader's setting.
     repoListStyle?: RepoListStyle;
   }>(),
-  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], silenced: () => [], heard: null, live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
+  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], silenced: () => [], heard: () => [], pinned: () => [], listening: "adhd", live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
 );
 
 // Geometry knobs. Every heading and row sits on ONE grid - lead | text |
@@ -78,6 +80,23 @@ const GRID = {
   head: 24, // project and Settled headings
   groupGap: 16, // space above a heading: a heading sits closer to its rows than to the group above
 };
+// The hover cluster's Pin / Unpin spells its word only where the title keeps
+// room beside it; a narrower column shows the pin alone (its tooltip says it).
+const PIN_WORD_FROM_PX = 300;
+const navEl = ref<HTMLElement | null>(null);
+const navWidth = ref(Number.POSITIVE_INFINITY);
+// The list is not in the DOM before the first conversation arrives (v-if),
+// so the observer follows the element, not the mount.
+let navObserver: ResizeObserver | undefined;
+watch(navEl, (el) => {
+  navObserver?.disconnect();
+  navObserver = undefined;
+  if (!el) { navWidth.value = Number.POSITIVE_INFINITY; return; }
+  if (typeof ResizeObserver === "undefined") return;
+  navObserver = new ResizeObserver(([entry]) => { navWidth.value = entry.contentRect.width; });
+  navObserver.observe(el);
+}, { flush: "post", immediate: true });
+onBeforeUnmount(() => navObserver?.disconnect());
 const gridVars = Object.fromEntries(Object.entries(GRID).map(([key, px]) => [`--${key}`, `${px}px`]));
 // Waiting times are shown in whole minutes; a coarse clock is enough.
 const CLOCK_TICK_MS = 30_000;
@@ -97,6 +116,8 @@ const emit = defineEmits<{
   restore: [name: string]; // bring a Settled one back to its project (/restore-agent)
   snooze: [name: string, until: number]; // settle it until `until` (epoch s), then it comes back
   reorder: [names: string[]];
+  pin: [name: string]; // hear it in Pinned mode (/pin-agent); kept in every mode
+  unpin: [name: string];
 }>();
 
 // Settled folds, closed by default; the reader's choice is remembered per
@@ -131,9 +152,12 @@ function toggleProject(project: string | null) {
   try { localStorage.setItem(FOLDED_PROJECTS_KEY, JSON.stringify([...folded])); } catch { /* session only */ }
 }
 
-interface Tab extends AgentState { name: string; label: string; indicator: ReturnType<typeof agentIndicator>; settled: boolean; hidden: SettledAgent | null }
+// `pinnedRow`: shown in the Pinned section (Pinned mode), out of its project.
+interface Tab extends AgentState { name: string; label: string; indicator: ReturnType<typeof agentIndicator>; settled: boolean; hidden: SettledAgent | null; pinnedRow: boolean }
 type Item =
   | { kind: "tab"; key: string; tab: Tab }
+  | { kind: "pinned"; key: string }
+  | { kind: "pin-hint"; key: string }
   | { kind: "project"; key: string; project: string | null; waiting: number; folded: boolean; waitingSince: number | null }
   | { kind: "settled"; key: string; count: number }
   | { kind: "older"; key: string; count: number };
@@ -146,10 +170,10 @@ const groups = computed(() =>
     keepInSight: [props.viewed, props.active],
   }),
 );
-const tabOf = (name: string, settled: boolean, hidden: SettledAgent | null = null): Tab => {
+const tabOf = (name: string, settled: boolean, hidden: SettledAgent | null = null, pinnedRow = false): Tab => {
   const state = agentState(name, props, hidden ? !hidden.ended : props.meta?.[name]?.online, !!hidden);
   return {
-    name, settled, hidden, ...state, indicator: agentIndicator(state),
+    name, settled, hidden, pinnedRow, ...state, indicator: agentIndicator(state),
     label: conversationLabel(hidden?.label ?? props.meta?.[name]?.label ?? props.agents[name], name),
   };
 };
@@ -158,16 +182,36 @@ const settled = computed(() => settledRows(groups.value.settled, props.meta ?? {
 // A daemon that knows no projects (legacy, or no repository at all) gets the
 // plain list: a lone "No project" heading would say nothing.
 const showProjectHeads = computed(() => groups.value.projects.some((group) => group.project !== null));
+// Pinned mode: the pinned conversations sit in a section of their own above
+// the projects (each row names its project), in pin order. Only listed rows
+// move there: an ended one stays in Settled. Other modes keep the pins and
+// show no section - the header's badges say who is pinned.
+const pinnedMode = computed(() => props.listening === "pinned");
+const pinnedRows = computed(() => {
+  if (!pinnedMode.value) return [];
+  const listed = new Set(groups.value.projects.flatMap((group) => group.names));
+  return props.pinned.filter((name) => listed.has(name));
+});
 const tabCount = computed(() => Object.keys(props.agents).length + settled.value.total);
 const items = computed<Item[]>(() => {
   const { rows: settledList, total, older } = settled.value;
+  const upTop = new Set(pinnedRows.value);
   return [
+    ...(pinnedMode.value
+      ? [
+          { kind: "pinned", key: "h-pinned" } as Item,
+          ...pinnedRows.value.map((name): Item => ({ kind: "tab", key: name, tab: tabOf(name, false, null, true) })),
+          ...(pinnedRows.value.length ? [] : [{ kind: "pin-hint", key: "pin-hint" } as Item]),
+        ]
+      : []),
     ...groups.value.projects.flatMap((group): Item[] => {
+      const names = group.names.filter((name) => !upTop.has(name));
+      if (!names.length) return []; // every row of it is up in Pinned
       // What waits for you in a project: its queued messages, in amber; a
       // folded one also says since when the longest-waiting row has waited.
-      const summary = foldedProjectSummary(group.names, props.meta ?? {}, props.queued);
+      const summary = foldedProjectSummary(names, props.meta ?? {}, props.queued);
       const folded = showProjectHeads.value && foldedProjects.value.has(projectId(group.project));
-      const shown = folded ? rowsKeptInFoldedProject(group.names, { speaking: props.speaking, keepInSight: [props.viewed, props.active] }) : group.names;
+      const shown = folded ? rowsKeptInFoldedProject(names, { speaking: props.speaking, keepInSight: [props.viewed, props.active] }) : names;
       return [
         ...(showProjectHeads.value
           ? [{ kind: "project", key: `p-${group.project ?? ""}`, project: group.project, folded, ...summary } as Item]
@@ -184,16 +228,18 @@ const items = computed<Item[]>(() => {
       : []),
   ];
 });
-// Settled rows sit outside their project, so their second line names it.
+// Settled and Pinned rows sit outside their project, so their second line
+// names it (a Pinned row also wears the project's badge).
 const whereLine = (tab: Tab) => {
   const where = tab.hidden ?? props.meta?.[tab.name];
-  return (tab.settled ? [where?.project, where?.branch] : [where?.branch]).filter(Boolean).join(" · ");
+  return (tab.settled || tab.pinnedRow ? [where?.project, where?.branch] : [where?.branch]).filter(Boolean).join(" · ");
 };
+const pinnedWhere = (tab: Tab) => [props.meta?.[tab.name]?.project, repoSummary(tab) ?? props.meta?.[tab.name]?.branch].filter(Boolean).join(" · ");
 // A snoozed row says when it comes back, ahead of where it runs.
 const nowSeconds = () => props.now ?? Date.now() / 1000;
 const snoozedText = (tab: Tab) =>
   tab.hidden?.snoozed_until ? `snoozed until ${wakeLabel(tab.hidden.snoozed_until, new Date(nowSeconds() * 1000))}` : "";
-const secondLine = (tab: Tab) => [snoozedText(tab), repoSummary(tab) ?? whereLine(tab)].filter(Boolean).join(" · ");
+const secondLine = (tab: Tab) => [snoozedText(tab), tab.pinnedRow ? pinnedWhere(tab) : repoSummary(tab) ?? whereLine(tab)].filter(Boolean).join(" · ");
 
 // Repositories the thread entered (listed rows only; an older daemon sends
 // none and the row keeps its plain branch line). Two styles, a setting:
@@ -227,7 +273,8 @@ const cardWorthy = (tab: Tab) => {
 };
 const repoLines = (tab: Tab) => {
   const repos = reposOf(tab);
-  return repoStyle.value === "lines" && repos && repos.length > 1 && !snoozedText(tab)
+  // A Pinned row keeps one line: it names its project there.
+  return repoStyle.value === "lines" && repos && repos.length > 1 && !snoozedText(tab) && !tab.pinnedRow
     ? repos.map((repo) => ({ text: repoText(tab, repo), current: repo.current }))
     : null;
 };
@@ -293,7 +340,39 @@ function endProjectDrag() {
 function onProjectClick(project: string | null) {
   if (Date.now() - projectDragEndedAt > CLICK_AFTER_DRAG_MS) toggleProject(project);
 }
+// Pin and unpin. The hover action works in every mode (a pin made in Focus
+// or ADHD is kept for later). A hand-muted conversation cannot be pinned:
+// its action says why, and unpinning stays possible.
+const pinRefused = (tab: Tab) => tab.muted && !tab.pinned;
+const pinTitle = (tab: Tab) => {
+  if (pinRefused(tab)) return "Muted by hand: silent in every mode. Unmute it to pin";
+  if (tab.pinned) return tab.name === props.active ? "Unpin: still heard while the mic is here" : "Unpin: in Pinned mode it waits again";
+  return pinnedMode.value ? "Pin: keep hearing it, wherever the mic is" : "Pin: heard in Pinned mode, wherever the mic is";
+};
+function togglePin(tab: Tab) {
+  if (pinRefused(tab)) return;
+  if (tab.pinned) emit("unpin", tab.name);
+  else emit("pin", tab.name);
+}
+// Drag (Pinned mode): a row dropped on the Pinned section is pinned; a
+// pinned row dropped anywhere on the projects is unpinned.
+const pinDrop = ref(false);
+function onPinDrop() {
+  const name = dragging.value;
+  dragging.value = null;
+  pinDrop.value = false;
+  // A hand-muted row is not pinned by a drop either (its Pin says why).
+  if (name && !props.pinned.includes(name) && !props.muted.includes(name)) emit("pin", name);
+}
+function unpinDragged(): boolean {
+  const name = dragging.value;
+  if (!name || !pinnedMode.value || !props.pinned.includes(name)) return false;
+  dragging.value = null;
+  emit("unpin", name);
+  return true;
+}
 function onProjectDrop(target: string | null) {
+  if (unpinDragged()) return;
   const from = draggingProject.value;
   draggingProject.value = null;
   if (!from) return;
@@ -301,6 +380,10 @@ function onProjectDrop(target: string | null) {
   if (order) emit("reorder", order);
 }
 function onDrop(target: Tab) {
+  if (target.pinnedRow) return onPinDrop();
+  // Settled is not a project: a drop there changes nothing, pinned or not.
+  if (target.settled) { dragging.value = null; return; }
+  if (unpinDragged()) return;
   const name = dragging.value;
   dragging.value = null;
   if (!name || target.settled) return;
@@ -350,7 +433,7 @@ const capture = useKeyCapture((name, result) => {
 </script>
 
 <template>
-  <nav v-if="tabCount" class="tabs" aria-label="Conversations" :style="gridVars">
+  <nav v-if="tabCount" ref="navEl" class="tabs" :class="{ 'pin-icon-only': navWidth < PIN_WORD_FROM_PX }" aria-label="Conversations" :style="gridVars">
     <template v-for="item in items" :key="item.key">
       <!-- A project heading: badge, name + fold chevron, and how many
            messages wait for you there (amber, in the meta column). Click it
@@ -358,8 +441,22 @@ const capture = useKeyCapture((name, result) => {
            the meta column shows how long the longest-waiting row has waited
            (the rows' own format). Drag it onto another heading to move the
            whole project. -->
+      <!-- Pinned mode: the conversations you hear wherever the mic is, in
+           pin order, above the projects. Drop a row here to pin it. -->
       <div
-        v-if="item.kind === 'project'" class="head project-head" :class="{ unknown: !item.project, dragging: draggingProject?.project === item.project, folded: item.folded }"
+        v-if="item.kind === 'pinned'" class="head pin-head" :class="{ drop: pinDrop }"
+        title="Pinned: you hear these, and the conversation the mic is on"
+        @dragover.prevent="pinDrop = !!dragging" @dragleave="pinDrop = false" @drop.prevent="onPinDrop"
+      >
+        <span class="lead"><svg class="pin-glyph" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 1.6h3.6l-.5 3.1 1.8 1.9H2.9l1.8-1.9zM6 6.6v3.8" /></svg></span>
+        <span class="project-name clip">Pinned</span>
+      </div>
+      <p
+        v-else-if="item.kind === 'pin-hint'" class="pin-hint" :class="{ drop: pinDrop }"
+        @dragover.prevent="pinDrop = !!dragging" @dragleave="pinDrop = false" @drop.prevent="onPinDrop"
+      >Nobody pinned. Drag a conversation here, or use Pin on its row.</p>
+      <div
+        v-else-if="item.kind === 'project'" class="head project-head" :class="{ unknown: !item.project, dragging: draggingProject?.project === item.project, folded: item.folded }"
         role="button" tabindex="0" :aria-expanded="!item.folded" draggable="true"
         :title="`Click to ${item.folded ? 'unfold' : 'fold'} · drag onto another project to move it`"
         @click="onProjectClick(item.project)" @keydown.enter.prevent="toggleProject(item.project)" @keydown.space.prevent="toggleProject(item.project)"
@@ -398,6 +495,7 @@ const capture = useKeyCapture((name, result) => {
           single: !secondLine(item.tab),
           multi: !!repoLines(item.tab),
           hidden: !!item.tab.hidden,
+          'pinned-row': item.tab.pinnedRow,
         }"
         @click="onRowClick(item.tab)"
         @mouseenter="showRepoCard(item.tab, $event)"
@@ -453,6 +551,7 @@ const capture = useKeyCapture((name, result) => {
         </span>
         <span v-else-if="secondLine(item.tab)" class="where">
           <svg v-if="snoozedText(item.tab)" class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 1.6" /></svg>
+          <span v-else-if="item.tab.pinnedRow && meta?.[item.tab.name]?.project" class="row-badge" :style="{ '--hue': projectHue(meta[item.tab.name].project!) }" aria-hidden="true">{{ meta[item.tab.name].project!.charAt(0).toUpperCase() }}</span>
           <svg v-else class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
           <span class="clip">{{ secondLine(item.tab) }}</span>
           <span v-if="moreRepos(item.tab)" class="more-repos">+{{ moreRepos(item.tab) }}</span>
@@ -470,6 +569,11 @@ const capture = useKeyCapture((name, result) => {
              back as a settled one). -->
         <span class="actions">
           <kbd class="shortcut" :class="{ none: !rowKey(item.tab) }" :title="rowKey(item.tab) ? `Hotkey ${rowKey(item.tab)} talks to this conversation · right-click to change` : 'Right-click to give it a talk key'">{{ rowKey(item.tab) }}</kbd>
+          <!-- Pin / Unpin: hear it in Pinned mode wherever the mic is. -->
+          <span
+            v-if="!item.tab.settled" class="pin" :class="{ refused: pinRefused(item.tab), on: item.tab.pinned }" role="button" :aria-label="item.tab.pinned ? 'Unpin' : 'Pin'" tabindex="0" :aria-disabled="pinRefused(item.tab) || undefined" :title="pinTitle(item.tab)"
+            @click.stop="togglePin(item.tab)" @keydown.enter.stop.prevent="togglePin(item.tab)" @keydown.space.stop.prevent="togglePin(item.tab)"
+          ><svg class="action-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 1.6h3.6l-.5 3.1 1.8 1.9H2.9l1.8-1.9zM6 6.6v3.8" /></svg><span class="pin-word">{{ item.tab.pinned ? 'Unpin' : 'Pin' }}</span></span>
           <!-- Snooze: settle it until a chosen time, then it comes back. -->
           <span
             v-if="!item.tab.settled" class="snooze" role="button" tabindex="0" aria-haspopup="menu" title="Snooze: settle it until a set time"
@@ -536,6 +640,14 @@ const capture = useKeyCapture((name, result) => {
 .section { border:0; border-top:1px solid var(--line); border-radius:0; background:none; text-align:left; cursor:pointer; height:calc(var(--head) + 4px); padding-top:4px; }
 .section b { font-weight:600; color:var(--faint); }
 .section:hover { color:var(--ink); }
+/* Pinned: the section you hear wherever the mic is. Cyan, a picked mode. */
+.pin-head { color:var(--ink); }
+.pin-glyph { width:12px; height:12px; fill:none; stroke:var(--cyan); stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
+.pin-head.drop, .pin-hint.drop { color:var(--cyan); }
+.pin-head.drop { box-shadow:inset 0 -1px 0 var(--cyan); }
+.pin-hint { margin:0; padding:4px var(--padX) 4px calc(var(--padX) + var(--lead) + var(--gap)); font:11px/16px var(--sans); color:var(--muted); border-radius:6px; }
+.pin-hint.drop { background:var(--row-hover); }
+.row-badge { flex:none; width:12px; height:12px; border-radius:3px; font:700 8px/12px var(--sans); text-align:center; color:#fff; background:hsl(var(--hue, 0) 45% 42%); }
 .chev { font-size:10px; transition:transform .12s; }
 .chev.open { transform:rotate(90deg); }
 
@@ -609,6 +721,15 @@ const capture = useKeyCapture((name, result) => {
 .settle { display:inline-flex; align-items:center; gap:3px; font-size:11px; line-height:18px; color:var(--muted); white-space:nowrap; cursor:pointer; }
 .settle:hover, .settle:focus-visible { color:var(--cyan); }
 .settle:focus-visible { outline:1px solid var(--cyan); outline-offset:1px; border-radius:2px; }
+.pin { display:inline-flex; align-items:center; gap:3px; font-size:11px; line-height:18px; color:var(--muted); white-space:nowrap; cursor:pointer; }
+.pin:hover, .pin:focus-visible { color:var(--cyan); }
+.pin:focus-visible { outline:1px solid var(--cyan); outline-offset:1px; border-radius:2px; }
+.pin.refused, .pin.refused:hover { color:var(--faint); cursor:default; }
+/* A narrow column: the pin alone - lit when pinned, so Unpin still reads. */
+.pin-icon-only .pin-word { display:none; }
+.pin-icon-only .pin .action-icon { width:12px; height:12px; }
+.pin-icon-only .pin.on { color:var(--cyan); }
+.pin-icon-only .pin.on .action-icon { fill:currentColor; }
 .snooze { display:inline-flex; align-items:center; height:18px; color:var(--muted); cursor:pointer; }
 .snooze:hover, .snooze:focus-visible { color:var(--cyan); }
 .snooze:focus-visible { outline:1px solid var(--cyan); outline-offset:1px; border-radius:2px; }

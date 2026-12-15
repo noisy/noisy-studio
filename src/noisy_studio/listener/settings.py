@@ -40,6 +40,11 @@ def restore(state: ListenerState, path: Path) -> dict:
                 apply(saved[name])
             except ValueError:
                 state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
+    if "pinned_agents" in saved:
+        try:
+            state.pins.replace(saved["pinned_agents"])
+        except ValueError:
+            state.add_event("settings_error", "Ignored invalid saved preference: pinned_agents")
     bindings, unreadable = _saved_bindings(saved)
     if unreadable:
         plural = "s" if len(unreadable) > 1 else ""
@@ -109,6 +114,17 @@ def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> d
     return {field: mode}
 
 
+def update_pinned(state: ListenerState, path: Path, name: str, pinned: bool) -> list[str]:
+    """Unpinning can cut an audible clip. Only apply after the write succeeds.
+    The write lock covers read, save and apply, so concurrent pins neither
+    lose one another nor leave the file behind memory."""
+    from noisy_studio.listener.pinned import set_pinned
+
+    with _WRITE_LOCK:
+        _store(path, {**_snapshot(state), "pinned_agents": state.pins.changed(name, pinned)})
+        return set_pinned(state, name, pinned)
+
+
 def update(state: ListenerState, path: Path, body: dict) -> dict:
     if not isinstance(body, dict):
         raise ValueError("settings must be an object")
@@ -145,7 +161,7 @@ def _snapshot(state: ListenerState) -> dict:
     )}
     # An unreadable shortcut is stored as "" like a cleared one; this keeps
     # them apart. Restore drops a name whose action has a key again.
-    return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys)}
+    return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys), "pinned_agents": state.pins.snapshot()}
 
 
 def _store(path: Path, values: dict) -> None:

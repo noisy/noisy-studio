@@ -10,6 +10,7 @@ import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
 import { LEFT_COLUMN_WIDTH, useColumnWidth } from "./composables/useColumnWidth";
 import CatchUpBar from "./components/CatchUpBar.vue";
+import PinnedLine from "./components/PinnedLine.vue";
 import VoicePersona from "./components/VoicePersona.vue";
 import { provideTaskProgress } from "./composables/useTaskProgress";
 provideTaskProgress();
@@ -55,7 +56,7 @@ import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 
 import IntentTicker from "./components/IntentTicker.vue";
 import { intentKey } from "./composables/useIntents";
-const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
+const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, pinAgent, unpinAgent } =
   useDaemonState();
 provide(intentKey, intents);
 
@@ -317,11 +318,10 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
           </div>
 
           <div class="sysstate">
-            <!-- Sound in both directions, machine-wide: YOU · INPUT (meter +
-                 one mic slot) and AGENTS · OUTPUT (mute all). -->
+            <!-- Machine-wide sound: YOU · INPUT (meter, mic slot), AGENTS · OUTPUT (Focus | Pinned | ADHD, mute all). -->
             <HeaderVoiceControls
               :status="status" :offline="offline" :level="level" :mic-pending="micPending"
-              @toggle-mute="toggleMute" @toggle-agents-mute="toggleVoiceMute" @listening-mode="pickListeningMode"
+              @toggle-mute="toggleMute" @toggle-agents-mute="toggleVoiceMute" @listening-mode="pickListeningMode" @pin="pinAgent" @unpin="unpinAgent"
               @ptt-start="startPtt" @ptt-stop="stopPtt"
             />
             <button ref="settingsToggle" class="ctl header-action settings-toggle" :aria-pressed="showSettings" @click="showSettings = !showSettings">Settings</button>
@@ -350,7 +350,7 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
           @settle="dismissAgent"
           @restore="restoreAgent"
           @snooze="snoozeAgent"
-          @reorder="reorderAgents"
+          @reorder="reorderAgents" @pin="pinAgent" @unpin="unpinAgent"
         />
         <TaskProgressPanel :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
       </div>
@@ -391,8 +391,8 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
                beside it the rail (ConversationRail). -->
           <div v-if="!noTabs" class="convo-body">
             <div class="convo-main">
-              <!-- Catch-up spans the bubbles column only, like telemetry —
-                   never the rail. -->
+              <!-- The Pinned line and catch-up span the bubbles column only, like telemetry — never the rail. -->
+              <PinnedLine :status="status" :agent="viewedAgent" @pin="pinAgent" @unpin="unpinAgent" />
               <CatchUpBar :count="unheard.length" :can-summarize="canSummarize" @catch-up="catchUp" @summarize="summarize" @skip="skipAll" />
               <ConversationLog
                 :utterances="utterances"

@@ -114,3 +114,49 @@ export const RestartPending = action('shutdown-pending', '.shutdown-bar button.n
 export const RestartRefused = action('shutdown-refused', '.shutdown-bar button.now');
 
 export const PermissionRequired = story('permission-required');
+
+// Pinned mode in the whole window (2026-12-15). "Code review" is pinned;
+// the mic is on Codex, which is not: you opened it, the mic followed, so it
+// is heard via the mic - the dashed badge in the header's middle segment,
+// the "Pin" line on top of the conversation. It is not pinned by opening.
+const PINNED_WORLD = {
+  listening_mode: 'pinned' as const, pinned_agents: ['claude'], silenced_agents: [],
+  agents_meta: {
+    codex: { label: 'Codex', online: true, activated_at: 1, offline_since: null, project: 'noisy-studio' },
+    claude: { label: 'Code review', online: true, activated_at: 2, offline_since: null, project: 'noisy-studio' },
+    docs: { label: 'Documentation', online: true, activated_at: 3, offline_since: null, project: 'website' },
+  },
+};
+function pinnedStory(scenario: Scenario, overrides: object = {}, ...selectors: string[]): StoryObj {
+  return {
+    render: () => { resetScenario(scenario, { ...PINNED_WORLD, silenced_agents: ['docs'], ...overrides }); return { components: { App }, template: '<App />' }; },
+    play: async ({ canvasElement }) => {
+      for (const selector of selectors) {
+        const control = () => canvasElement.querySelector<HTMLElement>(selector);
+        for (let i = 0; i < 50 && !control(); i++) await new Promise(resolve => setTimeout(resolve, 30));
+        if (!control()) throw new globalThis.Error(`Missing control ${selector}`);
+        control()!.click();
+      }
+    },
+  };
+}
+/** Opened a conversation that is not pinned: heard via the mic, with a clear Pin. */
+export const PinnedOpenedUnpinned = pinnedStory('conversation');
+/** The mic on a pinned conversation: the Pinned section, its badge with the green bar. */
+export const PinnedMode = pinnedStory('conversation', { active_agent: 'claude', silenced_agents: ['codex', 'docs'] });
+/** The header's "+" picker over the window. */
+export const PinnedPicker = pinnedStory('conversation', {}, '.pinadd:enabled');
+/** Pin asked, not confirmed yet: shown at once, the ticker says it is pending. */
+export const PinPending = pinnedStory('settings-pending', {}, '.pinline-act.pin');
+/** Pin refused: the preview is taken back and the failure is shown. */
+export const PinRefused = pinnedStory('settings-failed', {}, '.pinline-act.pin');
+// The widest header: four pinned, a fifth conversation at the mic. Used to
+// sweep window widths - the logo and the controls must never overlap.
+const CROWD: [string, string, string][] = [['codex', 'Codex', 'noisy-studio'], ['claude', 'Code review', 'noisy-studio'], ['docs', 'Documentation', 'website'], ['rel', 'Release notes', 'noisy-studio'], ['lim', 'Provider limits', 'atlas-api'], ['ci', 'CI flake hunt', 'atlas-api']];
+/** Four pinned and the mic on a fifth: the header at its widest. */
+export const PinnedCrowded = pinnedStory('conversation', {
+  agents: Object.fromEntries(CROWD.map(([id], i) => [id, i + 1])), agent_labels: Object.fromEntries(CROWD.map(([id, label]) => [id, label])),
+  agents_meta: Object.fromEntries(CROWD.map(([id, label, project], i) => [id, { label, online: true, activated_at: i + 1, offline_since: null, project }])),
+  agent_voices: Object.fromEntries(CROWD.map(([id], i) => [id, ['lux', 'eve', 'rex'][i % 3]])),
+  pinned_agents: ['claude', 'docs', 'rel', 'lim'], active_agent: 'codex', silenced_agents: ['ci'],
+});

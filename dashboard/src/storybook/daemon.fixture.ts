@@ -88,9 +88,18 @@ export async function setCharacter({agent, ...patch}: Partial<Character> & {agen
   return clone(Object.assign(current, patch));
 }
 export async function setAgentMuted(agent:string,muted:boolean) { await checkStorage(); status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
-// Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
+export async function setAgentPinned(agent:string,pinned:boolean) {
+  await checkStorage();
+  if(pinned && status.muted_agents!.includes(agent)) throw Object.assign(new Error('POST /pin-agent → HTTP 409'),{status:409});
+  status.pinned_agents=[...(status.pinned_agents ?? []).filter(a=>a!==agent),...(pinned ? [agent] : [])]; applyListeningMode(status.listening_mode ?? 'adhd'); }
+// The daemon's rule, mirrored. Focus: every conversation but the mic's is
+// silenced. Pinned: every one that is neither pinned nor the mic's. A hand
+// mute is silent in every mode.
 export async function setListeningMode(mode:ListeningMode) { await checkStorage(); applyListeningMode(mode); }
-function applyListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
+function applyListeningMode(mode:ListeningMode) {
+  const muted=status.muted_agents ?? [], pinned=status.pinned_agents ?? [];
+  const heard=(a:string)=>!muted.includes(a) && (mode==='adhd' || a===status.active_agent || (mode==='pinned' && pinned.includes(a)));
+  status.listening_mode=mode; status.silenced_agents=[...new Set([...Object.keys(status.agents),...muted])].filter(a=>!heard(a)).sort(); }
 export async function setRealtime(agent:string,on:boolean) {
   await checkStorage();
   const sessions={...(status.realtime_sessions ?? {})};

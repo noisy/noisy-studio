@@ -1,16 +1,33 @@
-import type { DaemonStatus } from "./types";
+import { pinnedAgents } from "./pinned";
+import type { DaemonStatus, ListeningMode } from "./types";
 
-/** Focus follows the mic recipient, even while previewing another conversation. */
+/** Who you hear, for the list and the widget. `heard` is the set a mode
+ *  picks out: Focus - the mic's conversation (it follows the mic recipient,
+ *  even while previewing another one); Pinned - the pinned ones and the
+ *  mic's; ADHD marks nobody (you hear everyone). Empty with every agent
+ *  muted. While a real-time session has the speaker the daemon parks every
+ *  other conversation, pinned or not, so only the mic's stays marked. A hand
+ *  mute is taken out per row (agentState). */
 export function agentOutput(status: DaemonStatus | null) {
+  const listening: ListeningMode = status?.listening_mode ?? "adhd";
+  const pinned = pinnedAgents(status);
+  const mic = status?.active_agent ? [status.active_agent] : [];
+  const audible = status?.realtime_agent ? [] : pinned;
+  const picked = listening === "focus" ? mic : listening === "pinned" ? [...audible, ...mic] : [];
   return {
     muted: status?.muted_agents ?? [],
     silenced: status?.silenced_agents ?? [],
-    heard: status?.listening_mode === "focus" && !status.voice_muted ? status.active_agent : null,
+    heard: status?.voice_muted ? [] : picked,
+    pinned,
+    listening,
     queued: status?.queued_by_agent ?? {},
   };
 }
 
-type Signals = ReturnType<typeof agentOutput> & {
+type Output = ReturnType<typeof agentOutput>;
+// The pins and the mode are optional: a caller that knows no Pinned mode
+// (a story, an older fixture) reads as ADHD with nothing pinned.
+type Signals = Omit<Output, "pinned" | "listening"> & Partial<Pick<Output, "pinned" | "listening">> & {
   speaking: string[];
   thinking: string[];
   live: string;
@@ -24,7 +41,11 @@ export function agentState(name: string, signals: Signals, online = true, hidden
     online,
     muted,
     quiet: online && !hidden && !muted && signals.silenced.includes(name),
-    heard: online && !hidden && !muted && name === signals.heard,
+    heard: online && !hidden && !muted && signals.heard.includes(name),
+    pinned: !hidden && !!signals.pinned?.includes(name),
+    // Which mode picked the heard set, for the row's note. A caller that
+    // sends no mode but marks a row heard means Focus.
+    listening: signals.listening ?? "focus",
     speaking: signals.speaking.includes(name),
     working: signals.thinking.includes(name),
     waiting: signals.queued[name] ?? 0,
@@ -61,6 +82,11 @@ export function agentStatus(agent: Partial<AgentState>, compact = false) {
   }
 }
 
+/** Why a row is heard or left out, for its tooltip. */
 export function focusNote(agent: Partial<AgentState>) {
+  if (agent.listening === "pinned") {
+    if (agent.heard) return agent.pinned ? "Pinned: you hear it" : "Not pinned: heard via the mic";
+    return agent.quiet ? "Not pinned: its messages wait" : "";
+  }
   return agent.heard ? "Focus: you hear it" : agent.quiet ? "Focus is elsewhere: its messages wait" : "";
 }

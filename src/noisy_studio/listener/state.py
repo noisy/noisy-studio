@@ -12,6 +12,7 @@ from noisy_studio.listener.identity import canonical_identity, fold_by_identity
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.external_speaking import ExternalSpeaking
 from noisy_studio.listener.microphone_sample import MicrophoneSample
+from noisy_studio.listener.pinned import NOT_PINNED, PinnedSet
 from noisy_studio.listener.transcript_queue import Transcript, TranscriptQueue
 from noisy_studio.listener.history import ConversationHistory
 from noisy_studio.harness import message_parts
@@ -36,9 +37,10 @@ EVENT_LOG_SIZE = 300
 TAB_SHORTCUT_COUNT = 4  # the tab1..tab4 hotkeys
 # Which conversations you hear (the header's AGENTS · OUTPUT group):
 # ADHD - every conversation speaks; Focus - only the one the mic is on, the
-# others park as unheard until you switch to them.
-ADHD, FOCUS = "adhd", "focus"
-LISTENING_MODES = (ADHD, FOCUS)
+# others park as unheard until you switch to them; Pinned - the pinned
+# conversations (pinned.py) and the mic's.
+ADHD, FOCUS, PINNED = "adhd", "focus", "pinned"
+LISTENING_MODES = (ADHD, FOCUS, PINNED)
 CONVERSATION_MUTED = "conversation muted"
 FOCUSED_ELSEWHERE = "focus on another conversation"
 # Grok live (the realtime voice front) owns the mic and relays this
@@ -216,6 +218,8 @@ class ListenerState:
         self._realtime_idle_minutes = REALTIME_IDLE_MINUTES_DEFAULT
         self._realtime_delivery = REALTIME_DELIVERY_OFF
         self._listening_mode = ADHD
+        # Heard in Pinned mode, beside the mic's conversation; kept in every mode.
+        self.pins = PinnedSet()
         # Cuts the clip on the speakers. The daemon wires in the player;
         # until then (tests, boot) there is nothing to stop.
         self.stop_playback: Callable[[], None] = lambda: None
@@ -1550,14 +1554,18 @@ class ListenerState:
             return HANDED_TO_REALTIME
         if live:
             return LIVE_SESSION_ELSEWHERE
-        if self._listening_mode == FOCUS and key != self._active_agent:
+        if key == self._active_agent:
+            return None
+        if self._listening_mode == FOCUS:
             return FOCUSED_ELSEWHERE
+        if self._listening_mode == PINNED and key not in self.pins:
+            return NOT_PINNED
         return None
 
     @property
     def silenced_agents(self) -> list:
-        """Every conversation you do not hear now: muted by hand, or outside
-        the focus. `muted_agents` stays the hand-set list. Not silenced: one
+        """Every conversation you do not hear now: muted by hand, outside
+        the focus, or not pinned in Pinned mode. `muted_agents` stays the hand-set list. Not silenced: one
         fronted by a real-time session (heard through it), and the others while a
         real-time session talks - nobody muted them, their speech only waits, and
         the dashboard shows that as messages waiting, not as a red mute."""
@@ -1574,7 +1582,8 @@ class ListenerState:
     def set_listening_mode(self, mode: str) -> None:
         """Focus silences every conversation but the mic's at once, as Mute
         all agents does: a clip already playing from another one is cut and
-        parks as unheard."""
+        parks as unheard. Pinned does the same to every conversation that is
+        neither pinned nor the mic's."""
         if mode not in LISTENING_MODES:
             raise ValueError(f"unknown listening mode: {mode}")
         with self._lock:
@@ -1725,6 +1734,9 @@ class ListenerState:
             self._agent_activated.pop(name, None)
             self._agent_manual_pos.pop(name, None)
             self._muted_agents.discard(name)
+            # Its pin goes with it: no screen could take a pin off a
+            # conversation that is not listed. The caller saves.
+            self.pins.apply(name, False)
             self._agent_last_spoke.pop(name, None)
             self._agent_last_nudge.pop(name, None)
             self._agent_last_idle_log.pop(name, None)
