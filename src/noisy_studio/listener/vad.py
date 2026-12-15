@@ -241,6 +241,9 @@ class UtteranceSegmenter:
         self._recording = []
         self._pre_roll_frames_included = 0
         self.part += 1
+        # A part splits on speech that resumed after a pause: an end of turn
+        # judged in that pause was wrong, and must not close the new part.
+        self._close_requested = False
 
     def _finish_utterance(self) -> np.ndarray | None:
         utterance = np.concatenate(self._recording)

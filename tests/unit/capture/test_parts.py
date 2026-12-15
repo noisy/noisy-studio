@@ -171,11 +171,13 @@ def test_a_live_stream_that_fails_to_finish_settles_its_part(replay):
 PAUSED_PARTS = VadConfig(part_ms=900, part_grace_ms=60_000)
 
 
-@pytest.mark.parametrize(("signalling_part", "cards"), [
-    (1, [(1, 1, False), (1, 2, True)]),
-    (2, [(1, 1, False), (1, 2, True), (None, None, None)]),
-], ids=["late signal from the part before", "the open part's own signal"])
-def test_only_the_open_parts_stream_can_close_it_at_a_turn_end(replay, signalling_part, cards):
+@pytest.mark.parametrize(("signalling_part", "before_split", "cards"), [
+    (1, False, [(1, 1, False), (1, 2, True)]),
+    (1, True, [(1, 1, False), (1, 2, True)]),
+    (2, False, [(1, 1, False), (1, 2, True), (None, None, None)]),
+], ids=["late signal from the part before", "the part before's signal in the pause before the split",
+        "the open part's own signal"])
+def test_only_the_open_parts_stream_can_close_it_at_a_turn_end(replay, signalling_part, before_split, cards):
     streams = [Mock(spec=providers.STTStreamSession) for _ in range(3)]
     for stream in streams:
         stream.finish.return_value = "heard"
@@ -184,11 +186,10 @@ def test_only_the_open_parts_stream_can_close_it_at_a_turn_end(replay, signallin
     def turn_end_from_part(state):
         replay.provider.open_stream.call_args_list[signalling_part - 1].kwargs["on_turn_end"]()
 
-    state = replay.run(
-        lambda s: s.set_smart_turn(0.5), signal(32), silence(12), signal(5, seed=2),
-        turn_end_from_part, silence(15), signal(5, seed=3), silence(75),
-        mode="live", config=PAUSED_PARTS,
-    )
+    early, late = (turn_end_from_part, None) if before_split else (None, turn_end_from_part)
+    steps = [lambda s: s.set_smart_turn(0.5), signal(32), early, silence(12), signal(5, seed=2),
+             late, silence(15), signal(5, seed=3), silence(75)]
+    state = replay.run(*filter(lambda step: step is not None, steps), mode="live", config=PAUSED_PARTS)
 
     assert [(u.get("message_id"), u.get("part"), u.get("final")) for u in state.utterances()] == cards
 
