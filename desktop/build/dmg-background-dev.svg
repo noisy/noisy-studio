@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <!-- The "Noisy Studio Dev" DMG window's background (#150). Render it with
+       `npm run build:dmg-backgrounds`; the size is the release's dmg.window.
+
+       Finder draws the two icons (128 px, centred at x 180 and 460, y 150) and
+       their labels itself, black in light mode and white in dark mode. The
+       page is therefore a mid-tone: the band under the labels keeps about
+       4.5:1 against both. The release layout in the dev icon's colours: its
+       umber hue (OKLCH 72), lightness 0.585 to 0.545; the arrow its light amber.
+       Keep everything clear of the right and bottom edges: macOS may crop a
+       few points of the window there. -->
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8f775b"/>
+      <stop offset="1" stop-color="#836c50"/>
+    </linearGradient>
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="268" y1="0" x2="372" y2="0">
+      <stop offset="0" stop-color="#fbe4c8" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#fbe4c8"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#page)"/>
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M270 150H369" stroke="url(#trail)"/>
+    <path d="M356 137L370 150L356 163" stroke="#fbe4c8"/>
+  </g>
+  <text x="320" y="300" text-anchor="middle" fill="#fffcf7"
+        font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif"
+        font-size="16" font-weight="500">Drag Noisy Studio Dev to Applications</text>
+</svg>

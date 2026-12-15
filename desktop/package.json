@@ -14,6 +14,7 @@
     "build:ui": "cd ../dashboard && npm run build",
     "test": "node --test *.test.js",
     "build:icons": "node scripts/build-icons.cjs",
+    "build:dmg-backgrounds": "node scripts/build-dmg-backgrounds.cjs",
     "check:deps": "npm ls --omit=dev >/dev/null || (echo 'desktop: packages missing - run npm ci' && exit 1)",
     "smoke": "scripts/smoke.sh \"dist/mac-arm64/Noisy Studio.app\" \"$npm_package_version\"",
     "smoke:dev": "scripts/smoke.sh \"dist-dev/mac-arm64/Noisy Studio Dev.app\" \"$npm_package_version\"",
@@ -72,6 +73,26 @@
           "arch": [
             "arm64"
           ]
+        }
+      ]
+    },
+    "dmg": {
+      "background": "build/dmg-background.png",
+      "window": {
+        "width": 640,
+        "height": 400
+      },
+      "iconSize": 128,
+      "contents": [
+        {
+          "x": 180,
+          "y": 150
+        },
+        {
+          "x": 460,
+          "y": 150,
+          "type": "link",
+          "path": "/Applications"
         }
       ]
     },

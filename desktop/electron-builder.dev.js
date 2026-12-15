@@ -29,6 +29,9 @@ module.exports = {
     identity: null,
     notarize: false,
   },
+  // The release's installer window in the dev icon's colours, so the two
+  // disk images are not confused.
+  dmg: { ...base.dmg, background: "build/dmg-background-dev.png" },
   // Sign ad hoc, so the bundle's seal matches its contents after the Info.plist
   // and resource changes (electron-builder has no ad hoc option of its own).
   afterSign: async (context) => {
