@@ -20,7 +20,7 @@ from noisy_studio.harness import delivery_log, hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import settings, stt_lab
-from noisy_studio.listener import live_sessions, pricing, speech
+from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import ListenerState, voice_gender
@@ -264,6 +264,17 @@ def postpone_shutdown(state: ListenerState, body: dict) -> tuple[dict, int]:
     at = state.postpone_shutdown(seconds)
     state.add_event("agent", f"shutdown postponed by {int(seconds)}s")
     return {"shutdown_at": at}, 200
+
+
+def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
+    """POST /cancel - recall a transcript before its agent picks it up.
+    Recalling the final part of a long message whose earlier parts went out
+    leaves the agent a closing note, or it waits for that part forever (#38)."""
+    utterance_id = int(body.get("utterance_id", 0))
+    cancelled = state.cancel_transcript(utterance_id)
+    if cancelled:
+        unfinished_parts.close_after_recall(state, utterance_id)
+    return {"cancelled": cancelled}, 200
 
 
 def list_input_devices() -> list:
@@ -1378,8 +1389,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 playback.stop_all_players()
                 self._respond({"stopped": True})
             elif self.path == "/cancel":
-                utterance_id = int(self._read_json_body().get("utterance_id", 0))
-                self._respond({"cancelled": state.cancel_transcript(utterance_id)})
+                self._respond(*recall(state, self._read_json_body()))
             elif self.path == "/activity":
                 body = self._read_json_body()
                 agent = str(body.get("agent") or "")
