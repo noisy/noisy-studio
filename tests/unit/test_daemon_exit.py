@@ -18,7 +18,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from noisy_studio.listener import daemon, speech
+from noisy_studio import tts
+from noisy_studio.listener import audio_cache, daemon, speech
 from noisy_studio.listener.state import ListenerState
 
 
@@ -108,6 +109,42 @@ def _restored_cards() -> list[tuple[str, str]]:
     restored = ListenerState()
     daemon._load_history(restored)
     return [(card["text"], card["status"]) for card in restored.utterances()]
+
+
+@pytest.fixture
+def catch_up_audio(monkeypatch):
+    """Catch-up's real pipeline with nothing audible; collects the card ids it played."""
+    played = []
+
+    async def synthesize(_text, _voice, _language, _speed):
+        return tts.SynthesizedAudio(b"mp3-bytes", "audio/mpeg", 0.0)
+
+    async def play(_state, _audio, _cached, utterance_id):
+        played.append(utterance_id)
+
+    monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
+    monkeypatch.setattr(speech, "ECHO_TAIL_SECONDS", 0)
+    monkeypatch.setattr(speech.tts, "synthesize", synthesize)
+    monkeypatch.setattr(speech, "_play_audio", play)
+    return played
+
+
+def _restart_and_catch_up_twice(played: list[int]) -> tuple[list[tuple[str, str]], list[str]]:
+    """Restore the saved history, then catch up twice as the dashboard does:
+    every unheard card is replayed once, without a card of its own. The
+    second pass must find nothing left. Returns the cards and what played."""
+    restored = ListenerState()
+    restored.speech.cache = audio_cache.AudioCache(directory=None)
+    daemon._load_history(restored)
+    for _ in range(2):
+        for card in restored.utterances():
+            if card["role"] == "claude" and card["status_code"] == "unheard":
+                speech.submit(
+                    restored, card["text"], agent=card.get("agent"), card=False, source_id=card["id"],
+                ).result(timeout=5)
+    restored.shutdown_speech()
+    texts = {card["id"]: card["text"] for card in restored.utterances()}
+    return [(card["text"], card["status"]) for card in restored.utterances()], [texts[id_] for id_ in played]
 
 
 def test_failing_shutdown_log_still_saves_tears_down_audio_and_exits(
@@ -200,6 +237,22 @@ def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(mo
     daemon._parent_watchdog(state, 4242)
 
     assert (exits, _restored_cards()) == ([0], RECOVERABLE_REPLY)
+
+
+def test_parent_loss_keeps_a_heard_reply_settled_and_the_restored_one_plays_once(
+    monkeypatch, history_file, exits, state, catch_up_audio,
+):
+    heard = state.create_utterance("claude", "played", status_code="played", text="An earlier reply")
+    state.begin_replay(heard)  # the user asked to hear it again; it waits behind the recording
+    state.set_recording(True)
+    monkeypatch.setattr(daemon, "_parent_alive", lambda _pid: False)
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(sleep=lambda _seconds: None))
+
+    daemon._parent_watchdog(state, 4242)
+
+    assert (exits, _restart_and_catch_up_twice(catch_up_audio)) == (
+        [0], ([("Keep this reply", "played"), ("An earlier reply", "played")], ["Keep this reply"]),
+    )
 
 
 def test_parent_loss_with_a_blocked_stdout_still_saves_and_stops(monkeypatch, history_file, exits, wedge, state):
@@ -502,6 +555,44 @@ def test_sigterm_right_after_an_answer_was_accepted_saves_it_before_exiting(monk
     assert _restored_cards() == RECOVERABLE_REPLY
     assert returncode == 0
     assert time.monotonic() - signalled_at < 3.5
+
+
+def test_restart_after_a_quit_keeps_settled_cards_settled_and_plays_the_restored_reply_once(
+    monkeypatch, child_config, spawn_daemon, catch_up_audio,
+):
+    monkeypatch.setattr(daemon, "HISTORY_FILE", child_config / "history.json")
+    monkeypatch.setattr(daemon, "PENDING_FILE", child_config / "pending.json")
+    earlier = ListenerState()
+    heard = earlier.create_utterance("claude", "played", status_code="played", text="An earlier reply")
+    daemon._save_history(earlier)
+    child = spawn_daemon(_CHILD)
+    _wait_until_serving(child.process, child.port, child.log_path)
+
+    def speak(body: dict) -> tuple[int, dict]:
+        return _request(child.port, "POST", "/speak", {**body, "wait": False})
+
+    # Dismissed in this run: only the exit save can keep it settled.
+    assert speak({"text": "Dismiss me"}) == (200, {"queued": True})
+    assert _request(child.port, "POST", "/skip-unheard", {}) == (200, {"skipped": 1})
+    # The user replays a reply already heard; the quit comes before it plays.
+    assert speak({"text": "An earlier reply", "card": False, "source_id": heard, "interrupt": False}) == (
+        200, {"queued": True},
+    )
+    assert speak({"text": "Keep this reply"}) == (200, {"queued": True})
+    child.process.send_signal(signal.SIGTERM)
+    child.process.wait(timeout=10)
+    restarted = spawn_daemon(_CHILD)
+    _wait_until_serving(restarted.process, restarted.port, restarted.log_path)
+    # Nothing plays at boot: in the child, a started playback never finishes synthesizing.
+    after_boot = [(card["text"], card["status"]) for card in _request(restarted.port, "GET", "/utterances")[1]["utterances"]]
+    restarted.process.send_signal(signal.SIGTERM)
+    restarted.process.wait(timeout=10)
+
+    settled = [("An earlier reply", "played"), ("Dismiss me", "skipped — dismissed by you")]
+    assert (after_boot, _restart_and_catch_up_twice(catch_up_audio)) == (
+        [*settled, ("Keep this reply", "unheard — daemon restarted")],
+        ([*settled, ("Keep this reply", "played")], ["Keep this reply"]),
+    )
 
 
 def test_ctrl_c_refuses_a_late_submission_before_the_final_save_and_exits(
