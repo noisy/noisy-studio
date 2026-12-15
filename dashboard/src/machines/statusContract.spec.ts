@@ -8,6 +8,6 @@ it.each(cases)("decodes $role $status ($status_code) like the daemon", (card) =>
 });
 
 it("checks cancellation and replay against the code", () => {
-  expect(statusAllows("user", { status: "ready", status_code: "delivered" }, "CANCEL")).toBe(false);
-  expect(statusAllows("claude", { status: "queued", status_code: "played" }, "REPLAY")).toBe(true);
+  expect(statusAllows("user", { status: "ready", status_coded_text: "ready", status_code: "delivered" }, "CANCEL")).toBe(false);
+  expect(statusAllows("claude", { status: "queued", status_coded_text: "queued", status_code: "played" }, "REPLAY")).toBe(true);
 });

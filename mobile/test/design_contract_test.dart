@@ -14,8 +14,12 @@ void main() {
       File('../tests/fixtures/utterance-status.json').readAsStringSync(),
     ) as List;
     for (final row in cases) {
+      final card = Snapshot.fromJson({
+        'status': <String, dynamic>{},
+        'utterances': [row],
+      }).messages.single;
       expect(
-        messageState(row['role'], row['status'], row['status_code']),
+        messageState(card.role, card.status, card.statusCode),
         row['expected'],
       );
     }

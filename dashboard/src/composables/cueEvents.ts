@@ -13,10 +13,10 @@ export type CueName =
   | "unheard" // ...while Claude's voice is muted (parked silently)
   | "error"; // an *_error event surfaced
 
-type Snapshot = Map<number, Pick<Utterance, "role" | "status" | "status_code">>;
+type Snapshot = Map<number, Pick<Utterance, "role" | "status" | "status_code" | "status_coded_text">>;
 
 export function snapshotUtterances(utterances: Utterance[]): Snapshot {
-  return new Map(utterances.map((u) => [u.id, { role: u.role, status: u.status, status_code: u.status_code }]));
+  return new Map(utterances.map((u) => [u.id, { role: u.role, status: u.status, status_code: u.status_code, status_coded_text: u.status_coded_text }]));
 }
 
 export function detectCues(
@@ -36,7 +36,7 @@ export function detectCues(
     if (u.live) continue;
     const before = previous.get(u.id);
     if (u.role === "user") {
-      if (!before || (before.status === u.status && before.status_code === u.status_code)) continue;
+      if (!before || (before.status === u.status && before.status_code === u.status_code && before.status_coded_text === u.status_coded_text)) continue;
       const from = statusToState("user", before);
       const to = statusToState("user", u);
       if ((from === "recording" || from === "transcribing") && to === "ready") {

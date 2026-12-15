@@ -196,13 +196,14 @@ const CLAUDE_STATUS_PREFIXES: Array<[string, ClaudeState]> = [
   ["error", "error"],
 ];
 
-export type CardStatus = string | { status: string; status_code?: string };
+export type CardStatus = string | { status: string; status_code?: string; status_coded_text?: string };
 
 /** Map a raw daemon status onto a machine state; null = unknown status
  * (a daemon status this model has never heard of — worth logging). */
 export function statusToState(role: Role, status: CardStatus): string | null {
   const table = role === "user" ? USER_STATUS_PREFIXES : CLAUDE_STATUS_PREFIXES;
-  if (typeof status !== "string" && status.status_code && table.some(([, state]) => state === status.status_code)) {
+  if (typeof status !== "string" && status.status_coded_text === status.status &&
+      status.status_code && table.some(([, state]) => state === status.status_code)) {
     return status.status_code;
   }
   const s = (typeof status === "string" ? status : status.status).toLowerCase();

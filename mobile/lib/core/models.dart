@@ -104,7 +104,9 @@ class Snapshot {
               id: (m['id'] as num?)?.toInt() ?? 0,
               role: m['role'] as String? ?? 'claude',
               status: m['status'] as String? ?? '',
-              statusCode: m['status_code'] as String?,
+              statusCode: m['status_coded_text'] == m['status']
+                  ? m['status_code'] as String?
+                  : null,
               voice: m['voice'] as String? ?? '',
               time: messageTime(m['started_at'] as num?),
             ),

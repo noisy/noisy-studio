@@ -39,7 +39,7 @@ export const Recording: StoryObj = {
 export const Delivered: StoryObj = {
   render: () => ({
     components: { UserBubble },
-    setup: () => ({ u: utterance({ status: "Sent to the assistant", status_code: "delivered" }) }),
+    setup: () => ({ u: utterance({ status: "Sent to the assistant", status_coded_text: "Sent to the assistant", status_code: "delivered" }) }),
     template: `<div style="${feedStyle}"><UserBubble :utterance="u" /></div>`,
   }),
 };
@@ -60,7 +60,7 @@ export const ClaudePlayed: StoryObj = {
     setup: () => ({
       u: utterance({
         role: "claude",
-        status: "Finished speaking", status_code: "played",
+        status: "Finished speaking", status_coded_text: "Finished speaking", status_code: "played",
         text: "[altair] „Pipeline #48210 passed — 214 tests green.”",
         detail: "streaming from Grok TTS",
         cost_usd: 0.0038,

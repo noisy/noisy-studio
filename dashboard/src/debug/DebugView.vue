@@ -113,7 +113,8 @@ function fire(u: Utterance, role: Role, event: string) {
     return;
   }
   const fields = EVENT_FIELDS[`${role}.${event}`]?.(u) ?? {};
-  Object.assign(u, fields, { status: stateToStatus(role, to), status_code: to, updated_at: now() });
+  const status = stateToStatus(role, to);
+  Object.assign(u, fields, { status, status_coded_text: status, status_code: to, updated_at: now() });
   if (role === "claude" && event === "PLAY") playingId.value = u.id;
   if (role === "claude" && event !== "PLAY" && playingId.value === u.id) playingId.value = 0;
   note(`${role}.${event}`, `(id ${u.id}: ${from} → ${to})`);
