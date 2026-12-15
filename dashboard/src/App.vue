@@ -2,7 +2,7 @@
 import "./styles/dashboard.css";
 import { usePushToTalk } from "./composables/usePushToTalk";
 import { provide, computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setMuted, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission } from "./api/client";
+import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission } from "./api/client";
 import type { InputDevice } from "./types";
 import { replaySpeechText } from "./components/bubbleStatus";
 import type { Character, Utterance } from "./types";
@@ -94,17 +94,7 @@ const props = withDefaults(defineProps<{ instancePort?: string }>(), {
 });
 const isDevInstance = computed(() => props.instancePort !== "" && props.instancePort !== "9765");
 
-// Controls: fire the POST, then let the next 400 ms poll reflect reality —
-// no optimistic local state to get out of sync.
 const swallow = () => {};
-const toggleMute = () => setMuted(!status.value?.muted).catch(swallow);
-// Per-conversation mute: toggles the VIEWED tab; the next poll reflects it.
-const toggleAgentMute = () => {
-  const agent = viewedAgent.value;
-  if (!agent) return;
-  const muted = (status.value?.muted_agents ?? []).includes(agent);
-  setAgentMuted(agent, !muted).catch(swallow);
-};
 // The button toggles: playing this very bubble → stop it (the queue moves
 // on by itself); otherwise queue a replay that outranks current playback.
 const replay = (utterance: Utterance) => {
@@ -118,8 +108,8 @@ const replay = (utterance: Utterance) => {
 };
 const cancel = (utterance: Utterance) => cancelTranscript(utterance.id).catch(swallow);
 
-const toggleVoiceMute = () => setVoiceMuted(!status.value?.voice_muted).catch(swallow);
-const { changeAudio, pickListeningMode, setHotkey, pickMic } = useAudioSettings(cuesEnabled, reportError);
+const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, toggleVoiceMute, toggleAgentMute } =
+  useAudioSettings(cuesEnabled, intents);
 const realtime = useRealtimeFront(status, viewedAgent);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
 
@@ -485,7 +475,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
                   :speaking="!!viewedAgent && speakers.includes(viewedAgent)"
                   :muted="!!viewedAgent && (status?.muted_agents ?? []).includes(viewedAgent)"
                   @change="(v) => changeCharacter({ voice: v })"
-                  @toggle-mute="toggleAgentMute"
+                  @toggle-mute="toggleAgentMute(viewedAgent)"
                 />
               </section>
               <section v-if="realtime.available.value" class="railbox">

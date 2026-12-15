@@ -90,3 +90,17 @@ it("keeps pending and refused commands visible over Stage", async () => {
   expect(ticker.props("failure")).toContain("Restart");
   wrapper.unmount();
 });
+
+it("previews mute on the header while offline without sending a command", async () => {
+  (daemon.offline as import("vue").Ref<boolean>).value = true;
+  const intents = daemon.intents as ReturnType<typeof createIntents>;
+  daemon.status = intents.status;
+  const wrapper = shallowMount(App, MOUNT);
+  const header = wrapper.getComponent({ name: "HeaderVoiceControls" });
+  header.vm.$emit("toggleAgentsMute");
+  await wrapper.vm.$nextTick();
+  expect(header.props("status").voice_muted).toBe(true);
+  expect(intents.replica.value?.voice_muted).toBe(false);
+  expect(intents.labels.value).toEqual(["Agent audio"]);
+  wrapper.unmount();
+});

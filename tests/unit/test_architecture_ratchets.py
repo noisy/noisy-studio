@@ -17,7 +17,7 @@ DASHBOARD = REPO / "dashboard"
 LISTENER_STATE_MAX_METHODS = 202
 PROVIDERS_TO_LISTENER_MAX_IMPORTS = 4
 HANDLE_POST_MAX_LINES = 710
-APP_VUE_MAX_LINES = 521
+APP_VUE_MAX_LINES = 511
 
 RULE = (
     "Lower the limit when you shrink it; raising it needs a reason in the "

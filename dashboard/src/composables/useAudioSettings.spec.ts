@@ -1,12 +1,15 @@
-import { ref } from "vue";
+import { createIntents } from "./useIntents";
+import { computed, ref } from "vue";
 import { beforeEach, expect, it, vi } from "vitest";
 import { setListeningMode, setMode, setSettings } from "../api/client";
 import { useAudioSettings } from "./useAudioSettings";
 
 vi.mock("../api/client", () => ({
-  setSettings: vi.fn(async () => {}), setMode: vi.fn(async () => {}), setListeningMode: vi.fn(async () => {}),
+  setSettings: vi.fn(async () => ({})), setMode: vi.fn(async () => {}), setListeningMode: vi.fn(async () => {}),
 }));
 beforeEach(() => vi.clearAllMocks());
+const route = { status: computed(() => null), run: async ({send}: {send: () => Promise<unknown>}) => { await send(); return true; } };
+const commands = (report: ReturnType<typeof vi.fn>) => createIntents(ref(null), ref(false), report, vi.fn());
 
 it.each([
   ["microphone", "Mic 1", { input_device: "Mic 1" }],
@@ -22,13 +25,13 @@ it.each([
   ["liveIdle", "10", { realtime_idle_minutes: 10 }],
   ["liveDelivery", "pauses", { realtime_delivery: "pauses" }],
 ] as const)("maps %s to its typed setting", async (id, value, patch) => {
-  await useAudioSettings(ref(false), vi.fn()).changeAudio({ id, value });
+  await useAudioSettings(ref(false), route).changeAudio({ id, value });
   expect(vi.mocked(setSettings).mock.calls).toEqual([[patch]]);
 });
 
 it("routes recognition and local cues outside the settings patch", async () => {
   const cues = ref(false);
-  const { changeAudio } = useAudioSettings(cues, vi.fn());
+  const { changeAudio } = useAudioSettings(cues, route);
   await changeAudio({ id: "recognition", value: "live" });
   await changeAudio({ id: "cues", value: "on" });
   expect(setSettings).not.toHaveBeenCalled();
@@ -38,7 +41,7 @@ it("routes recognition and local cues outside the settings patch", async () => {
 
 it("reports failed preferences, modes and shortcuts without exposing error details", async () => {
   const report = vi.fn();
-  const audio = useAudioSettings(ref(false), report);
+  const audio = useAudioSettings(ref(false), commands(report));
   const error = new Error("private-path");
   vi.mocked(setSettings).mockRejectedValueOnce(error).mockRejectedValueOnce(error);
   vi.mocked(setListeningMode).mockRejectedValueOnce(error);
@@ -55,6 +58,13 @@ it("reports failed preferences, modes and shortcuts without exposing error detai
 it.each([[400, "preference_error"], [503, "settings_error"]] as const)("classifies HTTP %s failures", async (status, kind) => {
   const report = vi.fn();
   vi.mocked(setSettings).mockRejectedValueOnce(Object.assign(new Error(), { status }));
-  await useAudioSettings(ref(false), report).pickMic("Mic 1");
+  await useAudioSettings(ref(false), commands(report)).pickMic("Mic 1");
   expect(report).toHaveBeenCalledWith(kind, expect.any(String));
+});
+
+it("surfaces a shortcut collision even when the daemon returns HTTP success", async () => {
+  const report = vi.fn();
+  vi.mocked(setSettings).mockResolvedValueOnce({ hotkey_problems: { hold: { kind: "collision", detail: "Already assigned" } } });
+  await useAudioSettings(ref(false), commands(report)).setHotkey("hold", "F8");
+  expect(report).toHaveBeenCalledWith("preference_error", expect.stringContaining("Already assigned"));
 });

@@ -59,25 +59,28 @@ export async function requestDictationPermission() { return clone(status.dictati
 export async function getUtterances() { return clone(messages); }
 export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
-export async function setMuted(muted:boolean) { status.muted=muted; }
-export async function setVoiceMuted(muted:boolean) { status.voice_muted=muted; }
-function checkStorage() {
+export async function setMuted(muted:boolean) { await checkStorage(); status.muted=muted; }
+export async function setVoiceMuted(muted:boolean) { await checkStorage(); status.voice_muted=muted; }
+async function checkStorage() {
+  if (scenario === 'settings-pending') await new Promise(resolve => setTimeout(resolve, 2200));
   if (scenario === 'settings-failed') throw Object.assign(new Error('Storage unavailable'), {status:503});
 }
-export async function setMode(mode:'batch'|'live') { checkStorage(); status.mode=mode; }
+export async function setMode(mode:'batch'|'live') { await checkStorage(); status.mode=mode; }
 export async function setSettings(patch:SettingsPatch) {
-  checkStorage();
-  Object.assign(status,patch);
+  await checkStorage();
+  const {hotkeys, ...fields} = patch;
+  Object.assign(status,fields);
+  if (hotkeys && status.hotkeys) Object.assign(status.hotkeys.stored!, hotkeys);
+  return patch;
 }
 export async function setCharacter({agent, ...patch}: Partial<Character> & {agent?: string}) {
-  if (scenario === 'settings-pending') await new Promise(resolve => setTimeout(resolve, 2200));
-  checkStorage();
+  await checkStorage();
   const current = status.agent_characters?.[agent ?? ""] ?? character;
   return clone(Object.assign(current, patch));
 }
-export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
+export async function setAgentMuted(agent:string,muted:boolean) { await checkStorage(); status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
-export async function setListeningMode(mode:ListeningMode) { checkStorage(); applyListeningMode(mode); }
+export async function setListeningMode(mode:ListeningMode) { await checkStorage(); applyListeningMode(mode); }
 function applyListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
 export async function setRealtime(agent:string,on:boolean) {
   const sessions={...(status.realtime_sessions ?? {})};

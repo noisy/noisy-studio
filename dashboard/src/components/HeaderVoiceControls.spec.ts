@@ -64,15 +64,20 @@ describe("HeaderVoiceControls", () => {
     expect(w.emitted("toggleMute")).toHaveLength(1);
   });
 
-  it("mutes all agents from the output group and disables everything offline", async () => {
+  it("mutes all agents from the output group and lets preferences queue offline", async () => {
     const w = mount(HeaderVoiceControls, { props: { status: status({ voice_muted: true }), offline: false, level: 0 }, global });
     const agents = w.get("button.agents");
     expect(agents.text()).toBe("Agents muted");
     await agents.trigger("click");
     expect(w.emitted("toggleAgentsMute")).toHaveLength(1);
     await w.setProps({ offline: true });
+    await agents.trigger("click");
+    await mic(w).trigger("click");
+    expect(w.emitted("toggleAgentsMute")).toHaveLength(2);
+    expect(w.emitted("toggleMute")).toHaveLength(1);
+    await w.setProps({ status: status({ detection_mode: "ptt" }) });
     expect(mic(w).text()).toBe("Mic offline");
-    expect(w.findAll("button").every((b) => b.attributes("disabled") !== undefined)).toBe(true);
+    expect(mic(w).attributes("disabled")).toBe("");
   });
 
   it("switches who you hear between Focus and ADHD, ADHD when the daemon has not said", async () => {

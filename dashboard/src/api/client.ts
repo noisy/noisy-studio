@@ -23,7 +23,7 @@ async function post(path: string, body: object): Promise<void> {
 async function postJson<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
   const init = { method: "POST", body: JSON.stringify(body) };
   const response = await fetch(path, signal ? { ...init, signal } : init);
-  if (!response.ok) throw new Error(`POST ${path} → HTTP ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`POST ${path} → HTTP ${response.status}`), { status: response.status });
   return response.json() as Promise<T>;
 }
 
@@ -99,8 +99,8 @@ export function setMode(mode: "batch" | "live"): Promise<void> {
   return post("/mode", { mode });
 }
 
-export function setSettings(patch: SettingsPatch): Promise<void> {
-  return post("/settings", patch);
+export function setSettings(patch: SettingsPatch): Promise<SettingsPatch & { hotkey_problems?: HotkeyState["problems"] }> {
+  return postJson("/settings", patch);
 }
 
 export async function getDevices(): Promise<InputDevice[]> {

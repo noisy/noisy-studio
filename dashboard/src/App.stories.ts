@@ -77,3 +77,5 @@ export const SourceCompatibilityPort = instanceStory('8765');
 // Open the voice picker or Character. Changes stay marked until confirmed.
 export const CharacterPending = story('settings-pending');
 export const CharacterRefused = story('settings-failed');
+export const AudioPending = story('settings-pending');
+export const AudioRefused = story('settings-failed');

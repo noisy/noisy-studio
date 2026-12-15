@@ -20,7 +20,8 @@ const STATES: { caption: string; status: DaemonStatus; offline?: boolean }[] = [
   { caption: "Push to talk · mute left over from Auto (click unmutes)", status: status({ detection_mode: "ptt", muted: true }) },
   { caption: "Real-time · the mic is heard by the session (cyan, not a mute)", status: status({ realtime_agent: "mri" }) },
   { caption: "Real-time · mic muted for the session too", status: status({ realtime_agent: "mri", muted: true }) },
-  { caption: "Voice service offline", status: status({}), offline: true },
+  { caption: "Offline · hold unavailable", status: status({ detection_mode: "ptt" }), offline: true },
+  { caption: "Offline · mute and mode changes queue", status: status({}), offline: true },
   { caption: "No talk hotkey bound (no key cap)", status: status({ hotkeys: { configured: true, permission: "granted", armed: true, bindings: {}, stored: {} } }) },
 ];
 

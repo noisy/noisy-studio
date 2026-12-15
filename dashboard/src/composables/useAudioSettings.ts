@@ -1,7 +1,8 @@
+import type { Intents } from "./useIntents";
 import type { Ref } from "vue";
-import { setListeningMode, setMode, setSettings } from "../api/client";
-import type { AudioChange, AudioControlId } from "../components/audioControls";
-import type { ListeningMode, SettingsPatch } from "../types";
+import { setMuted, setVoiceMuted, setAgentMuted, setListeningMode, setMode, setSettings } from "../api/client";
+import { audioControls, type AudioChange, type AudioControlId } from "../components/audioControls";
+import type { DaemonStatus, ListeningMode, SettingsPatch } from "../types";
 
 type PatchControl = Exclude<AudioControlId, "cues" | "recognition">;
 const patches: Record<PatchControl, (value: string) => SettingsPatch> = {
@@ -19,30 +20,79 @@ const patches: Record<PatchControl, (value: string) => SettingsPatch> = {
   liveDelivery: value => ({ realtime_delivery: value as SettingsPatch["realtime_delivery"] }),
 };
 
-export function useAudioSettings(cuesEnabled: Ref<boolean>, reportError: (kind: string, detail: string) => void) {
-  async function save(request: Promise<void>) {
-    try {
-      await request;
-    } catch (error) {
-      // Only a storage failure has a matching diagnostic from the daemon.
-      const storage = error instanceof Error && "status" in error && error.status === 503;
-      reportError(storage ? "settings_error" : "preference_error", "Could not confirm the preference change. Check the current value and retry.");
-    }
-  }
+type Controls = Pick<Intents, "run" | "status">;
 
+export function preference(intents: Pick<Intents, "run">, label: string, patch: Partial<DaemonStatus>, send: () => Promise<unknown>) {
+  const field = Object.keys(patch)[0] as keyof DaemonStatus;
+  return intents.run({
+    key: field, label, policy: "queue", kind: "preference_error", send,
+    preview: () => patch,
+    confirms: s => s[field] === patch[field],
+    failure: () => "Could not confirm the preference change. Check the current value and retry.",
+  });
+}
+
+export function useAudioSettings(cuesEnabled: Ref<boolean>, intents: Controls) {
   function changeAudio({ id, value }: AudioChange) {
     if (id === "cues") {
       cuesEnabled.value = value === "on";
       return;
     }
-    if (id === "recognition") return save(setMode(value as "batch" | "live"));
-    return save(setSettings(patches[id](value)));
+    if (id === "recognition") {
+      const mode = value as "batch" | "live";
+      return preference(intents, "Recognition", { mode, recognition_mode: mode }, () => setMode(mode));
+    }
+    const patch = patches[id](value);
+    const { hotkeys, ...fields } = patch;
+    const label = audioControls(intents.status.value, [], cuesEnabled.value).find(control => control.id === id)!.label;
+    const preview = fields.tts_mode ? { ...fields, speech_output_mode: fields.tts_mode } : fields;
+    return preference(intents, label, preview, () => setSettings(patch));
+  }
+
+  function setHotkey(action: string, chord: string) {
+    let problem = "";
+    return intents.run({
+      key: `hotkey:${action}`, label: "Keyboard shortcut", policy: "queue", kind: "preference_error",
+      preview: ({ hotkeys }) => hotkeys ? { hotkeys: { ...hotkeys,
+        stored: { ...hotkeys.stored, [action]: chord }, bindings: { ...hotkeys.bindings, [action]: chord },
+      } } : {},
+      send: async () => {
+        const result = await setSettings({ hotkeys: { [action]: chord } });
+        const issue = result.hotkey_problems?.[action];
+        if (issue && issue.kind !== "system") {
+          problem = issue.detail;
+          throw new Error(problem);
+        }
+      },
+      confirms: s => (s.hotkeys?.stored?.[action] ?? "") === chord,
+      failure: () => problem || "Could not save shortcut. Check the current binding and retry.",
+    });
+  }
+
+  function toggleAgentMute(agent: string | null) {
+    if (!agent) return;
+    const muted = !intents.status.value?.muted_agents?.includes(agent);
+    return intents.run({
+      key: `mute:${agent}`, label: "Conversation mute", policy: "queue",
+      send: () => setAgentMuted(agent, muted),
+      preview: ({ muted_agents = [] }) => ({
+        muted_agents: [...muted_agents.filter(name => name !== agent), ...(muted ? [agent] : [])],
+      }),
+      confirms: s => !!s.muted_agents?.includes(agent) === muted,
+    });
   }
 
   return {
-    changeAudio,
+    changeAudio, setHotkey, toggleAgentMute,
+    toggleMute() {
+      const muted = !intents.status.value?.muted;
+      return preference(intents, "Microphone mute", { muted }, () => setMuted(muted));
+    },
+    toggleVoiceMute() {
+      const voice_muted = !intents.status.value?.voice_muted;
+      return preference(intents, "Agent audio", { voice_muted }, () => setVoiceMuted(voice_muted));
+    },
     pickMic: (value: string) => changeAudio({ id: "microphone", value }),
-    pickListeningMode: (mode: ListeningMode) => save(setListeningMode(mode)),
-    setHotkey: (action: string, chord: string) => save(setSettings({ hotkeys: { [action]: chord } })),
+    pickListeningMode: (mode: ListeningMode) => preference(intents, "Listening mode", { listening_mode: mode }, () => setListeningMode(mode)),
   };
 }

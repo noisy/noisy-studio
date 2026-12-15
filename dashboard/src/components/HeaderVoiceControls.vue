@@ -40,7 +40,7 @@ const LISTENING_MODES: { mode: ListeningMode; label: string; hint: string }[] = 
 type MicSlot = "offline" | "muted" | "live" | "mute" | "talk" | "held";
 const ptt = computed(() => props.status?.detection_mode === "ptt");
 const slot = computed<MicSlot>(() => {
-  if (props.offline) return "offline";
+  if (!props.status || (props.offline && ptt.value && !props.status.muted && !props.status.realtime_agent)) return "offline";
   if (props.status?.muted) return "muted";
   if (props.status?.realtime_agent) return "live";
   if (!ptt.value) return "mute";
@@ -98,7 +98,7 @@ function onPointerUp() {
         type="button"
         class="slot mic"
         :class="slot"
-        :disabled="offline"
+        :disabled="slot === 'offline'"
         :aria-pressed="slot === 'muted' || slot === 'held'"
         :title="micHint"
         @click="onClick"
@@ -116,7 +116,7 @@ function onPointerUp() {
           type="button"
           class="mode"
           :class="{ on: option.mode === listeningMode }"
-          :disabled="offline"
+          :disabled="!status"
           :aria-pressed="option.mode === listeningMode"
           :title="option.hint"
           @click="pickListeningMode(option.mode)"
@@ -126,7 +126,7 @@ function onPointerUp() {
         type="button"
         class="slot agents"
         :class="{ muted: agentsMuted }"
-        :disabled="offline"
+        :disabled="!status"
         :aria-pressed="agentsMuted"
         :title="agentsMuted ? 'Agents muted - click to resume playback' : 'Mute playback and keep replies for later'"
         @click="emit('toggleAgentsMute')"
