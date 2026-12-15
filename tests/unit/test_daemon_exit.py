@@ -120,6 +120,23 @@ def test_failing_shutdown_log_still_saves_tears_down_audio_and_exits(
     assert (exits, audio_teardowns, _restored_cards()) == ([0], ["audio"], RECOVERABLE_REPLY)
 
 
+def test_graceful_exit_past_a_paused_clip_cuts_its_frozen_player_and_keeps_the_clip_unheard(
+    history_file, exits, state,
+):
+    cuts = []
+    state.stop_playback = lambda: cuts.append("cut")
+    clip = state.create_utterance("claude", "queued", text="Paused answer", agent="agent-1")
+    state.wait_for_user_silence(playback_id=clip)
+    assert state.begin_playback(clip, "agent-1")
+    state.set_playback_paused(True)
+
+    daemon._shutdown_watcher(state)
+
+    assert (exits, cuts, _restored_cards()) == (
+        [0], ["cut"], [*RECOVERABLE_REPLY, ("Paused answer", "unheard — daemon restarted")],
+    )
+
+
 def test_failing_history_save_still_tears_down_audio_and_exits(
     monkeypatch, history_file, exits, state, audio_teardowns,
 ):

@@ -788,17 +788,24 @@ class ListenerState:
             return self._shutdown_at
 
     def claim_scheduled_shutdown(self) -> bool:
-        """Serialize the last idle check with submit and the speaker handoff."""
+        """Serialize the last idle check with submit and the speaker handoff.
+
+        A paused clip does not hold the exit (#214): it makes no sound and
+        may never be resumed. It parks as unheard, to replay after the restart.
+        """
         with self.speech.admission, self._lock:
             if not self._shutdown_at or time.time() < self._shutdown_at:
                 return False
-            if self._recording or self._speaking_clip_id is not None or self._external.live(time.monotonic()):
+            playing = self._speaking_clip_id is not None and not self._playback_paused
+            if self._recording or playing or self._external.live(time.monotonic()):
                 return False
             if time.time() < self._shutdown_at + SHUTDOWN_RECOGNITION_GRACE_SECONDS and any(
                 u.get("role") == "user" and u.get("status_code") in ("recording", "transcribing")
                 for u in self._utterances
             ):
                 return False
+            if self._speaking_clip_id is not None and self._speaking_clip_id == self._playing_utterance_id:
+                self._interrupt_playing_locked("daemon restarted", None, "unheard", self._active_agent)
             self.speech.close_admission()
             return True
 
