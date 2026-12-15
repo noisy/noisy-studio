@@ -21,6 +21,10 @@ from noisy_studio.listener import daemon
 from noisy_studio.listener.state import ListenerState
 
 
+# The accepted answer comes back once, as a card the user can still replay.
+RECOVERABLE_REPLY = [("Keep this reply", "unheard — daemon restarted")]
+
+
 class InjectedFailure(Exception):
     pass
 
@@ -65,10 +69,10 @@ def audio_teardowns(monkeypatch, state):
     return calls
 
 
-def _restored_texts() -> list[str]:
+def _restored_cards() -> list[tuple[str, str]]:
     restored = ListenerState()
     daemon._load_history(restored)
-    return [card["text"] for card in restored.utterances()]
+    return [(card["text"], card["status"]) for card in restored.utterances()]
 
 
 def test_failing_shutdown_log_still_saves_tears_down_audio_and_exits(
@@ -78,7 +82,7 @@ def test_failing_shutdown_log_still_saves_tears_down_audio_and_exits(
 
     daemon._shutdown_watcher(state)
 
-    assert (exits, audio_teardowns, _restored_texts()) == ([0], ["audio"], ["Keep this reply"])
+    assert (exits, audio_teardowns, _restored_cards()) == ([0], ["audio"], RECOVERABLE_REPLY)
 
 
 def test_failing_history_save_still_tears_down_audio_and_exits(
@@ -96,7 +100,7 @@ def test_failing_audio_teardown_still_exits_after_saving(monkeypatch, history_fi
 
     daemon._shutdown_watcher(state)
 
-    assert (exits, _restored_texts()) == ([0], ["Keep this reply"])
+    assert (exits, _restored_cards()) == ([0], RECOVERABLE_REPLY)
 
 
 def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, state):
@@ -110,7 +114,7 @@ def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch,
     exited_while_wedged = not watcher.is_alive()
     wedged.set()
 
-    assert (exited_while_wedged, exits, _restored_texts()) == (True, [0], ["Keep this reply"])
+    assert (exited_while_wedged, exits, _restored_cards()) == (True, [0], RECOVERABLE_REPLY)
 
 
 def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(monkeypatch, history_file, exits, state):
@@ -120,7 +124,7 @@ def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(mo
 
     daemon._parent_watchdog(state, 4242)
 
-    assert (exits, _restored_texts()) == ([0], ["Keep this reply"])
+    assert (exits, _restored_cards()) == ([0], RECOVERABLE_REPLY)
 
 
 # The real daemon in a child process, with everything that would reach the
@@ -215,7 +219,6 @@ def child_daemon(tmp_path):
         child.wait(timeout=10)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#218: no SIGTERM handler; SIGTERM ends the daemon before any save")
 def test_sigterm_right_after_an_answer_was_accepted_saves_it_before_exiting(monkeypatch, child_daemon):
     assert _request(child_daemon.port, "POST", "/speak", {"text": "Keep this reply", "wait": False}) == (
         200, {"queued": True},
@@ -227,6 +230,6 @@ def test_sigterm_right_after_an_answer_was_accepted_saves_it_before_exiting(monk
 
     monkeypatch.setattr(daemon, "HISTORY_FILE", child_daemon.config / "history.json")
     monkeypatch.setattr(daemon, "PENDING_FILE", child_daemon.config / "pending.json")
-    assert _restored_texts() == ["Keep this reply"]
+    assert _restored_cards() == RECOVERABLE_REPLY
     assert returncode == 0
     assert time.monotonic() - signalled_at < 3.5

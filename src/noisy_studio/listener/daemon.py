@@ -6,6 +6,7 @@ The Claude Code hooks poll GET /drain on the HTTP API to pick up transcripts.
 
 import os
 import queue
+import signal
 import sys
 import threading
 import time
@@ -401,6 +402,23 @@ def _parent_watchdog(state: ListenerState, parent: int) -> None:
     _exit_daemon(state, "hard stop: the parent is gone and the listener is still busy", QUIT_EXIT_BUDGET_SECONDS)
 
 
+def _install_quit_handler(state: ListenerState) -> None:
+    """Exit through _exit_daemon on SIGTERM, which the desktop app sends on quit.
+
+    Python runs the handler on the main thread between bytecodes, possibly
+    while that thread holds the state or history lock, so the handler only
+    starts the exit on a thread of its own (#218).
+    """
+    def on_quit(_signum, _frame) -> None:
+        threading.Thread(
+            target=_exit_daemon, args=(state, "quit requested (SIGTERM)", QUIT_EXIT_BUDGET_SECONDS),
+            name="quit", daemon=True,
+        ).start()
+
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, on_quit)
+
+
 def _shutdown_watcher(state: ListenerState) -> None:
     while not state.claim_scheduled_shutdown():
         time.sleep(0.5)
@@ -471,6 +489,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         threading.Thread(target=_parent_watchdog, args=(state, int(parent)), daemon=True, name="parent-watchdog").start()
 
     threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
+    _install_quit_handler(state)
     server = start_http_api(state, port)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
