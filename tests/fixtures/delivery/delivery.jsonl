@@ -1,0 +1,15 @@
+{"t": 2000.0, "kind": "hook_event", "event": "PostToolUse", "tool": "secret sentinel words", "ms": 30.0, "laps": {"interpret": 3.0, "registry": 4.0, "provider": 20.0, "secret sentinel words": 1.0}}
+{"t": 2001.0, "kind": "hook_event_answered", "event": "PostToolUse", "ms": 40.0}
+{"t": 2002.0, "kind": "hook_event", "event": "Stop", "ms": 20.0, "laps": {"interpret": 2.0, "registry": 6.0, "provider": 10.0, "register": 2.0}}
+{"t": 2003.0, "kind": "hook_event_answered", "event": "Stop", "ms": 25.0}
+{"t": 2010.0, "kind": "provider_receipt", "utterance": 3, "state": "sent", "detail": "secret sentinel words"}
+{"t": 2020.0, "kind": "provider_receipt", "utterance": 4, "state": "uncertain", "detail": "secret sentinel words"}
+{"t": 2021.0, "kind": "provider_receipt", "utterance": 5, "state": "unavailable", "detail": "provider not registered"}
+{"t": 2022.0, "kind": "provider_receipt", "utterance": 6, "state": "accepted", "detail": ""}
+{"t": 2023.0, "kind": "provider_receipt", "utterance": 7, "state": "cancelled", "detail": ""}
+{"t": 2024.0, "kind": "provider_receipt", "utterance": 8, "state": "unavailable", "detail": ""}
+{"t": 2025.0, "kind": "drain_handout", "utterances": [8]}
+{"t": 2026.0, "kind": "provider_receipt", "utterance": 9, "state": "secret sentinel words"}
+{"t": 2030.0, "kind": "drain_stand_down", "conversation": "secret sentinel words", "reason": "secret sentinel words"}
+{"t": 2031.0, "kind": "provider_receipt", "utterance": 10, "state": "confirmed", "text": "secret sentinel words"}
+{"t": 2032.0, "kind": "secret sentinel words"}
