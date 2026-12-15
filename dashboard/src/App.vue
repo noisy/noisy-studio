@@ -55,7 +55,7 @@ import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 
 import IntentTicker from "./components/IntentTicker.vue";
 import { intentKey } from "./composables/useIntents";
-const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
+const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, errorCount, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
   useDaemonState();
 provide(intentKey, intents);
 
@@ -70,7 +70,6 @@ const tabKeys = computed(() => {
 });
 
 const lastError = computed(() => errors.value[errors.value.length - 1] ?? null);
-const errorCount = computed(() => errors.value.length);
 
 const { prefs: cuePrefs, enabled: cuesEnabled } = useAudioCues(utterances, status, errorCount, utterancesFor);
 const setCue = (name: CueName, value: boolean) => (cuePrefs.value.cues[name] = value);
@@ -454,7 +453,6 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
       <span v-if="lastError" class="lasterr" :title="`${lastError.detail} (${errors.length} error(s) this session)`">
         ⚠ {{ eventTime(lastError.ts) }} {{ lastError.kind.toUpperCase() }} · {{ lastError.detail }}
       </span>
-      <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors(); intents.failure.value = ''">Clear warnings</button>
       <!-- Right edge order: version second-from-corner, system status in
            the corner itself. -->
       <ShowWidgetButton style="margin-left: auto" />

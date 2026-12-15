@@ -68,6 +68,7 @@ export async function requestDictationPermission() { return clone(status.dictati
 export async function getUtterances() { return clone(messages); }
 export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
+export async function reportWarning() {}
 export async function setMuted(muted:boolean) { await checkStorage(); status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { await checkStorage(); status.voice_muted=muted; }
 async function checkStorage() {
