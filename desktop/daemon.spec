@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 ROOT = Path.cwd()
 APP_VERSION = json.loads((ROOT / "desktop" / "package.json").read_text())["version"]
@@ -20,7 +20,9 @@ a = Analysis(
     [str(ROOT / "src" / "noisy_studio" / "listener" / "__main__.py")],
     # Claude hook modules are frozen into the same runtime as the engine.
     pathex=[str(ROOT / "src"), str(ROOT / "hooks")],
-    binaries=[],
+    # espeak-ng's library rides in espeakng_loader's own folder, where
+    # kokoro's tokenizer looks for it.
+    binaries=collect_dynamic_libs("espeakng_loader"),
     datas=[
         # The built dashboard travels with the daemon - it serves these
         # files at /next/, and the app's windows load them from there.
@@ -29,7 +31,14 @@ a = Analysis(
     # The daemon reads its own version from package metadata; without the
     # dist-info the frozen build reports "dev" and the update check is
     # meaningless (#100).
-    + copy_metadata("noisy-studio"),
+    + copy_metadata("noisy-studio")
+    # The offline engine reads files that sit next to its modules, and
+    # PyInstaller copies no data files unless told (#94; the release job's
+    # --check-local-engine proves them): faster-whisper's VAD model,
+    # kokoro's config.json (read on import) and espeak-ng's data.
+    + collect_data_files("faster_whisper")
+    + collect_data_files("kokoro_onnx")
+    + collect_data_files("espeakng_loader", excludes=["**/*.dylib"]),
     hiddenimports=[
         # Imported dynamically or through plugin machinery, so the static
         # analysis does not see them.
