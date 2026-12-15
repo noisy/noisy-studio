@@ -58,5 +58,5 @@ it("recognizes refused recall and duplicate replay in successful responses", asy
   stubFetch({ cancelled: false });
   await expect(cancelTranscript(1)).rejects.toThrow("no longer be recalled");
   stubFetch({ skipped: true });
-  await expect(speakText("message", 2)).rejects.toThrow("already queued");
+  await expect(speakText("message", 2)).rejects.toMatchObject({ skipped: true, message: expect.stringContaining("already queued") });
 });

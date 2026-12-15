@@ -257,7 +257,8 @@ export async function speakText(
     source_id: sourceId,
     ...(agent ? { agent } : {}),
   });
-  if (result.skipped) throw new Error("This message is already queued or playing.");
+  // Marked, so a batch can count the message as on its way and go on.
+  if (result.skipped) throw Object.assign(new Error("This message is already queued or playing."), { skipped: true });
 }
 
 /** Voice-provider switching (issues #36/#37): the catalog describes every

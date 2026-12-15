@@ -88,6 +88,26 @@ it("refuses a disconnected batch before even unmuting", async () => {
   expect(report).toHaveBeenCalledWith("command_error", expect.stringContaining("offline"));
 });
 
+it("goes on past a card that is already queued or playing", async () => {
+  const { speakText } = await import("../api/client");
+  vi.mocked(speakText).mockImplementationOnce(async () => {
+    calls.push("replay #1 already queued");
+    throw Object.assign(new Error("This message is already queued or playing."), { skipped: true });
+  });
+  report.mockClear();
+  expect(await backlog(["alpha"]).catchUp()).toBe(true);
+  expect(calls).toEqual(["voice-muted false", "agent-muted alpha false", "replay #1 already queued", "replay #2"]);
+  expect(report).not.toHaveBeenCalled();
+});
+
+it("stops a batch at a replay the daemon refuses", async () => {
+  const { speakText } = await import("../api/client");
+  vi.mocked(speakText).mockRejectedValueOnce(new Error("POST /speak → HTTP 500"));
+  await backlog(["alpha"]).catchUp();
+  expect(calls).toEqual(["voice-muted false", "agent-muted alpha false"]);
+  expect(report).toHaveBeenCalledWith("command_error", expect.stringContaining("Catch up"));
+});
+
 it("stops a batch when the first unmute fails", async () => {
   const { setVoiceMuted } = await import("../api/client");
   vi.mocked(setVoiceMuted).mockRejectedValueOnce(new Error("Cannot unmute"));

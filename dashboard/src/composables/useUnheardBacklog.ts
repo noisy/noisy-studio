@@ -5,6 +5,10 @@ import { replaySpeechText } from "../components/bubbleStatus";
 import type { DaemonStatus, Utterance } from "../types";
 import type { Intents } from "./useIntents";
 
+function alreadyQueued(error: unknown) {
+  if (!(error instanceof Error && "skipped" in error && error.skipped)) throw error;
+}
+
 export function useUnheardBacklog(
   status: Ref<DaemonStatus | null>,
   utterances: Ref<Utterance[]>,
@@ -50,9 +54,10 @@ export function useUnheardBacklog(
         }
         // Unmute before replaying. Sequential, non-interrupting submissions
         // preserve the order even when other conversations start speaking.
+        // A card already queued or playing is on its way: that one is done.
         if (action === "Catch up") for (const u of parked) {
           check();
-          await speakText(replaySpeechText(u.text), u.id, agent, { interrupt: false });
+          await speakText(replaySpeechText(u.text), u.id, agent, { interrupt: false }).catch(alreadyQueued);
         }
       },
     });
