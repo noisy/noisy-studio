@@ -142,3 +142,52 @@ def test_a_failed_socket_send_detaches_only_its_writer():
         assert broken.closed.wait(1)
         assert stream.broadcaster.client_count == 1
         assert healthy.next()["seq"] == 1
+
+
+def test_a_tick_during_resync_waits_so_the_snapshot_and_next_patch_stay_consecutive():
+    status = {"n": 0}
+    building = threading.Event()
+    finish = threading.Event()
+
+    def events_since(seq):
+        # Only the recovery snapshot (built on the writer thread) is held.
+        if seq == 0 and threading.current_thread().name == "state-writer" and status["n"] > 0:
+            building.set()
+            if not finish.wait(5):
+                raise TimeoutError("test did not finish the snapshot")
+        return []
+
+    stream = StateStream(lambda: {"status": status.copy()}, events_since)
+    with connected(stream, block_at=1) as slow:
+        assert slow.blocked.wait(1)
+        for n in range(1, 21):  # more than the outbox holds: the writer must resync
+            status["n"] = n
+            stream.broadcaster.tick()
+        slow.release.set()
+        tick = threading.Thread(target=stream.broadcaster.tick, daemon=True)
+        try:
+            assert building.wait(1)
+            status["n"] = 21
+            tick.start()
+            tick.join(0.2)  # long enough to finish if the resync did not hold the lock
+        finally:
+            finish.set()
+        tick.join(1)
+        assert slow.next()["seq"] == 0
+        snapshot = slow.next()
+        status["n"] = 22
+        stream.broadcaster.tick()
+        patch = slow.next()
+        assert (snapshot["type"], patch["type"], patch["seq"]) == ("snapshot", "patch", snapshot["seq"] + 1)
+
+
+def test_disconnecting_an_idle_client_ends_the_writer_waiting_on_its_empty_queue():
+    stream = StateStream(lambda: {"status": {}})
+    before = set(threading.enumerate())
+    with connected(stream) as idle:
+        assert idle.next()["seq"] == 0
+        (writer,) = [t for t in threading.enumerate() if t not in before and t.name == "state-writer"]
+        idle.close()  # the peer goes away: recv raises in the handler
+        writer.join(1)
+        assert not writer.is_alive()
+    assert stream.broadcaster.client_count == 0
