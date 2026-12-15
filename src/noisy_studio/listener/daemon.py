@@ -375,21 +375,34 @@ def _exit_daemon(state: ListenerState, reason: str, budget: float) -> None:
 
 
 def _exit_steps(state: ListenerState, reason: str) -> None:
-    _attempt("logging the exit", lambda: _log(f"[shutdown] {reason}"))
-    # Nothing accepted after the final snapshot may be lost silently.
-    _attempt("closing speech admission", state.speech.close_admission)
-    _attempt("saving history", lambda: _save_history(state))
-    _attempt("closing audio", lambda: _shutdown_audio(state))
+    # Nothing accepted after the final snapshot may be lost silently. And no
+    # log line before the save: a blocked stdout (a paused terminal, a FIFO
+    # into tee) must not use up the budget the save needs.
+    problems = [
+        _attempt("closing speech admission", state.speech.close_admission),
+        _attempt("saving history", lambda: _save_history(state)),
+    ]
+    for line in (reason, *filter(None, problems)):
+        _log_quietly(f"[shutdown] {line}")
+    audio_problem = _attempt("closing audio", lambda: _shutdown_audio(state))
+    if audio_problem:
+        _log_quietly(f"[shutdown] {audio_problem}")
 
 
-def _attempt(label: str, step) -> None:
+def _attempt(label: str, step) -> str | None:
+    """Run one exit step; a failure is described, never raised."""
     try:
         step()
     except Exception as error:  # noqa: BLE001 - the next exit step must still run
-        try:
-            _log(f"[shutdown] {label} failed: {error!r}")
-        except Exception:  # noqa: BLE001 - the log may be what is failing
-            pass
+        return f"{label} failed: {error!r}"
+    return None
+
+
+def _log_quietly(message: str) -> None:
+    try:
+        _log(message)
+    except Exception:  # noqa: BLE001 - the log may be what is failing
+        pass
 
 
 def _parent_watchdog(state: ListenerState, parent: int) -> None:
@@ -399,8 +412,8 @@ def _parent_watchdog(state: ListenerState, parent: int) -> None:
     # parent named in the environment is gone.
     while _parent_alive(parent):
         time.sleep(2)
-    _attempt("logging the lost parent", lambda: _log("[daemon] parent process gone - shutting down"))
     state.schedule_shutdown(0)
+    _log_quietly("[daemon] parent process gone - shutting down")
     time.sleep(5)  # the shutdown watcher lets a recording finish; then hard stop
     _exit_daemon(state, "hard stop: the parent is gone and the listener is still busy", QUIT_EXIT_BUDGET_SECONDS)
 

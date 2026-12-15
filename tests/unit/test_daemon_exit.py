@@ -164,6 +164,17 @@ def test_stalled_history_save_cannot_hold_the_exit_past_its_budget(monkeypatch, 
     assert (watcher.is_alive(), exits) == (False, [0])
 
 
+def test_blocked_stdout_cannot_keep_the_save_from_running(monkeypatch, history_file, exits, wedge, state):
+    stdout_blocked = wedge()
+    monkeypatch.setattr(daemon, "_log", lambda _message: stdout_blocked.wait())
+    monkeypatch.setattr(daemon, "EXIT_BUDGET_SECONDS", 0.2)
+
+    watcher = _in_exit_thread(daemon._shutdown_watcher, state)
+    watcher.join(timeout=5)
+
+    assert (watcher.is_alive(), exits, _restored_cards()) == (False, [0], RECOVERABLE_REPLY)
+
+
 def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(monkeypatch, history_file, exits, state):
     state.set_recording(True)
     monkeypatch.setattr(daemon, "_parent_alive", lambda _pid: False)
