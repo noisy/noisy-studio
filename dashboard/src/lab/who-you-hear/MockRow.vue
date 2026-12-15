@@ -65,7 +65,7 @@ const emit = defineEmits<{
     <span class="actions">
       <kbd class="shortcut" :title="`Hotkey ${row.conv.key} talks to this conversation`" @click.stop="emit('talk')">{{ row.conv.key }}</kbd>
       <span
-        v-if="!row.mic" class="act" role="button" tabindex="0" title="Move the mic here"
+        v-if="!row.mic && row.talkHere !== false" class="act" role="button" tabindex="0" title="Move the mic here"
         @click.stop="emit('talk')" @keydown.enter.stop.prevent="emit('talk')"
       >Talk here</span>
       <span

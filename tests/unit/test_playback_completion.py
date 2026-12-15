@@ -7,7 +7,7 @@ import pytest
 
 from noisy_studio import playback, tts_stream
 from noisy_studio.listener import speech
-from noisy_studio.listener.daemon import _ptt_barge_in
+from noisy_studio.listener.speech import ptt_barge_in
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.providers.base import SynthesizedAudio
 
@@ -41,7 +41,7 @@ def test_ptt_during_echo_guard_keeps_completed_batch_reply_played(monkeypatch, c
     observed = []
 
     def echo_guard(_seconds):
-        observed.append((_ptt_barge_in(state), card_status(state, clip)))
+        observed.append((ptt_barge_in(state), card_status(state, clip)))
 
     monkeypatch.setattr(speech.time, 'sleep', echo_guard)
     run_prepared(state, clip)
@@ -57,7 +57,7 @@ def test_stream_completion_releases_card_and_mic_before_cleanup(monkeypatch, com
 
     async def stream(*args):
         args[-1]()
-        observed.append((state.playing_clip(), state.paused, _ptt_barge_in(state)))
+        observed.append((state.playing_clip(), state.paused, ptt_barge_in(state)))
         if cleanup_failure:
             raise OSError('connection cleanup failed after playback')
 
@@ -142,7 +142,7 @@ def test_late_stream_completion_cannot_interrupt_or_release_a_successor(monkeypa
     second = state.create_utterance("claude", "queued", text="new reply", agent=owner)
 
     async def stream(*args):
-        assert _ptt_barge_in(state)
+        assert ptt_barge_in(state)
         # Progress from the old player can still arrive after the cut.
         state.update_utterance(first, status="playing through speakers…")
         state.set_playing_utterance_id(second)

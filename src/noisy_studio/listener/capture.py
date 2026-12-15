@@ -127,15 +127,16 @@ class NativeCapture:
     def _feed_local(self, frame: np.ndarray, dictation: int, ptt: bool) -> None:
         state, segmenter = self._state, self._segmenter
         # Always consume an idle cancel here so it cannot scratch the next turn.
+        abort = state.consume_recording_abort()
         action = turn_step(
             recording=segmenter.is_recording,
-            abort=state.consume_recording_abort(),
+            abort=bool(abort),
             dictation_changed=self._current_dictation != dictation,
             ptt=ptt, held=ptt and state.ptt_held,
         )
         match action:
             case TurnAction.CANCEL:
-                self._close_recording(cancelled=True)
+                self._close_recording(cancelled=abort)
             case TurnAction.CUT_AT_DICTATION_BOUNDARY:
                 self._finalize_open_segment("closed — dictation started or ended")
             case TurnAction.IGNORE:
@@ -240,17 +241,21 @@ class NativeCapture:
 
     def _open_stream(self) -> None:
         """A live recognizer for the open card. Its end-of-turn signal may
-        close that card only: a part's stream still finishing after the next
-        part opened must not cut the next part short (#38)."""
-        utterance_id = self._current_utterance_id
+        close that card only, so it lapses once the capture lets go of the
+        stream: a cancelled or finishing stream, or an earlier part's, must
+        not cut the next turn or part short (#38, #208)."""
+        opened: list[providers.STTStreamSession] = []
 
         def turn_ended() -> None:
-            if self._current_utterance_id == utterance_id:
+            if opened and self._stream is opened[0]:
                 self._segmenter.request_close()
 
         self._stream = _start_stream(
-            self._segmenter, self._config, self._state, utterance_id, self._recognition_request, turn_ended
+            self._segmenter, self._config, self._state, self._current_utterance_id,
+            self._recognition_request, turn_ended,
         )
+        if self._stream is not None:
+            opened.append(self._stream)
 
     def _end_message(self) -> None:
         """The open card is its message's last: a later part says so."""
@@ -279,16 +284,19 @@ class NativeCapture:
                 utterance_id, self._recognition_request,
             )
 
-    def _close_recording(self, *, cancelled: bool = False) -> bool:
-        """Return True when the audio was cancelled and must not be submitted."""
-        if not self._state.close_recording(self._current_utterance_id, cancelled=cancelled):
+    def _close_recording(self, *, cancelled: str = "") -> bool:
+        """Return True when the audio was cancelled and must not be submitted.
+        ``cancelled`` is the reason of an abort this frame already consumed."""
+        reason = self._state.close_recording(self._current_utterance_id, cancelled=cancelled)
+        if not reason:
             return False
         self._segmenter.discard()
         if self._stream is not None:
             self._stream.abort()
             self._stream = None
-        _log("[recording] scratched by the cancel hotkey")
-        self._state.add_event("recording_done", "scratched — cancel hotkey")
+        # Say who scratched it: the hotkey is not the only way (#208).
+        _log(f"[recording] scratched — {reason}")
+        self._state.add_event("recording_done", f"scratched — {reason}")
         self._end_message()
         # Only the part in progress goes; the parts before it stay delivered.
         # Queued behind their recognition, so the agent reads them first.

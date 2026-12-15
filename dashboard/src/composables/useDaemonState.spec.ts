@@ -138,6 +138,27 @@ describe("useDaemonState", () => {
     unmount();
   });
 
+  it("keeps an unrelated local warning beside the daemon's settings failure", async () => {
+    const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
+    const { state, unmount } = mountComposable();
+    state.reportError("character_save_error", "Character");
+    await flush();
+    expect(state.errors.value.map(e => e.kind)).toEqual(["character_save_error", "settings_error"]);
+    unmount();
+  });
+
+  it("does not reuse a daemon warning that replaced a local one for the next local failure", async () => {
+    const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
+    const { state, unmount } = mountComposable();
+    state.reportError("settings_error", "First");
+    await flush();
+    state.reportError("settings_error", "Second");
+    expect(state.errors.value.map(e => e.detail)).toEqual(["Storage", "Second"]);
+    unmount();
+  });
+
   it("collects only error events from the daemon's event stream", async () => {
     let served = false;
     vi.stubGlobal(

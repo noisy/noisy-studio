@@ -262,9 +262,13 @@ class ListenerState:
         # Global hotkeys (#104): {action: chord text}. The legacy ptt_*_key
         # views below read hold / toggle / scratch out of this map.
         self._hotkeys: dict[str, str] = {}
+        # Actions whose saved shortcut could not be read at boot (#202): off,
+        # and shown beside their field until the user picks a key again.
+        self.unreadable_hotkeys: dict[str, dict[str, str]] = {}
         # Scratch-my-words (#30 follow-up): set by the cancel hotkey or the
-        # /abort-recording endpoint, consumed by the audio loop.
-        self._recording_abort_requested = False
+        # /abort-recording endpoint, consumed by the audio loop. It holds
+        # who asked, for the log; "" = no request (#208).
+        self._recording_abort_reason = ""
         # Graceful shutdown (#35): epoch when the daemon may exit; 0 = no
         # shutdown scheduled. The countdown lives here so /status can render
         # the dashboard banner.
@@ -904,20 +908,21 @@ class ListenerState:
             return False
         return self.set_active_agent(key) == key
 
-    def request_recording_abort(self) -> None:
+    def request_recording_abort(self, reason: str = "cancel request") -> None:
+        """Scratch the turn in progress; ``reason`` names who asked, for the log."""
         with self._lock:
-            self._recording_abort_requested = True
+            self._recording_abort_reason = reason or "cancel request"
 
     @property
     def recording_abort_pending(self) -> bool:
         with self._lock:
-            return self._recording_abort_requested
+            return bool(self._recording_abort_reason)
 
-    def consume_recording_abort(self) -> bool:
+    def consume_recording_abort(self) -> str:
+        """The pending request's reason, once; "" when there is none."""
         with self._lock:
-            was = self._recording_abort_requested
-            self._recording_abort_requested = False
-            return was
+            reason, self._recording_abort_reason = self._recording_abort_reason, ""
+            return reason
 
     def set_smart_turn_mode(self, mode: str) -> str:
         with self._lock:
@@ -2103,20 +2108,21 @@ class ListenerState:
         self._recording = recording
         self._turn_cond.notify_all()
 
-    def close_recording(self, utterance_id: int, *, cancelled: bool = False) -> bool:
-        """End the turn and return whether it was cancelled before this handoff.
+    def close_recording(self, utterance_id: int, *, cancelled: str = "") -> str:
+        """End the turn; return why it was cancelled before this handoff, or "".
 
-        The frame may already have consumed an abort, or one may have arrived
-        since then. Settle the card before waking playback in either case.
+        The frame may already have consumed an abort (its reason comes in as
+        ``cancelled``), or one may have arrived since then. Settle the card
+        before waking playback in either case.
         """
         with self._lock:
-            cancelled = cancelled or self._recording_abort_requested
-            self._recording_abort_requested = False
-            if cancelled and utterance_id:
-                self._add_event_locked("cancelled", f"utterance {utterance_id} scratched")
+            reason = cancelled or self._recording_abort_reason
+            self._recording_abort_reason = ""
+            if reason and utterance_id:
+                self._add_event_locked("cancelled", f"utterance {utterance_id} scratched — {reason}")
                 self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
             self._set_recording_locked(False)
-            return cancelled
+            return reason
 
     def user_turn_status(self, grace_s: float = 0.0) -> dict:
         """One locked snapshot for playback arbitration and its diagnostics."""
@@ -2209,7 +2215,7 @@ class ListenerState:
                 "listening": not (self._paused or self._user_muted),
                 "muted": self._user_muted,
                 "recording": self._recording,
-                "recording_abort_pending": self._recording_abort_requested,
+                "recording_abort_pending": bool(self._recording_abort_reason),
                 "claude_speaking": self._speaking_clip_id is not None or external,
                 "playing_utterance_id": self._playing_utterance_id,
                 "playback_paused": self._playback_paused,

@@ -260,3 +260,14 @@ def test_a_short_last_part_is_kept_because_it_opened_on_speech():
     last = segmenter.flush()
 
     assert last is not None and len(last) == 1 * PARTS.frame_samples
+
+
+def test_a_close_requested_while_idle_cannot_end_the_next_utterance_at_its_first_pause():
+    segmenter = UtteranceSegmenter(VadConfig())
+    segmenter.request_close()  # a stream of an earlier turn, delivered late (#208)
+    # 450 ms of quiet: enough for a requested close, too short to end on silence.
+    words = _spoken(10) + _quiet(15) + _spoken(10, seed=8)
+
+    parts, ends = _record(segmenter, words + ENDING)
+
+    assert (parts, [len(end) for end in ends]) == ([], [len(np.concatenate(words + ENDING))])

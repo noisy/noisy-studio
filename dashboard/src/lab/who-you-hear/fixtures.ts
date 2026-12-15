@@ -1,4 +1,4 @@
-import { settle, type World } from "./model";
+import { openConversation, settle, type World } from "./model";
 
 export interface Conversation {
   id: string;
@@ -31,10 +31,20 @@ export function initialWorld(picked: string[] = [], mode: World["mode"] = "focus
     mode,
     mic: "release",
     picked,
+    stage: [],
     muted: ["copy"],
     playing: { id: 1, from: "release" },
     queue: [],
     waiting: { limits: 1, ci: 2, copy: 1, export: 1 },
     nextClipId: 2,
   });
+}
+
+/** D's morning: the same messages, Stage on with "Release checklist" (the
+ *  mic's, speaking) and "Rate limiter" on stage. `open` opens another
+ *  conversation first - the mic follows it. */
+export function stageWorld(options: { stage?: string[]; mode?: World["mode"]; open?: string } = {}): World {
+  const { stage = ["release", "limits"], mode = "stage", open } = options;
+  const world = settle({ ...initialWorld([], mode), stage });
+  return open ? openConversation(world, open) : world;
 }

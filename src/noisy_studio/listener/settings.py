@@ -10,6 +10,10 @@ from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 
 _WRITE_LOCK = threading.Lock()
 _LEGACY_KEYS = {"ptt_hold_key": "hold", "ptt_toggle_key": "toggle", "ptt_cancel_key": "scratch"}
+UNREADABLE_SHORTCUT = {
+    "kind": "invalid",
+    "detail": "The saved shortcut could not be read, so it is off. Pick a key to set it again.",
+}
 
 
 def restore(state: ListenerState, path: Path) -> dict:
@@ -36,17 +40,41 @@ def restore(state: ListenerState, path: Path) -> dict:
                 apply(saved[name])
             except ValueError:
                 state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
-    bindings = saved.get("hotkeys")
-    if not isinstance(bindings, dict):
-        # Pre-#104 settings had three named keys instead of an action map.
-        bindings = {action: saved.get(key, "") for key, action in _LEGACY_KEYS.items()}
-    if not all(isinstance(value, str) for value in bindings.values()):
-        state.add_event("settings_error", "Invalid saved shortcuts disabled")
-    state.set_hotkeys({key: value if isinstance(value, str) else "" for key, value in bindings.items()})
+    bindings, unreadable = _saved_bindings(saved)
+    if unreadable:
+        plural = "s" if len(unreadable) > 1 else ""
+        state.add_event("settings_error", f"Ignored invalid saved shortcut{plural}: {', '.join(unreadable)}")
+    # Found on an earlier boot and stored as "" since: still unpicked, so still named.
+    earlier = saved.get("unreadable_hotkeys")
+    if isinstance(earlier, list):
+        unreadable += [a for a in earlier if isinstance(a, str) and bindings.get(a) == "" and a not in unreadable]
+    state.set_hotkeys(bindings)
+    state.unreadable_hotkeys = dict.fromkeys(unreadable, UNREADABLE_SHORTCUT)
     agent = saved.get("active_agent")
     if isinstance(agent, str) and agent:
         state.restore_active_agent(agent)
     return saved
+
+
+def _saved_bindings(saved: dict) -> tuple[dict[str, str], list[str]]:
+    """The stored shortcuts, and the actions whose stored value cannot be
+    read. Those are stored as "" - off, like a key the user cleared, so no
+    default refills them and a damaged file cannot arm a microphone key the
+    user never picked - and named, unlike a cleared key (#202)."""
+    from noisy_studio.listener.hotkey import ACTIONS
+
+    stored = saved.get("hotkeys")
+    if isinstance(stored, dict):
+        stored = dict(stored)
+    else:
+        # Pre-#104 settings had three named keys instead of an action map;
+        # every later file writes them beside it.
+        stored = {action: saved.get(key, "") for key, action in _LEGACY_KEYS.items()}
+        if "hotkeys" in saved:
+            # The map is damaged: the actions the legacy keys do not mirror are lost.
+            stored.update({action: None for action in ACTIONS if action not in stored})
+    unreadable = [action for action, value in stored.items() if not isinstance(value, str)]
+    return {action: value if isinstance(value, str) else "" for action, value in stored.items()}, unreadable
 
 
 def status_fields(state: ListenerState) -> dict:
@@ -101,6 +129,9 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
         if patch.get("detection_mode") == "auto":
             state.release_ptt()
         if bindings is not None:
+            for action, chord in bindings.items():
+                if stored.get(action) == chord:  # the user picked it again
+                    state.unreadable_hotkeys.pop(action, None)
             try:
                 _rearm(state, stored, bindings)
             except (OSError, ValueError, RuntimeError):
@@ -109,9 +140,12 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
 
 
 def _snapshot(state: ListenerState) -> dict:
-    return {name: getattr(state, name) for name in (
+    values = {name: getattr(state, name) for name in (
         *tuning.FIELDS, "mode", "listening_mode", "active_agent", "hotkeys",
     )}
+    # An unreadable shortcut is stored as "" like a cleared one; this keeps
+    # them apart. Restore drops a name whose action has a key again.
+    return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys)}
 
 
 def _store(path: Path, values: dict) -> None:

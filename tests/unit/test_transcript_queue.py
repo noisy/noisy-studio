@@ -58,3 +58,21 @@ def test_claimed_pickup_can_finish_after_claim_but_cannot_widen_its_batch():
     queue.append(second)
     assert queue.drain("a1", "a1", claimed)[0].speech() == first.speech()
     assert queue.snapshot() == (second,)
+
+
+@pytest.mark.parametrize("agent, active, taken", [
+    ("a1", "a1", ["for a1", "unstamped"]),
+    ("a1", "a2", ["for a1"]),
+    (None, "a2", ["for a1", "for a2", "unstamped"]),  # the legacy unnamed poll takes all
+], ids=["unstamped follows the active tab", "unstamped stays for another active tab", "unnamed poll"])
+def test_a_claimed_pickup_takes_only_speech_addressed_to_the_poller(agent, active, taken):
+    queue = TranscriptQueue()
+    items = [Transcript("for a1", 1, 1, "a1"), Transcript("for a2", 2, 2, "a2"), Transcript("unstamped", 3, 3)]
+    for item in items:
+        queue.append(item)
+    claimed = {item.speech() for item in items}  # a claim naming another conversation's speech
+
+    picked = queue.drain(agent, active, claimed)
+
+    assert ([t.text for t in picked], [t.text for t in queue.snapshot()]) == (
+        taken, [item.text for item in items if item.text not in taken])

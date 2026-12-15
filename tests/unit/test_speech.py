@@ -590,8 +590,6 @@ def test_user_starting_during_deferred_synthesis_is_waited_for(monkeypatch, batc
 def test_ptt_interrupt_during_stream_connection_cancels_the_late_player(monkeypatch, batch_pipeline):
     from unittest.mock import Mock
     from noisy_studio import playback
-    from noisy_studio.listener import daemon
-
     state = ListenerState()
     state.set_detection_mode("ptt")
     connecting = threading.Event()
@@ -610,7 +608,7 @@ def test_ptt_interrupt_during_stream_connection_cancels_the_late_player(monkeypa
     try:
         assert connecting.wait(2)
         state.refresh_ptt_hold()
-        assert daemon._ptt_barge_in(state)
+        assert speech.ptt_barge_in(state)
         continue_connection.set()
         future.result(timeout=2)
         process.kill.assert_called_once_with()
@@ -623,8 +621,6 @@ def test_ptt_interrupt_during_stream_connection_cancels_the_late_player(monkeypa
 
 def test_ptt_between_turn_hold_and_playback_scope_prevents_player_start(monkeypatch, batch_pipeline):
     from unittest.mock import AsyncMock
-    from noisy_studio.listener import daemon
-
     state = ListenerState()
     state.set_detection_mode("ptt")
     _install_fake_synth(monkeypatch, [])
@@ -634,7 +630,7 @@ def test_ptt_between_turn_hold_and_playback_scope_prevents_player_start(monkeypa
         state.refresh_ptt_hold()
         # Hotkeys renew the lease; the next capture frame invokes barge-in.
         assert state.paused
-        assert daemon._ptt_barge_in(state)
+        assert speech.ptt_barge_in(state)
 
     monkeypatch.setattr(state, "note_agent_spoke", press_ptt_after_hold)
     monkeypatch.setattr(speech, "_play_audio", play)
@@ -773,8 +769,6 @@ def test_skipped_prefetched_audio_is_not_played_after_unmuting(monkeypatch, batc
 
 @pytest.mark.parametrize("dismiss_before_resume", [False, True])
 def test_other_agents_interrupted_playback_resumes_only_if_not_dismissed(monkeypatch, batch_pipeline, dismiss_before_resume):
-    from noisy_studio.listener import daemon
-
     state = ListenerState()
     state.register_agent("a1")
     state.register_agent("a2")
@@ -803,7 +797,7 @@ def test_other_agents_interrupted_playback_resumes_only_if_not_dismissed(monkeyp
     try:
         assert playing.wait(3)
         state.set_recording(True)
-        assert daemon._ptt_barge_in(state)
+        assert speech.ptt_barge_in(state)
         card_id = state.utterances()[0]["id"]
         # Multiple resume requests coalesce while the old worker unwinds.
         speech.submit(state, "still relevant", agent="a2", card=False, source_id=card_id, automatic_resume=True)
@@ -891,14 +885,12 @@ def test_cardless_playback_still_uses_cancelled_generation_after_handoff(monkeyp
     from unittest.mock import Mock
 
     from noisy_studio import playback
-    from noisy_studio.listener import daemon
-
     state = ListenerState()
     _install_fake_synth(monkeypatch, [])
     player = Mock()
 
     def interrupt_during_handoff(*args):
-        assert not daemon._ptt_barge_in(state)  # No card to park.
+        assert not speech.ptt_barge_in(state)  # No card to park.
 
     async def play(*args):
         playback.register_player(player)

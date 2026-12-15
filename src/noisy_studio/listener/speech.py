@@ -104,6 +104,30 @@ def submit(
         return _enqueue(state, text, agent, card, source_id, role, speaker, voice_override, automatic_resume)
 
 
+def ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
+    """A push-to-talk press takes the floor from the speaker (#61, #64).
+
+    Holding the key is a deliberate act, so it preempts the echo mute: park
+    the cut clip as UNHEARD so it can be replayed, stop native playback,
+    lift the mute. The clip's owner is recorded before any player stops, so
+    another conversation's answer resumes after the user's turn; a bare stop
+    would let the playback stage settle the card first (#208). The capture
+    thread calls this for a held hotkey, POST /ptt for the dashboard and the
+    phone. Auto (VAD) detection never does - a cough must not cut the agent
+    off. Returns True when a clip was actually interrupted.
+    """
+    cut = state.interrupt_for_user(dictating=dictating, prepare_stop=playback.prepare_stop_all_players)
+    if cut.utterance_id and cut.resume_agent and cut.text:
+        try:
+            submit(
+                state, cut.text, agent=cut.resume_agent, card=False,
+                source_id=cut.utterance_id, automatic_resume=True,
+            )
+        except Exception:
+            pass  # The card stays unheard and is replayable.
+    return bool(cut.utterance_id)
+
+
 def _enqueue(state, text, agent, card, source_id, role, speaker, voice_override, automatic_resume):
     runtime = state.speech
     if source_id:
