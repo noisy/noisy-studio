@@ -1,0 +1,160 @@
+# Aneks: triage 115 otwartych issues · 15 grudnia 2026
+
+Stan na rewizji `f82c93d`. Każde issue ma jeden status bazowy. Kolumna „Teza” wskazuje tezę z [audytu](architecture-audit-2026-12-15.md), jeśli issue do niej wchodzi.
+
+„Naprawione” znaczy: jest commit na main i zachowanie widać dziś w kodzie albo w teście. Paczka D to przypadki, gdzie dowód jest niepełny.
+
+## Paczka A · zamknąć jako naprawione (26)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #27 | Cancel an utterance WHILE still speaking / transcribing (not only i… | naprawione | klawisz „scratch” przerywa nagranie w trakcie: `e705d943`, `d9ac5fdb`; `state.py:2091` |  |
+| #28 | Floating always-on-top companion widget (non-rectangular voice bubble) | naprawione | `8ae491b8` (widget podpięty do daemona i pływający); widget jest w `desktop/main.js` |  |
+| #40 | Spoken messages are delivered to the wrong session, and not to the … | naprawione | `e0c55dd4` (kontrakt harness, adaptery); komentarz statusowy z 2026-09-13 potwierdza przyczynę |  |
+| #41 | Input device selection resets to browser tab after any hardware change | naprawione | `55af4462` |  |
+| #43 | Solo an agent: silence every other agent while focusing on one | naprawione | `bc5e220b` (Focus mode), `a7cf4f4d` (przełącznik Focus | ADHD) |  |
+| #49 | Per-agent push-to-talk hotkeys (up to 3 agents) | naprawione | klawisze rozmowy per karta: `e705d943` (#104); `listener/talk_keys.py` |  |
+| #50 | Hotkey picker: capture the actual keypress instead of a fixed dropdown | naprawione | przechwytywanie dowolnego akordu: `e705d943`, `fac2bf51`; `useKeyCapture.ts` |  |
+| #54 | New agents get duplicate voices and avatars - the claim ledger is n… | naprawione | `01192c8a`, `0a56d2fa`; `test_listener_state.py:501` |  |
+| #61 | Interrupting the agent's speech leaves the microphone dead - record… | naprawione | `0174eb01` |  |
+| #64 | Push-to-talk must interrupt the agent - pressing the key while it s… | naprawione | `0174eb01` |  |
+| #73 | Dashboard: one WebSocket state stream from the daemon, /status.conv… | naprawione | `f062dce2`; `listener/state_stream.py`, PR #211 i #213 |  |
+| #76 | Pending voice messages are lost on daemon restart | naprawione | `1931c003`, PR #188; `test_history_recovery.py` |  |
+| #77 | Phase 6: remove Docker plumbing from the repo (3.0 is native-only) | naprawione | `dd9430fe`; `git grep -il docker` w src, hooks, desktop, scripts, .github zwraca zero |  |
+| #80 | Rebrand Noisy Coding to Noisy Studio; audit compatibility and defer… | naprawione | `d97bad44` (PR #89). Otwarty PR #90 jest przez to zbędny |  |
+| #95 | Sign and notarize the macOS app (Developer ID) so downloads open wi… | naprawione | `a943daf6`; wydania są podpisane i notaryzowane |  |
+| #96 | Desktop: loading screen still has the old styling and leaks 'starti… | naprawione | `faab48b4`; `Splash.vue` ze story |  |
+| #97 | Desktop: ask for the input-monitoring (keystrokes) permission only … | naprawione | `43b55e61`, `28e2af7e`; `daemon.py:409` („Boot never prompts”) |  |
+| #98 | Desktop: wrong icon in System Settings > Privacy & Security (generi… | naprawione | `76dd4c7a` |  |
+| #100 | Packaged daemon reports version "dev" - package metadata not bundle… | naprawione | `89480e7d`; build wydania sprawdza wersję |  |
+| #101 | Closing the last tab leaves a tab-less conversation window | naprawione | `f4e0f4d0` |  |
+| #104 | Settings: a Hotkeys tab with press-to-capture keys, collision check… | naprawione | `e705d943` … `d9ac5fdb` (10 commitów); `HotkeysSettings.vue` |  |
+| #117 | Research: prove Claude inbox socket delivery before replacing voice… | naprawione | badanie zakończone wdrożeniem: `8f2aadf7` (#120) |  |
+| #119 | Refactor agent provider interface: keep hook and transport details … | naprawione | `c95e026e`; `docs/agent-provider-boundary.md`, `harness/provider.py` |  |
+| #131 | Messages show ‘delivery unknown’ even after Claude receives and ans… | naprawione | `849b5108`; `test_delivery_acknowledgement.py` |  |
+| #141 | Tray menu: 'Show widget' hides the widget and opening the menu re-s… | naprawione | `desktop/main.js:576-581`: na macOS klik w ikonę już nie pokazuje widgetu; etykieta zależy od `widget.isShown()` (`:439`) |  |
+| #175 | Live transcript appends a repeated chunk to long utterances (audio … | naprawione | `799cb014` (2026-12-08), sprawdzone na trzech archiwalnych nagraniach z powtórzeniem |  |
+
+## Paczka B · zamknąć jako duplikat (4)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #23 | Clear one conversation's history from the dashboard, without ending… | duplikat | duplikat #112 (to samo: wyczyść jedną rozmowę, zostaw sesję); #112 jest nowszy i bez starych ścieżek |  |
+| #71 | Tabs: current conversations in the strip, closed ones in a history … | duplikat | wizja; część zrobiona wg komentarza z 2026-09-13, reszta to dokładnie #79 |  |
+| #86 | STT model candidates to evaluate (from chat, day 9) | duplikat | lista kandydatów do #84; przenieść jako komentarz do #84 |  |
+| #156 | Agent progress bar per conversation: self-reported estimate via a t… | duplikat | pasek postępu z samooceny agenta to zakres #172 (`report_task`, `01d4fa66`) |  |
+
+## Paczka C · zamknąć jako nieaktualne (6)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #8 | Mobile companion UI (chat-first) as a second layout in the dashboar… | nieaktualne | zastąpione aplikacją Flutter (#170, `4bd1f703`). Stary `listener/mobile.py` + `mobile_server.py` ma 0% pokrycia | T7 |
+| #13 | Zero-restart first install: MCP launcher should speak MCP itself an… | nieaktualne | założenie: kontener Dockera i `mcp_exec.sh`. Oba usunięte w 3.0 |  |
+| #18 | Daemon detects plugin/container version skew and nudges about the m… | nieaktualne | założenie: wtyczka kontra kontener. Dziś aplikacja i wtyczka; rozjazd wersji należy do #146 |  |
+| #30 | Tab honesty: release the mic on mute (red recording dot) + dynamic … | nieaktualne | dashboard nie używa już `getUserMedia` (zero trafień); mikrofon należy do daemona |  |
+| #42 | Twitch follow notifications via EventSub (and why YouTube cannot do… | nieaktualne | dotyczy narzędzia czatu streama (`chatwatch.py`), którego nie ma w tym repo |  |
+| #75 | Harness adapter: claude-channel (push into an idle Claude session v… | nieaktualne | cel (budzenie bezczynnej sesji Claude bez long-pollingu) osiągnięty dostarczaniem przez socket: `8f2aadf7` |  |
+
+## Paczka D · agent sprawdza, potem zamyka albo zawęża (13)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #45 | Agents in other conversations talk over the user (and eat their words) | aktualne | `wait_for_user_silence` (`state.py:2137`) czeka globalnie; sprawdzić test z dwiema rozmowami |  |
+| #60 | Easter egg: TARS-style humor / honesty settings | aktualne | Character Matrix ma suwaki humoru i szczerości (`skills/character-matrix`, `CharacterReadout.vue`) |  |
+| #78 | Tab state 'not listening' (deaf): pick the look, wire it into Agent… | aktualne | jest `AgentTabsListening.stories.ts`; w `AgentTabs.vue` brak słowa „deaf” |  |
+| #82 | Dashboard keeps a local copy of every conversation's history: insta… | aktualne | strumień stanu niesie historię wszystkich rozmów (#211); sprawdzić przełączanie przy wyłączonym daemonie |  |
+| #109 | Character Matrix: ship the character-matrix skill in both plugins a… | aktualne | `skills/character-matrix` istnieje; Codex ma jeden zbiorczy skill; sprawdzić briefing na starcie sesji |  |
+| #110 | Ship the three user skills (setup, voice-conversations, character-m… | aktualne | `skills/` ma 4 skille, `codex-skills/` jeden; sprawdzić zawartość |  |
+| #111 | Idle sessions go deaf after a daemon restart: the surviving Stop-ho… | aktualne | Claude budzi dziś socket (#120), nie poller Stop; odtworzyć restart z bezczynną sesją w harnessie |  |
+| #115 | Tab strip: the 'working' state is a 6 px violet dot nobody notices | aktualne | wiersze rozmów przeprojektowane (`7a4baaee`, glify stanu); ocenić na Storybooku |  |
+| #120 | Use socket delivery inside the Claude provider; retain disabled hoo… | aktualne | wdrożone (`8f2aadf7`); ostatni komentarz wymienia jeden pozostały błąd; zawęzić tytuł albo zamknąć |  |
+| #126 | Session usage and per-message cost only for paid engines; per-direc… | aktualne | koszty są liczone i pokazywane; sprawdzić ukrywanie dla silnika lokalnego |  |
+| #151 | Empty conversation hint depends on turn detection: 'just say hello'… | aktualne | sprawdzić tekst pustej rozmowy dla auto i push-to-talk |  |
+| #152 | Dashboard panel: agent provider usage vs plan limits per harness (C… | aktualne | `eb8d79e3` (limity providera w daemonie); panel nadal w `lab/provider-limits` |  |
+| #172 | Dashboard task-progress panel: overview of all agents' tasks + deta… | aktualne | `01d4fa66` (panel postępu i review); `components/task-progress/` |  |
+
+## Paczka L · wchodzi w tezy (8)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #118 | First-run gate ('Welcome to Noisy Studio') is inline in App.vue wit… | aktualne | bramka pierwszego uruchomienia nadal inline w `App.vue:283`, bez story | T3 |
+| #127 | Configure Git hooks and CI quality gates: auto-fix, formatting, lin… | aktualne | brak hooków gita; PR #130 otwarty od 2026-09-20 | T2 |
+| #208 | Capture follow-up: a cancelled turn or remote PTT can affect the ne… | aktualne | kolejność `/ptt` a przypisanie klipu (`http_api.py:1372`); powody anulowania | T1 |
+| #214 | A lost external speaking update can leave the turn and graceful shu… | aktualne | wstrzymany klip trzyma `_speaking_clip_id`; zgubione `/speaking false` | T1 |
+| #215 | Close the remaining regression coverage gaps from the audit reviews | aktualne | luki w testach regresji po audycie; brak limitu czasu w testach blokujących | T2 |
+| #216 | Stream follow-up: cover resync ordering and writer cleanup, and bou… | aktualne | testy resync i sprzątania writera; bench nie modeluje writera per klient | T8 |
+| #217 | A shutdown exception can leave a running daemon that rejects every … | aktualne | watcher bez try/finally (`daemon.py:342-349`) | T1 |
+| #218 | Quitting the desktop app can lose recently accepted speech before t… | aktualne | SIGTERM z `desktop/main.js:664` bez obsługi; brak końcowego zapisu | T1 |
+
+## Paczka K · aktualne, częściowo zrobione albo błąd (16)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #24 | Configurable audio cues for daemon states (thinking, recording, ...) | aktualne | szum nagrywania wdrożony w 2.15.0; brak sygnału „agent myśli” |  |
+| #34 | Dashboard: render markdown in conversation cards (agents can only s… | aktualne | `richText.ts` obsługuje pogrubienie i listy; nagłówki i tabele celowo nie |  |
+| #36 | Provider abstraction: support OpenAI voice APIs (STT + TTS) alongsi… | aktualne | abstrakcja providerów jest (PR #47); `openai_backend.py` nie ma importerów i ma 0% pokrycia | T7 |
+| #38 | Long utterances: 180s hard cap silently truncates + live STT loses … | aktualne | kierunek uzgodniony 2026-09-15 (części zamiast limitu); niewdrożone |  |
+| #66 | Dashboard and companion widget disagree about what the daemon means… | aktualne | tura jest wspólna po PR #198; pozostałych rozbieżności nie weryfikowałem |  |
+| #72 | Native app must ship a frozen copy of the hooks - production runs t… | aktualne | połowa Claude zrobiona (`8ab9ee57`, `hooks/native.sh`); Codex nadal startuje przez `uv run` (`hooks/codex.json`, `codex.mcp.json`) |  |
+| #83 | One rule for every dashboard action: pending intent, daemon confirm… | aktualne | reguła wdrożona dla wyboru rozmowy (#182) i ustawień (#204); reszta akcji nie |  |
+| #94 | Desktop build: bundle the offline speech engine (uv sync --extra lo… | aktualne | silnik offline jest w paczce (`2ef06de6`); zostało sprawdzenie importu w buildzie |  |
+| #105 | Scratch is too easy to hit by mistake - make a scratched recording … | aktualne | scratch tylko loguje zdarzenie (`state.py:2091`); brak 60 s na odzyskanie |  |
+| #124 | Redesign mobile companion from scratch: design options and access w… | aktualne | projekt i połączenie w main (`4bd1f703`, `05e2c564`); dostęp bez publicznego IP nadal otwarty (`mobile/README.md:41`) |  |
+| #128 | Claude Code edit-time hooks: automatically format changed files and… | aktualne | osobna warstwa wygody; zależy od #127 | T2 |
+| #133 | Tab strip: a clicked tab keeps its focus ring after a hotkey switch… | aktualne | pierścień fokusu po przełączeniu hotkeyem; nie odtwarzałem |  |
+| #148 | Website downloads: automatically link the newest verified macOS rel… | aktualne | `website/src/App.vue:18` nadal wskazuje beta.1, a wydana jest beta.3 |  |
+| #150 | DMG installer window opens scrolled and has no background art (no d… | aktualne | `desktop/package.json:65`: cel dmg bez konfiguracji okna i tła |  |
+| #170 | Mobile app (Android + iOS, Flutter) to talk to agents remotely: age… | aktualne | fundament w main (`4bd1f703`); issue zbiorcze, zostaje otwarte |  |
+| #173 | STT keyterms: bias transcription toward hard names with a dynamical… | aktualne | jedna globalna lista wdrożona (`9db27818`, `cd095699`); zostaje lista per rozmowa |  |
+
+## Paczka W · Windows, zaparkowane (9)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #161 | Native Windows support for 3.0: OS audio in and out without a brows… | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #162 | Windows foundation: packaged engine, safe lifecycle and first nativ… | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #163 | Windows audio output: native streaming playback, pause and interrup… | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #164 | Windows microphone: WASAPI selection, permissions and device recovery | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #165 | Windows hotkeys: key-down/key-up push-to-talk through the existing … | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #166 | Windows agent integration: frozen hooks/MCP and authenticated Claud… | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #167 | Windows desktop: installer, transparent widget and tray behavior | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #168 | Windows release: signing, clean-machine acceptance and download doc… | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+| #169 | Optional Windows offline speech: packaged Whisper and Kokoro CPU pa… | aktualne | port zaparkowany 2026-12-14; plan na lokalnej gałęzi; bez akcji |  |
+
+## Paczka I · aktualne pomysły i funkcje (33)
+
+| # | Tytuł | Status | Dowód | Teza |
+|---|---|---|---|---|
+| #6 | Queue navigation UX: what should clicking a future card do — and is… | aktualne | pytanie projektowe |  |
+| #14 | Daemon detects an agent whose speak tool is missing and coaches the… | aktualne | brak wykrywania w kodzie |  |
+| #20 | Lip sync: animate the avatar's mouth while TTS audio plays | aktualne | pomysł |  |
+| #26 | Detect and surface Claude Code UI states that block the voice conve… | aktualne | brak wykrywania stanów TUI |  |
+| #31 | Stray micro-transcripts ("There's", "Like") get delivered and needl… | aktualne | brak filtra krótkich transkryptów |  |
+| #39 | Generic event inbox: /event endpoint + wake policy + dedup (voice b… | aktualne | pomysł |  |
+| #46 | Research: TTS provider headroom - voice supply is the real constrai… | aktualne | badanie |  |
+| #48 | Faster local TTS: Kokoro is ~5 s per reply on CPU - evaluate Piper … | aktualne | badanie; `tools/bench_voice.py` daje punkt odniesienia |  |
+| #51 | Agents should know the product's features and suggest them at the r… | aktualne | pomysł |  |
+| #52 | Zero-friction onboarding: no API key, free trial via our own key br… | aktualne | pomysł produktowy |  |
+| #53 | Spawn a new agent from noisy-coding itself (claude --background + o… | aktualne | pomysł; jest przepis testu ręcznego |  |
+| #57 | wake word! | aktualne | pomysł bez opisu |  |
+| #58 | Support effective speech playback speeds up to 3× | aktualne | odroczone; zakres 0,7–1,5× w `audioControls.ts:10` |  |
+| #59 | Meeting mode: one room, several agents from different systems, taki… | aktualne | pomysł |  |
+| #70 | Voice providers: show which engines do live vs batch, and redesign … | aktualne | projekt |  |
+| #74 | Harness adapter: codex-app-server (wake an idle Codex, typed-messag… | aktualne | adapter niezbudowany |  |
+| #79 | Conversation history panel: bring back closed tabs, sorted by last … | aktualne | panel historii; przywracanie kart już istnieje w API |  |
+| #81 | On interrupt, tell the agent what was heard and what was cut (idea,… | aktualne | pomysł, nieplanowany |  |
+| #84 | Evaluate Nemotron as an STT alternative to Whisper | aktualne | badanie |  |
+| #112 | Clear the messages of one conversation while keeping the tab and th… | aktualne | brak czyszczenia jednej rozmowy w API |  |
+| #113 | Show harness and model behind each conversation, via the harness co… | aktualne | brak plakietki modelu |  |
+| #123 | Investigate a one-command Claude Code install (marketplace add + in… | aktualne | README nadal podaje dwie komendy |  |
+| #139 | Show word-level playback progress and resume interrupted replies | aktualne | pomysł |  |
+| #142 | Widget: small 'Open dashboard' icon in the top-right corner | aktualne | brak ikony w widgecie |  |
+| #143 | Minimal companion widget: a big avatar and tiny cues only, no text … | aktualne | pomysł, nieplanowany |  |
+| #144 | Language settings: clarify recognition vs speech languages for each… | aktualne | badanie |  |
+| #145 | Audio controls: finish provider-aware availability and explanations… | aktualne | propozycja w Storybooku, niewdrożona |  |
+| #146 | Investigate the macOS app update flow for 3.0: mechanism, soft/hard… | aktualne | brak mechanizmu aktualizacji |  |
+| #147 | README: hero video at the top, a screen recording of the whole Reco… | aktualne | README bez wideo |  |
+| #149 | Website: Windows/Linux 'Notify me' waitlist - wire the existing Pla… | aktualne | formularz jest, backendu brak |  |
+| #153 | Per-harness tab colours (Claude, Codex, ...) with defaults, overrid… | aktualne | niezbudowane |  |
+| #154 | Run agentic exploratory testing tools against Noisy Studio (dashboa… | aktualne | badanie |  |
+| #155 | Show the agent's working directory per conversation (next to the mo… | aktualne | `cwd` nie jest czytane z hooków |  |
