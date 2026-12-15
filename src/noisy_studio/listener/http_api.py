@@ -267,13 +267,14 @@ def postpone_shutdown(state: ListenerState, body: dict) -> tuple[dict, int]:
 
 
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
-    """POST /cancel - recall a transcript before its agent picks it up.
-    Recalling the final part of a long message whose earlier parts went out
-    leaves the agent a closing note, or it waits for that part forever (#38)."""
+    """POST /cancel - recall a transcript before its agent picks it up. For
+    a part of a long message the agent still learns of the recall where it
+    must: a closing note for the final part, a line on the next part for an
+    earlier one (#38)."""
     utterance_id = int(body.get("utterance_id", 0))
     cancelled = state.cancel_transcript(utterance_id)
     if cancelled:
-        unfinished_parts.close_after_recall(state, utterance_id)
+        unfinished_parts.after_recall(state, utterance_id)
     return {"cancelled": cancelled}, 200
 
 

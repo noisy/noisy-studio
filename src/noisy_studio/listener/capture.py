@@ -390,7 +390,7 @@ def _part_without_words(state: ListenerState, utterance_id: int, why: str) -> No
     if card is None or card.get("dictation") or not card.get("part") or card.get("final") not in (True, False):
         return
     _log(f"[recording] part {card['part']} brought no words")
-    note = message_parts.lost_part_note(card["part"], card["final"], why)
+    note = message_parts.lost_part_note(card["part"], card["final"], why, card.get("recalled_before") or [])
     state.add_transcript(note, addressee=str(card.get("agent") or ""))
 
 
