@@ -102,3 +102,16 @@ it('keeps the playback rail lit when only the microphone is muted', async () => 
   expect(wrapper.get('.rail.right').classes()).not.toContain('active');
   wrapper.unmount();
 });
+
+it('distinguishes an ended selection from a speaking background conversation', async () => {
+  const wrapper = mount(Companion, { props: { agents: [
+    { name: 'a1', label: 'Notes', voice: 'lux', active: true, online: false },
+    { name: 'a2', label: 'Review', voice: 'eve', speaking: true },
+  ] } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Ended');
+  expect(wrapper.get('.head.ended').attributes('aria-label')).toBe('Notes · Ended');
+  expect(wrapper.get('.head.speaking').attributes('aria-label')).toBe('Review · Speaking');
+  await wrapper.get('.head.ended').trigger('mouseenter');
+  expect(wrapper.get('.avatar-tip').text()).toBe('Notes · Ended');
+  wrapper.unmount();
+});

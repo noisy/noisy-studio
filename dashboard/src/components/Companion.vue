@@ -35,7 +35,9 @@ export interface CompanionAgent {
   /** The human title; legacy names are used only when safe to display. */
   label?: string;
   voice: string;
-  /** The conversation currently on screen: bigger, lit, never dimmed. */
+  online?: boolean;
+  speaking?: boolean;
+  /** Selection and playback ownership are independent. */
   active?: boolean;
   /** Something happened here while you were looking elsewhere. */
   unread?: boolean;
@@ -180,6 +182,11 @@ function byline(message: CompanionMessage) {
   return message.identity ?? { who: sessionName.value, accent: "violet" } as const;
 }
 
+function headLabel(agent: CompanionAgent) {
+  const state = agent.online === false ? "Ended" : agent.speaking ? "Speaking" : "";
+  return [conversationLabel(agent.label, agent.name), state].filter(Boolean).join(" · ");
+}
+
 /* Where the pointer is, in the widget's own coordinates, so the tooltip can
  * be drawn OUTSIDE the avatar rail. The rail scrolls horizontally, and
  * anything painted inside it is clipped - which is why the leftmost
@@ -202,6 +209,7 @@ const stateLabel = computed(() => {
   if (props.mode === 'user') return 'Recording';
   if (props.mode === 'claude') return 'Speaking';
   if (props.voiceMuted) return 'Playback muted';
+  if (activeAgent.value?.online === false) return 'Ended';
   if (props.activity) return 'Working';
   return waitingCount.value ? `${waitingCount.value} waiting` : 'Ready';
 });
@@ -458,7 +466,7 @@ watch(
         :text="liveText"
       />
       <span v-else-if="!composingMessages.length && mode === 'user'" class="listening">Listening…</span>
-      <span v-else-if="!feed.length && !liveText && !activity" class="listening">Start talking. Your conversation will appear here.</span>
+      <span v-else-if="!feed.length && !liveText && !activity && activeAgent?.online !== false" class="listening">Start talking. Your conversation will appear here.</span>
 
       <!-- The present: what the agent is doing between messages. -->
       <span v-if="activity" class="activity">{{ activity }}<i /><i /><i /></span>
@@ -503,10 +511,10 @@ watch(
         v-for="a in agents"
         :key="a.name"
         class="head"
-        :class="{ other: !a.active, current: a.active, unread: a.unread }"
-        :aria-label="conversationLabel(a.label, a.name)" :aria-pressed="!!a.active"
-        @mouseenter="showTip($event, conversationLabel(a.label, a.name))" @mouseleave="tip = null"
-        @focus="showTip($event, conversationLabel(a.label, a.name))" @blur="tip = null"
+        :class="{ other: !a.active, current: a.active, unread: a.unread, ended: a.online === false, speaking: a.speaking }"
+        :aria-label="headLabel(a)" :aria-pressed="!!a.active"
+        @mouseenter="showTip($event, headLabel(a))" @mouseleave="tip = null"
+        @focus="showTip($event, headLabel(a))" @blur="tip = null"
         @click="$emit('select', a.name)"
       ><VoiceAvatar :voice="a.voice" :size="44" :set="avatarSet" /><span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span></button>
       <!-- No agent list (Storybook, single conversation): just the portrait. -->
@@ -600,6 +608,9 @@ body.companion-transparent button { cursor:pointer; }
 .rail.right::-webkit-scrollbar { display:none; }
 .head { position:relative; display:flex; flex:none; width:48px; height:48px; border:2px solid transparent; border-radius:12px; background-color:var(--surface-hover); padding:0; }
 .head.current { border-color:var(--cyan); }
+.head.ended { border-style:dashed; }
+.head.ended:not(.current) { border-color:var(--muted); }
+.head.ended .voice-avatar { opacity:.45; }
 .head:hover { border-color:var(--ink); }
 .avatar-tip {
   position:absolute; transform:translate(-50%, -100%); margin-top:-8px;
@@ -617,7 +628,7 @@ body.companion-transparent button { cursor:pointer; }
  * hover, already says which conversation you are in, and is the place the
  * eye is anyway. */
 .head.unread { border-bottom-color:var(--waiting); }
-.rail.active .head.current { border-color:var(--green); }
+.head.speaking, .rail.active .head.current { border-color:var(--green); }
 .waiting { position:absolute; top:-5px; right:-6px; min-width:14px; height:14px; padding:0 3px; background:var(--waiting); color:var(--bg0); border-radius:7px; font:600 9px/14px var(--sans); }
 .listening { padding:16px 8px; color:var(--muted); font-size:13px; }
 .activity { color:var(--violet); font-size:12px; overflow-wrap:anywhere; align-self:flex-end; padding:6px 10px; }

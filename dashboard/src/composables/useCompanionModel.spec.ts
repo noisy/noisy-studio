@@ -23,3 +23,38 @@ it("shows all conversations without a selection and switches immediately, omitti
   expect(model.value.feed.map(card => card.id)).toEqual([2]);
   expect(model.value.feed[0].identity?.who).toBe("NOISY STUDIO");
 });
+
+it("lights only the playback owner, including during a mic mute or handover", () => {
+  const { model, status, viewedAgent } = companion({
+    agents: { a1: 1, a2: 2 },
+    speaking_agents: ["a1", "a2"],
+    turn: { state: "agent_speaking", owner: "a2", playback_active: true },
+  });
+  viewedAgent.value = "a1";
+  expect(model.value).toMatchObject({ mode: "idle", playbackActive: false });
+  expect(model.value.agents.filter(a => a.speaking).map(a => a.name)).toEqual(["a2"]);
+  viewedAgent.value = "a2";
+  expect(model.value).toMatchObject({ mode: "claude", playbackActive: true });
+  status.value!.turn!.state = "handover";
+  expect(model.value).toMatchObject({ mode: "handover", playbackActive: true });
+  status.value!.turn!.state = "muted";
+  expect(model.value).toMatchObject({ muted: true, playbackActive: true });
+});
+
+it("never guesses an owner from legacy global playback", () => {
+  const { model, status, viewedAgent } = companion({ claude_speaking: true });
+  viewedAgent.value = "a1";
+  expect(model.value).toMatchObject({ mode: "idle", playbackActive: false });
+  status.value!.speaking_agents = ["a1"];
+  expect(model.value).toMatchObject({ mode: "claude", playbackActive: true });
+});
+
+it("uses the tab's metadata title and ended flag with a live fallback for legacy heads", () => {
+  const { model } = companion({
+    agents: { a1: 1, a2: 2 }, agent_labels: { a1: "Notes", a2: "Old" },
+    agents_meta: { a2: { label: "Review", online: false, activated_at: 2, offline_since: 10 } },
+  });
+  expect(model.value.agents).toMatchObject([
+    { name: "a1", label: "Notes", online: true }, { name: "a2", label: "Review", online: false },
+  ]);
+});

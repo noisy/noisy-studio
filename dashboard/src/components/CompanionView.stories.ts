@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
+import type { DaemonStatus } from '../types';
 import CompanionView from './CompanionView.vue';
 import { resetScenario, type Scenario } from '../storybook/daemon.fixture';
 
 const meta: Meta = { title: 'Widget/CompanionView', component: CompanionView, parameters: { layout: 'fullscreen' } };
 export default meta;
-function story(scenario: Scenario): StoryObj {
+function story(scenario: Scenario, overrides: Partial<DaemonStatus> = {}): StoryObj {
   return { render: () => {
-    resetScenario(scenario);
+    resetScenario(scenario, overrides);
     return { components: { CompanionView }, template: '<div style="height:100dvh"><CompanionView /></div>' };
   } };
 }
@@ -23,3 +24,9 @@ export const DesktopWithHide: StoryObj = { render: () => {
   (window as unknown as { noisyShell?: object }).noisyShell = { hideWidget: () => console.info('hide widget') };
   return { components: { CompanionView }, template: '<div style="height:100dvh"><CompanionView /></div>' };
 } };
+
+export const BackgroundSpeaker = story('conversation', {
+  turn: { state: 'agent_speaking', playback_active: true, owner: 'claude' },
+  speaking_agents: ['codex', 'claude'],
+});
+export const EndedSelection = story('conversation', { active_agent: 'docs' });
