@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from noisy_studio.listener import audio_cache, speech
+from noisy_studio.listener import state as state_module
 from noisy_studio.listener.state import ListenerState
 
 
@@ -229,3 +230,28 @@ def test_scheduled_shutdown_waits_for_the_deadline_and_an_idle_turn():
     state.set_playing_utterance_id(card)  # a second handoff has not yet started playing
     assert state.claim_scheduled_shutdown()
     assert not state.begin_playback(card, "agent-1")
+
+
+def test_scheduled_shutdown_waits_a_bounded_time_for_speech_being_recognized(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(state_module, "time", SimpleNamespace(time=lambda: clock[0], monotonic=lambda: clock[0]))
+    state = ListenerState()
+    state.create_utterance("user", "transcribing (Grok)…", status_code="transcribing")
+    state.schedule_shutdown(0)
+
+    waiting = state.claim_scheduled_shutdown()
+    clock[0] += state_module.SHUTDOWN_RECOGNITION_GRACE_SECONDS
+    gave_up = state.claim_scheduled_shutdown()
+
+    assert (waiting, gave_up) == (False, True)
+
+
+def test_scheduled_shutdown_goes_once_recognition_is_done():
+    state = ListenerState()
+    card = state.create_utterance("user", "transcribing (Grok)…", status_code="transcribing")
+    state.schedule_shutdown(0)
+    assert not state.claim_scheduled_shutdown()
+
+    state.add_transcript("words", card)
+
+    assert state.claim_scheduled_shutdown()

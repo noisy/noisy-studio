@@ -126,6 +126,11 @@ PTT_LEASE_SECONDS = 2.0
 # instruction into a live turn does more harm than leaving it in the history
 # as dropped. Without this, undeliverable messages came back on every restart.
 PENDING_MAX_AGE_SECONDS = 24 * 3600.0
+# A graceful exit waits, at most this long past its time, for speech still
+# being recognized: a restart drops it, and the last part of a long message
+# (#38) lost that way leaves its agent waiting. Covers a live stream's 10 s
+# finish and a queued batch part; a card stuck by a bug cannot hold the exit.
+SHUTDOWN_RECOGNITION_GRACE_SECONDS = 30.0
 # Talkative-driven silence limits, interpolated between anchors; zero disables nudges.
 TALKATIVE_NUDGE_ANCHORS = ((25, 600.0), (50, 300.0), (75, 120.0), (100, 75.0))
 # Only nudge agents whose live activity moved recently.
@@ -787,6 +792,11 @@ class ListenerState:
             if not self._shutdown_at or time.time() < self._shutdown_at:
                 return False
             if self._recording or self._speaking_clip_id is not None or self._external_speaking:
+                return False
+            if time.time() < self._shutdown_at + SHUTDOWN_RECOGNITION_GRACE_SECONDS and any(
+                u.get("role") == "user" and u.get("status_code") in ("recording", "transcribing")
+                for u in self._utterances
+            ):
                 return False
             self.speech.close_admission()
             return True
