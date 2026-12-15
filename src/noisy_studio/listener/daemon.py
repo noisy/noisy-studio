@@ -385,6 +385,19 @@ def _attempt(label: str, step) -> None:
             pass
 
 
+def _parent_watchdog(state: ListenerState, parent: int) -> None:
+    # The app that spawned us may die without SIGTERM (crash, force
+    # quit). "Not detached" does not protect against that: the engine
+    # would live on as an orphan holding the microphone. Exit when the
+    # parent named in the environment is gone.
+    while _parent_alive(parent):
+        time.sleep(2)
+    _log("[daemon] parent process gone - shutting down")
+    state.schedule_shutdown(0)
+    time.sleep(5)  # the shutdown watcher lets a recording finish; then hard stop
+    os._exit(0)
+
+
 def _shutdown_watcher(state: ListenerState) -> None:
     while not state.claim_scheduled_shutdown():
         time.sleep(0.5)
@@ -450,24 +463,9 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     # Boot never prompts (#97); conversations' own talk keys arm with the rest.
     hotkeys.configure_bindings(state.hotkeys, talk_keys=state.conversations.talk_keys())
 
-    def _parent_watchdog() -> None:
-        # The app that spawned us may die without SIGTERM (crash, force
-        # quit). "Not detached" does not protect against that: the engine
-        # would live on as an orphan holding the microphone. Exit when the
-        # parent named in the environment is gone.
-        import time as _time
-
-        parent = os.environ.get(PARENT_PID_ENV_VAR, "")
-        if not parent.isdigit():
-            return
-        while _parent_alive(int(parent)):
-            _time.sleep(2)
-        _log("[daemon] parent process gone - shutting down")
-        state.schedule_shutdown(0)
-        _time.sleep(5)  # the shutdown watcher lets a recording finish; then hard stop
-        os._exit(0)
-
-    threading.Thread(target=_parent_watchdog, daemon=True, name="parent-watchdog").start()
+    parent = os.environ.get(PARENT_PID_ENV_VAR, "")
+    if parent.isdigit():
+        threading.Thread(target=_parent_watchdog, args=(state, int(parent)), daemon=True, name="parent-watchdog").start()
 
     threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
     server = start_http_api(state, port)
