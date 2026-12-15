@@ -23,6 +23,7 @@ from noisy_studio.listener import settings, stt_lab
 from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
+from noisy_studio.listener.pinned import pin_agent
 from noisy_studio.listener.state import ListenerState, voice_gender
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
@@ -301,6 +302,19 @@ def push_to_talk(state: ListenerState, body: dict) -> tuple[dict, int]:
     else:
         state.release_ptt()
     return {"held": state.ptt_held}, 200
+
+
+def mute_agent(state: ListenerState, body: dict) -> tuple[dict, int]:
+    name = str(body.get("agent", "")).strip()
+    if not name:
+        return {"error": "agent required"}, 400
+    muted = state.set_agent_muted(name, bool(body.get("muted", True)))
+    if name in muted and state.interrupt_playing_as_unheard("conversation muted", agent=name):
+        # Muting THIS conversation while its clip plays: instant silence,
+        # the clip parks unheard.
+        playback.stop_all_players()
+    state.add_event("agent", f"'{name}' {'muted' if name in muted else 'unmuted'}")
+    return {"muted_agents": muted}, 200
 
 
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
@@ -652,6 +666,8 @@ def status_payload(state: ListenerState) -> dict:
                             "muted_agents": state.muted_agents,
                             "silenced_agents": state.silenced_agents,
                             "listening_mode": state.listening_mode,
+                            # Heard in Pinned mode, beside the mic's; oldest pin first.
+                            "pinned_agents": state.pins.snapshot(),
                             # The real-time session (a real-time model in front
                             # of a conversation): which conversation owns the
                             # mic, and its meter.
@@ -1004,20 +1020,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 controller = getattr(state, "dictation", None)
                 self._respond(controller.request_permission() if controller is not None else {})
             elif self.path == "/mute-agent":
-                body = self._read_json_body()
-                name = str(body.get("agent", "")).strip()
-                if name:
-                    muted = state.set_agent_muted(name, bool(body.get("muted", True)))
-                    if name in muted and state.interrupt_playing_as_unheard(
-                        "conversation muted", agent=name
-                    ):
-                        # Muting THIS conversation while its clip plays:
-                        # instant silence, the clip parks unheard.
-                        playback.stop_all_players()
-                    state.add_event("agent", f"'{name}' {'muted' if name in muted else 'unmuted'}")
-                    self._respond({"muted_agents": muted})
-                else:
-                    self._respond({"error": "agent required"}, status=400)
+                self._respond(*mute_agent(state, self._read_json_body()))
+            elif self.path == "/pin-agent":
+                self._respond(*pin_agent(state, SETTINGS_FILE, self._read_json_body()))
             elif self.path == "/reorder-agents":
                 order = self._read_json_body().get("order")
                 if isinstance(order, list):
