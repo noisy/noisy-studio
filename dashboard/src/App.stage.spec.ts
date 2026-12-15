@@ -116,3 +116,14 @@ it("renders an externally paused clip from the snapshot", async () => {
   expect(log.props("playbackPaused")).toBe(false);
   wrapper.unmount();
 });
+
+it("reports an offline Space press in Stage and never takes the mic", async () => {
+  (daemon.offline as import("vue").Ref<boolean>).value = true;
+  const wrapper = shallowMount(App, MOUNT);
+  await enterStage(wrapper);
+  window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space" }));
+  await wrapper.vm.$nextTick();
+  expect(setPtt).not.toHaveBeenCalled();
+  expect(wrapper.getComponent({ name: "IntentTicker" }).props("failure")).toContain("offline");
+  wrapper.unmount();
+});

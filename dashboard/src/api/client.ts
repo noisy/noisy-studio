@@ -169,8 +169,9 @@ export function setRealtime(agent: string, on: boolean): Promise<void> {
 }
 
 /** Take a brief back out of the conversation's real-time context (and its next sessions'). */
-export function forgetRealtimeContext(agent: string, id: string): Promise<void> {
-  return post("/realtime/context/forget", { agent, id });
+export async function forgetRealtimeContext(agent: string, id: string): Promise<void> {
+  const result = await postJson<{ forgotten: boolean }>("/realtime/context/forget", { agent, id });
+  if (!result.forgotten) throw new Error("The brief could not be removed.");
 }
 
 /** "Keep open": an unused live session about to close starts its time over. */
@@ -184,8 +185,9 @@ export async function setCharacter(patch: Partial<Character> & { agent?: string 
 }
 
 /** Renew (held=true) or release (held=false) the push-to-talk lease. */
-export function setPtt(held: boolean): Promise<void> {
-  return post("/ptt", { held });
+export async function setPtt(held: boolean): Promise<void> {
+  const result = await postJson<{ held: boolean }>("/ptt", { held });
+  if (result.held !== held) throw new Error("The microphone hold changed. Try again.");
 }
 
 /** Transport pause for SYSTEM-speaker playback: freezes the daemon's

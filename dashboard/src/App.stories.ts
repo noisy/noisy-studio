@@ -83,3 +83,7 @@ export const AudioRefused = story('settings-failed');
 // Replay any agent bubble, then use its transport controls.
 export const ReplayPending = story('settings-pending');
 export const ReplayRefused = story('settings-failed');
+
+// Hold Space or start a real-time session in the rail.
+export const LiveControlsPending = story('settings-pending');
+export const LiveControlsRefused = story('settings-failed');

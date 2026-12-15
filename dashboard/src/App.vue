@@ -97,10 +97,10 @@ const swallow = () => {};
 const { replay, cancel, pausePlayback, skipPlayback } = usePlayback(intents, viewedAgent);
 const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, toggleVoiceMute, toggleAgentMute } =
   useAudioSettings(cuesEnabled, intents);
-const realtime = useRealtimeFront(status, viewedAgent);
+const realtime = useRealtimeFront(status, viewedAgent, intents);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent, intents);
 
-const { startPtt, stopPtt } = usePushToTalk(status, taskReviewOpen);
+const { startPtt, stopPtt } = usePushToTalk(status, taskReviewOpen, intents);
 
 // API key setup: full-screen gate when unconfigured; later managed from
 // the SETTINGS view (which swaps in for the comm log).
@@ -449,7 +449,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
               </section>
               <section v-if="realtime.available.value" class="railbox">
                 <RealtimeToggle :here="realtime.here.value" :parked="realtime.parked.value" :meter="realtime.meter.value" :closing-in="realtime.closingIn.value" :disabled="offline"
-                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" @forget="(id) => realtime.forget(id).catch(swallow)" />
+                  @start="realtime.start" @stop="realtime.stop" @keep="realtime.keep" @forget="realtime.forget" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
               <RailSettings :status="status" :devices="devices" :cues-enabled="cuesEnabled" @change="changeAudio" @refresh-devices="loadDevices" />

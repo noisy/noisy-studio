@@ -27,6 +27,7 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
     version:'2.17.0',latest_version:'2.17.0', shutdown_at:next === 'shutdown' ? now+180 : undefined,
     agents_meta:next === 'no-tabs' ? {} : {codex:{label:'Codex',online:true,activated_at:1,offline_since:null},claude:{label:'Code review',online:true,activated_at:2,offline_since:null},docs:{label:'Documentation',online:false,activated_at:3,offline_since:now-60}}
   };
+  if (next.startsWith('settings-')) status.realtime_available = true;
   if (next === 'handover') {
     status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
     status.ptt_held = true;
@@ -83,6 +84,7 @@ export async function setAgentMuted(agent:string,muted:boolean) { await checkSto
 export async function setListeningMode(mode:ListeningMode) { await checkStorage(); applyListeningMode(mode); }
 function applyListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
 export async function setRealtime(agent:string,on:boolean) {
+  await checkStorage();
   const sessions={...(status.realtime_sessions ?? {})};
   if(on){ Object.values(sessions).forEach(s=>{s.state='parked';}); sessions[agent]={agent,state:'live',context_tokens:4000,context_limit_tokens:128000,minutes:0,cost_usd:0,closing_in:null}; }
   else delete sessions[agent];
@@ -100,7 +102,7 @@ export async function setConversationHotkey(conversation:string, chord:string|nu
 export async function snoozeAgent(name:string, until:number|null) { if(until!==null) await dismissAgent(name); }
 export async function restoreAgent(name:string) { const settled=status.settled_agents; if(settled){ settled.items=settled.items.filter(item=>item.name!==name); settled.total=Math.max(0,settled.total-1); } }
 export async function reorderAgents(names:string[]) { names.forEach((name,i)=>{status.agents_meta![name].manual_pos=i;}); }
-export async function setPtt(held:boolean) { status.ptt_held=held; status.recording=held; }
+export async function setPtt(held:boolean) { await checkStorage(); status.ptt_held=held; status.recording=held; }
 export async function cancelTranscript(id:number) { messages=messages.filter(m=>m.id!==id); }
 export async function sendConversationMessage(agent:string, text:string) { const now=Date.now()/1000, id=Math.max(0,...messages.map(m=>m.id))+1; messages.push({id,role:'user',text,status:'delivered to Codex',detail:'Typed',cost_usd:0,agent,started_at:now,updated_at:now,committed_at:now}); return {utterance_id:id}; }
 export async function speakText(_text:string,id:number) { await checkStorage(); status.playing_utterance_id=id; status.claude_speaking=true; status.speaking_agents=['codex']; }
