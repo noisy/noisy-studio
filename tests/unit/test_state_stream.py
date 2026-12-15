@@ -302,3 +302,28 @@ def test_stream_refreshes_after_restore_pickup_and_retention():
     after = state.stream_utterances()
     assert len(after) == CONVERSATION_HISTORY_SIZE and after[0]["id"] == 2
     assert len(ready) == 1
+
+
+def test_warm_status_and_stream_do_not_scan_history_again(monkeypatch):
+    from noisy_studio.listener.history import ConversationHistory
+    from noisy_studio.listener.state import ListenerState
+
+    def unexpected_scan(_):
+        pytest.fail("unchanged history was scanned again")
+
+    state = ListenerState()
+    card = state.create_utterance("claude", "queued", agent="agent-1")
+    state.queued_by_agent.clear()  # callers can mutate their copy
+    state.stream_utterances()
+    with monkeypatch.context() as scoped:
+        scoped.setattr(ConversationHistory, "__iter__", unexpected_scan)
+        assert state.queued_by_agent == {"agent-1": 1}
+        assert state.stream_utterances()[0]["id"] == card
+    state.set_playing_utterance_id(card)
+    assert state.queued_by_agent == {}
+    state.set_playing_utterance_id(0)
+    assert state.queued_by_agent == {"agent-1": 1}
+    state.update_utterance(card, status="played")
+    assert state.queued_by_agent == {}
+    state.create_utterance("claude", "queued", agent="agent-2")
+    assert state.queued_by_agent == {"agent-2": 1}

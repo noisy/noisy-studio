@@ -1424,16 +1424,7 @@ class ListenerState:
         thing and deliberately not mixed in.
         """
         with self._lock:
-            counts: dict[str, int] = {}
-            for utterance in self._utterances:
-                if utterance.get("role") not in ("claude", "daemon"):
-                    continue
-                if utterance["id"] == self._playing_utterance_id:
-                    continue
-                if utterance.get("status_code") in ("queued", "holding", "ready", "synthesizing", "unheard"):
-                    key = str(utterance.get("agent") or "")
-                    counts[key] = counts.get(key, 0) + 1
-            return counts
+            return self._utterances.queued_by_agent(self._playing_utterance_id)
 
     @property
     def latest_version(self) -> str | None:
