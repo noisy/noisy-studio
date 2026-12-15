@@ -165,3 +165,98 @@ def test_live_length_override_closes_continuous_speech(silence_ms, make_frames):
     segmenter.max_utterance_ms_override = 3000
 
     assert segmenter.feed(make_frames(True, 1)[0]) is not None
+
+
+# --- a long message in parts (#38) -------------------------------------------
+# Part length 300 ms, splitting after a 300 ms pause or 300 ms past the mark.
+PARTS = VadConfig(part_ms=300, part_grace_ms=300, min_utterance_ms=0)
+
+
+def _spoken(count: int, seed: int = 7) -> list[np.ndarray]:
+    # Distinct loud frames: a lost, repeated or reordered sample shows.
+    rng = np.random.default_rng(seed)
+    return list(rng.integers(3000, 8000, (count, PARTS.frame_samples), dtype=np.int16))
+
+
+def _quiet(count: int) -> list[np.ndarray]:
+    return [np.zeros(PARTS.frame_samples, dtype=np.int16) for _ in range(count)]
+
+
+ENDING = _quiet(PARTS.end_silence_ms // PARTS.frame_ms + 1)
+
+
+def _record(segmenter, frames) -> tuple[list[tuple[int, np.ndarray]], list[np.ndarray]]:
+    """Feed every frame; collect (part number, audio) handed out mid-message
+    and the audio returned when the message ended."""
+    parts, ends = [], []
+    for frame in frames:
+        number = segmenter.part
+        ended = segmenter.feed(frame)
+        if (part := segmenter.take_part()) is not None:
+            parts.append((number, part))
+        if ended is not None:
+            ends.append(ended)
+    return parts, ends
+
+
+def test_a_long_message_splits_into_parts_without_losing_or_repeating_a_sample():
+    segmenter = UtteranceSegmenter(PARTS)
+    # 1.08 s without a pause: splits come at every 600 ms grace mark. The ten
+    # quiet frames before the words fit in the pre-roll, so the message is
+    # every frame fed, in three pieces.
+    frames = _quiet(10) + _spoken(36) + ENDING
+
+    parts, ends = _record(segmenter, frames)
+
+    recorded = np.concatenate([audio for _, audio in parts] + ends)
+    assert ([number for number, _ in parts], len(ends), np.array_equal(recorded, np.concatenate(frames))) == (
+        [1, 2], 1, True)
+
+
+def test_parts_are_numbered_and_each_split_waits_for_the_word_after_a_pause():
+    segmenter = UtteranceSegmenter(PARTS)
+    sentence = _spoken(12) + _quiet(10)  # 360 ms of words, a 300 ms pause
+    frames = sentence * 4 + ENDING
+
+    parts, ends = _record(segmenter, frames)
+
+    # Every part ends on a pause and the next opens on a spoken frame.
+    assert [(number, len(audio) // PARTS.frame_samples) for number, audio in parts] == [
+        (1, 21 + 1), (2, 22), (3, 22)]
+    assert (len(ends), segmenter.part) == (1, 0)
+
+
+def test_a_message_that_falls_silent_at_the_mark_ends_whole():
+    segmenter = UtteranceSegmenter(PARTS)
+
+    parts, ends = _record(segmenter, _spoken(12) + ENDING)
+
+    assert (parts, len(ends)) == ([], 1)
+
+
+def test_the_length_limit_counts_every_part_of_the_message():
+    segmenter = UtteranceSegmenter(PARTS)
+    segmenter.max_utterance_ms_override = 1_500
+
+    parts, ends = _record(segmenter, _spoken(50))
+
+    handed_out = sum(len(audio) for _, audio in parts) + sum(len(audio) for audio in ends)
+    assert (len(parts), len(ends), handed_out) == (2, 1, 1_500 // PARTS.frame_ms * PARTS.frame_samples)
+
+
+def test_scratch_drops_only_the_part_in_progress():
+    segmenter = UtteranceSegmenter(PARTS)
+    parts, _ = _record(segmenter, _spoken(25))
+
+    scratched = segmenter.discard()
+
+    assert ([number for number, _ in parts], scratched, segmenter.part, segmenter.take_part()) == ([1], True, 0, None)
+
+
+def test_a_short_last_part_is_kept_because_it_opened_on_speech():
+    segmenter = UtteranceSegmenter(VadConfig(part_ms=300, part_grace_ms=300))
+    _record(segmenter, _spoken(21))
+
+    last = segmenter.flush()
+
+    assert last is not None and len(last) == 1 * PARTS.frame_samples

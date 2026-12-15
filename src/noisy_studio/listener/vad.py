@@ -14,6 +14,19 @@ DEFAULT_MAX_UTTERANCE_MS = 600_000
 MIN_MAX_UTTERANCE_MS = 60_000
 MAX_MAX_UTTERANCE_MS = 3_600_000
 
+# A long message is handed out in parts (#38): past this length the part
+# in progress is committed - transcribed and delivered - while recording
+# goes on into the next part with no gap. A scratch then loses one part,
+# never the whole message, and no recognizer gets an unbounded utterance.
+# The message as a whole still ends at the user's max_utterance_ms.
+DEFAULT_PART_MS = 170_000
+# The split waits for the next word after a pause this long, so no word is
+# cut in half...
+PART_PAUSE_MS = 300
+# ...unless no such pause comes: then it splits anyway, so a part never
+# runs past 180 s (the old hard cap) while the user is talking.
+PART_GRACE_MS = 10_000
+
 DEFAULT_MIC_SENSITIVITY = 50
 MIN_MIC_SENSITIVITY, MAX_MIC_SENSITIVITY = 0, 100
 
@@ -42,6 +55,8 @@ class VadConfig:
     pre_roll_ms: int = 700
     min_utterance_ms: int = 400
     max_utterance_ms: int = DEFAULT_MAX_UTTERANCE_MS
+    part_ms: int = DEFAULT_PART_MS
+    part_grace_ms: int = PART_GRACE_MS
     # smart_turn may close early only after at least this much silence, so a
     # sensitive setting can't cut through a user still talking with tiny gaps.
     smart_turn_min_silence_ms: int = 400
@@ -67,6 +82,12 @@ class UtteranceSegmenter:
         self._silence_run = 0
         self._recording: list[np.ndarray] = []
         self._pre_roll_frames_included = 0
+        # A long message's parts: the number of the part in progress (0 when
+        # idle), the frames already handed out in earlier parts, and the
+        # part committed by the last feed, waiting for take_part().
+        self.part = 0
+        self._committed_frames = 0
+        self._committed_part: np.ndarray | None = None
         # Live-adjustable from the dashboard; None = use the config default.
         self.end_silence_ms_override: int | None = None
         self.max_utterance_ms_override: int | None = None
@@ -84,12 +105,21 @@ class UtteranceSegmenter:
 
     def discard(self) -> bool:
         """Scratch the utterance in progress: drop its audio, deliver
-        nothing. The user's 'forget what I just said' - any mode. Returns
-        whether something was actually discarded."""
+        nothing. The user's 'forget what I just said' - any mode. Only the
+        part in progress goes: parts already handed out stay delivered.
+        Returns whether something was actually discarded."""
         if not self.is_recording:
             return False
         self._reset_turn()
         return True
+
+    def take_part(self) -> np.ndarray | None:
+        """The part the last feed committed while recording went on, once.
+
+        feed() keeps returning audio only when the message ENDS; a part
+        handed out mid-message comes from here instead."""
+        part, self._committed_part = self._committed_part, None
+        return part
 
     def _reset_turn(self) -> None:
         # Pre-roll contains the onset of the old turn, even after a scratch.
@@ -99,6 +129,8 @@ class UtteranceSegmenter:
         self._speech_run = 0
         self._silence_run = 0
         self._close_requested = False
+        self.part = 0
+        self._committed_frames = 0
 
     def flush(self) -> np.ndarray | None:
         """Close the utterance in progress RIGHT NOW and return its audio.
@@ -152,6 +184,7 @@ class UtteranceSegmenter:
                 self._recording = list(self._pre_roll)
                 self._pre_roll_frames_included = len(self._pre_roll) - self._speech_run
                 self._silence_run = 0
+                self.part = 1
         else:
             self._speech_run = 0
             alpha = self.config.noise_floor_alpha
@@ -159,17 +192,21 @@ class UtteranceSegmenter:
         return None
 
     def _feed_recording(self, frame: np.ndarray, loud: bool) -> np.ndarray | None:
-        self._recording.append(frame)
-        self._silence_run = 0 if loud else self._silence_run + 1
-
-        silence_ms = self._silence_run * self.config.frame_ms
-        ended_by_silence = not loud and silence_ms >= self._end_silence_ms
         max_utterance_ms = (
             self.config.max_utterance_ms
             if self.max_utterance_ms_override is None
             else self.max_utterance_ms_override
         )
-        too_long = len(self._recording) * self.config.frame_ms >= max_utterance_ms
+        if self._part_due(loud, max_utterance_ms):
+            self._commit_part()
+        self._recording.append(frame)
+        self._silence_run = 0 if loud else self._silence_run + 1
+
+        silence_ms = self._silence_run * self.config.frame_ms
+        ended_by_silence = not loud and silence_ms >= self._end_silence_ms
+        # The user's length limit is for the whole message, every part.
+        message_frames = self._committed_frames + len(self._recording)
+        too_long = message_frames * self.config.frame_ms >= max_utterance_ms
         # smart_turn (close_requested) may end the utterance early — but only
         # after a real pause, never while the user is still talking through
         # micro-gaps. In "hard" mode pause-split fully rules: smart_turn cannot
@@ -184,6 +221,27 @@ class UtteranceSegmenter:
             return None
         return self._finish_utterance()
 
+    def _part_due(self, loud: bool, max_utterance_ms: int) -> bool:
+        """Split before this frame? Only on a spoken frame - one that can
+        never end the message - so a message that falls silent near the
+        mark ends whole instead of leaving an empty last part."""
+        frame_ms = self.config.frame_ms
+        part_ms = len(self._recording) * frame_ms
+        if not loud or part_ms < self.config.part_ms:
+            return False
+        # The limit for the whole message wins over a split on its last frame.
+        if (self._committed_frames + len(self._recording) + 1) * frame_ms >= max_utterance_ms:
+            return False
+        after_pause = self._silence_run * frame_ms >= PART_PAUSE_MS
+        return after_pause or part_ms >= self.config.part_ms + self.config.part_grace_ms
+
+    def _commit_part(self) -> None:
+        self._committed_part = np.concatenate(self._recording)
+        self._committed_frames += len(self._recording)
+        self._recording = []
+        self._pre_roll_frames_included = 0
+        self.part += 1
+
     def _finish_utterance(self) -> np.ndarray | None:
         utterance = np.concatenate(self._recording)
         speech_frames = (
@@ -192,7 +250,9 @@ class UtteranceSegmenter:
             - self._silence_run
         )
         speech_ms = speech_frames * self.config.frame_ms
+        # A later part opens on a spoken frame mid-message: never a blip.
+        continuation = self.part > 1
         self._reset_turn()
-        if speech_ms < self.config.min_utterance_ms:
+        if speech_ms < self.config.min_utterance_ms and not continuation:
             return None
         return utterance

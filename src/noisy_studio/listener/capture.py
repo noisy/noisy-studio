@@ -50,6 +50,10 @@ class NativeCapture:
         self._segmenter = UtteranceSegmenter(config)
         self._current_utterance_id = 0
         self._current_dictation = 0  # dictation session of the open utterance
+        # A long message split into parts (#38): its first part's card, and
+        # the open card's part number. Both 0 until the message splits.
+        self._message_id = 0
+        self._part = 0
         self._recognition_request: RecognitionRequest | None = None
         self._stream: providers.STTStreamSession | None = None
         self._recognition_ready = False
@@ -150,7 +154,12 @@ class NativeCapture:
         segmenter.smart_turn_mode = state.smart_turn_mode
         segmenter.mic_sensitivity_override = state.mic_sensitivity
         was_recording = segmenter.is_recording
+        part_number = segmenter.part
         utterance = segmenter.feed(frame)
+        part = segmenter.take_part()
+        if part is not None:
+            self._commit_part(part, part_number)
+            return
         if was_recording and not segmenter.is_recording:
             if self._close_recording():
                 return
@@ -187,6 +196,7 @@ class NativeCapture:
             )
             _log(f"[recording] done — {silence_note}")
             state.add_event("recording_done", silence_note)
+            self._end_message()
             if utterance is None:
                 if self._stream is not None:
                     # A short clip may still hold real words — let the
@@ -205,30 +215,58 @@ class NativeCapture:
                         self._current_utterance_id, status="dropped — too short", status_code="dropped"
                     )
         if utterance is not None:
-            seconds = len(utterance) / config.sample_rate
-            # Archive in BOTH modes: the segmenter hands back the
-            # full utterance even when a live stream transcribed it,
-            # and live mode is precisely where the mangled
-            # transcripts happen - the evidence must cover it.
-            self._archive(
-                self._current_utterance_id,
-                stt.encode_wav(utterance, config.sample_rate),
+            self._submit(utterance)
+
+    def _commit_part(self, audio: np.ndarray, number: int) -> None:
+        """Hand out a long message's part and record on into the next one
+        with no gap: the same message and addressee, a fresh recognizer."""
+        state = self._state
+        committed = self._current_utterance_id
+        self._message_id = self._message_id or committed
+        # Stamped before recognition starts: the queued text reads the card.
+        state.update_utterance(committed, message_id=self._message_id, part=number, final=False)
+        _log(f"[recording] part {number} committed — the message goes on")
+        state.add_event("recording_part", f"part {number} committed — recording part {number + 1}")
+        self._submit(audio)
+        # The next part goes where the message started, whichever tab is open now.
+        agent = next((u.get("agent") for u in state.utterances() if u["id"] == committed), None)
+        self._part = number + 1
+        self._current_utterance_id = state.create_utterance(
+            "user", "recording…", status_code="recording", agent=agent,
+            dictation=self._current_dictation, message_id=self._message_id, part=self._part,
+        )
+        if state.mode == "live":
+            # This frame opened the new part: the new stream gets it, the old one never did.
+            self._stream = _start_stream(
+                self._segmenter, self._config, state, self._current_utterance_id, self._recognition_request
             )
-            if self._stream is not None:
-                self._stt_executor.submit(
-                    _finalize_stream, self._stream, seconds, state,
-                    self._current_utterance_id, self._recognition_request
-                )
-                self._stream = None
-            else:
-                self._stt_executor.submit(
-                    _transcribe_and_enqueue,
-                    utterance,
-                    config.sample_rate,
-                    state,
-                    self._current_utterance_id,
-                    self._recognition_request,
-                )
+
+    def _end_message(self) -> None:
+        """The open card is its message's last: a later part says so."""
+        if self._part:
+            self._state.update_utterance(self._current_utterance_id, final=True)
+        self._message_id = self._part = 0
+
+    def _submit(self, audio: np.ndarray) -> None:
+        """Archive a finished clip and hand it to recognition."""
+        state, config = self._state, self._config
+        utterance_id = self._current_utterance_id
+        # Archive in BOTH modes: the segmenter hands back the full
+        # utterance even when a live stream transcribed it, and live
+        # mode is precisely where the mangled transcripts happen - the
+        # evidence must cover it.
+        self._archive(utterance_id, stt.encode_wav(audio, config.sample_rate))
+        if self._stream is not None:
+            self._stt_executor.submit(
+                _finalize_stream, self._stream, len(audio) / config.sample_rate, state,
+                utterance_id, self._recognition_request
+            )
+            self._stream = None
+        else:
+            self._stt_executor.submit(
+                _transcribe_and_enqueue, audio, config.sample_rate, state,
+                utterance_id, self._recognition_request,
+            )
 
     def _close_recording(self, *, cancelled: bool = False) -> bool:
         """Return True when the audio was cancelled and must not be submitted."""
@@ -240,6 +278,7 @@ class NativeCapture:
             self._stream = None
         _log("[recording] scratched by the cancel hotkey")
         self._state.add_event("recording_done", "scratched — cancel hotkey")
+        self._end_message()
         return True
 
     def _finalize_open_segment(self, reason: str) -> None:
@@ -250,30 +289,15 @@ class NativeCapture:
         _log(f"[recording] {reason}")
         state.add_event("recording_done", reason)
         utterance = self._segmenter.flush()
+        self._end_message()
         if utterance is not None:
-            self._archive(
-                self._current_utterance_id, stt.encode_wav(utterance, config.sample_rate)
-            )
-        if self._stream is not None:
-            seconds = (
-                len(utterance) / config.sample_rate
-                if utterance is not None
-                else config.min_utterance_ms / 1000
-            )
+            self._submit(utterance)
+        elif self._stream is not None:
             self._stt_executor.submit(
-                _finalize_stream, self._stream, seconds, state,
+                _finalize_stream, self._stream, config.min_utterance_ms / 1000, state,
                 self._current_utterance_id, self._recognition_request
             )
             self._stream = None
-        elif utterance is not None:
-            self._stt_executor.submit(
-                _transcribe_and_enqueue,
-                utterance,
-                config.sample_rate,
-                state,
-                self._current_utterance_id,
-                self._recognition_request,
-            )
         else:
             state.update_utterance(
                 self._current_utterance_id, status="dropped — too short", status_code="dropped"

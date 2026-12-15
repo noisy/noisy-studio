@@ -958,11 +958,16 @@ class ListenerState:
         dictation: int = 0,
         live: bool = False,
         status_code: str | None = None,
+        message_id: int = 0,
+        part: int = 0,
     ) -> int:
         """`dictation`: the session number of a dictate-anywhere utterance.
         It belongs to no conversation and its transcript is never queued.
         `live`: said in a real-time session - the user to the real-time model, or
-        its reply. A record only: complete on arrival, never delivered."""
+        its reply. A record only: complete on arrival, never delivered.
+        `part`: a later part of a long message (#38); `message_id` is its
+        first part's card. The card says whether it was the last part
+        (`final`) when that part ends."""
         if dictation:
             agent = ""
         with self._lock:
@@ -994,6 +999,8 @@ class ListenerState:
             }
             if dictation:
                 row["dictation"] = dictation
+            if part:
+                row.update(message_id=message_id, part=part)
             if live:
                 row["live"] = True
                 row["committed_at"] = row["started_at"]
