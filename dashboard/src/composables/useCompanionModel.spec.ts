@@ -13,7 +13,7 @@ function companion(snapshot: Partial<DaemonStatus> = {}) {
     { ...voiceMessageStates.Delivered, id: 2, agent: "session-2", role: "daemon" as const, status: "played" },
     { ...voiceMessageStates.Delivered, id: 3, agent: null, role: "system" as const },
   ]);
-  const model = useCompanionModel({ status, viewedAgent, allUtterances, character: ref(null), offline: ref(false) });
+  const model = useCompanionModel({ status, viewedAgent, allUtterances, character: ref(null), offline: ref(false), intents: { run: vi.fn() } });
   return { status, viewedAgent, model };
 }
 

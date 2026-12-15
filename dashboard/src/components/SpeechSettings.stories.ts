@@ -1,3 +1,4 @@
+import { intentStory } from "../storybook/intent.fixture";
 import type { Meta, StoryObj } from '@storybook/vue3';
 import SpeechSettings from './SpeechSettings.vue';
 import { speechFixture } from './speechSettings.fixture';
@@ -58,3 +59,6 @@ export const RecoverSavedSettings: Story = {render: () => ({
   },
   template:'<div style="width:min(940px,100%);box-sizing:border-box;padding:24px"><SpeechSettings /></div>',
 })};
+
+export const Pending = { ...VoiceReassignment, decorators: [intentStory("pending")] };
+export const Refused = { ...VoiceReassignment, decorators: [intentStory("refused")] };

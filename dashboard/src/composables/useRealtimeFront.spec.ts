@@ -8,7 +8,14 @@ vi.mock("../api/client", () => ({
   setRealtime: (...args: unknown[]) => setRealtime(...(args as [])),
   keepRealtime: (...args: unknown[]) => keepRealtime(...(args as [])),
 }));
-const { useRealtimeFront } = await import("./useRealtimeFront");
+const { useRealtimeFront: createFront } = await import("./useRealtimeFront");
+function useRealtimeFront(status: ReturnType<typeof statusWith>, viewed: import("vue").Ref<string>) {
+  return createFront(status, viewed, { run: async intent => {
+    expect(intent.policy).toBe("refuse");
+    await intent.send(vi.fn());
+    return true;
+  } });
+}
 
 const session = (agent: string, state: "live" | "parked", closing_in: number | null = null): RealtimeSessionReport =>
   ({ agent, state, context_tokens: 4_000, context_limit_tokens: 128_000, minutes: 1, cost_usd: 0.08, closing_in });

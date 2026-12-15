@@ -9,13 +9,16 @@ import { useAgentActivity } from "./useAgentActivity";
 import { conversationTimeline } from "./conversationTimeline";
 import { useConversationFeed } from "./useConversationFeed";
 import type { DaemonState } from "./useDaemonState";
+import type { Intents } from "./useIntents";
 
 const HISTORY_CARDS_SHOWN = 12;
 
-type CompanionState = Pick<DaemonState, "status" | "offline" | "allUtterances" | "character" | "viewedAgent">;
+// The widget only reads real-time state, but the front runs its actions as intents.
+type CompanionState = Pick<DaemonState, "status" | "offline" | "allUtterances" | "character" | "viewedAgent">
+  & { intents: Pick<Intents, "run"> };
 
 /** The native window and browser PiP render the same live conversation. */
-export function useCompanionModel({ status, offline, allUtterances, character, viewedAgent }: CompanionState) {
+export function useCompanionModel({ status, offline, allUtterances, character, viewedAgent, intents }: CompanionState) {
   // Follow selection immediately, even before the next daemon snapshot.
   const mine = computed(() => conversationTimeline(allUtterances.value, viewedAgent.value ?? undefined));
   // The cards read only the speaker maps. One computed per map keeps its
@@ -30,7 +33,7 @@ export function useCompanionModel({ status, offline, allUtterances, character, v
   const speakers = computed(() => speakingAgents(status.value));
   const playingHere = computed(() => !!viewedAgent.value && speakers.value.includes(viewedAgent.value));
   const { thinking, activityFor } = useAgentActivity(status);
-  const realtime = useRealtimeFront(status, viewedAgent);
+  const realtime = useRealtimeFront(status, viewedAgent, intents);
   const agents = computed<CompanionAgent[]>(() => {
     const s = status.value;
     if (!s) return [];

@@ -1,3 +1,4 @@
+import { intentStory } from "../storybook/intent.fixture";
 import type { Meta, StoryObj } from "@storybook/vue3";
 import EngineChoice from "./EngineChoice.vue";
 import type { ProvidersInfo } from "../api/client";
@@ -129,3 +130,6 @@ export const PreparingBeforeApply: StoryObj<typeof EngineChoice> = {
     }
   },
 };
+
+export const Pending = { ...CloudPicked, decorators: [intentStory("pending")] };
+export const Refused = { ...CloudPicked, decorators: [intentStory("refused")] };

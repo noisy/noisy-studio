@@ -2,9 +2,9 @@
  * from the REST API (legacy cadence: 400 ms) only while the stream is down. */
 
 import { onMounted, onUnmounted, ref, toRaw, type Ref } from "vue";
-import {
-  getEvents, getStatus, getUtterances, setActiveAgent, dismissAgent as apiDismissAgent, restoreAgent as apiRestoreAgent, snoozeAgent as apiSnoozeAgent, reorderAgents as apiReorderAgents, type DaemonEvent,
-} from "../api/client";
+import { createIntents, type Intents } from "./useIntents";
+import { conversationActions } from "./conversationActions";
+import { getEvents, getStatus, getUtterances, setActiveAgent, type DaemonEvent } from "../api/client";
 import { openStateStream, type StateUpdate, type StreamHandle } from "../api/stateStream";
 import { validStatusChange } from "../machines/chat";
 import type { Character, DaemonStatus, Utterance } from "../types";
@@ -15,8 +15,15 @@ import { conversationCharacter } from "./conversationCharacter";
 import { conversationTimeline } from "./conversationTimeline";
 
 const ERROR_LOG_SIZE = 20;
+/** How long one status read may take before the daemon counts as gone. A busy
+ * daemon (a transcription, a long synthesis) can answer slowly; marking it
+ * offline tears down a healthy stream. A refused connection still counts at
+ * once, and an answer that arrives after the limit still counts as contact. */
+export const STATUS_READ_LIMIT_MS = 8000;
 
 export interface DaemonState {
+  intents: Intents;
+  setTalkKey: (name: string, chord: string) => Promise<string | null>;
   status: Ref<DaemonStatus | null>;
   utterances: Ref<Utterance[]>; // the viewed agent's slice
   /** Which agent `utterances` was filtered for - set ATOMICALLY with the
@@ -61,7 +68,7 @@ function cacheCharacter(c: Character | null) {
 type SharedDaemonState = DaemonState & { subscribe(): void; unsubscribe(): void };
 
 function createDaemonState(pollMs: number): SharedDaemonState {
-  const status = ref<DaemonStatus | null>(null);
+  const replica = ref<DaemonStatus | null>(null);
   const utterances = ref<Utterance[]>([]);
   const utterancesFor = ref<string | null>(null);
   const allUtterances = ref<Utterance[]>([]);
@@ -90,8 +97,10 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   function reportError(kind: string, detail: string) {
     appendError({ seq: 0, ts: Date.now() / 1000, kind, detail });
   }
+  const intents = createIntents(replica, offline, reportError, () => void tick(true));
+  const { status } = intents;
   const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter,
-    detail => reportError("character_save_error", detail));
+    detail => reportError("character_save_error", detail), intents);
   const { character, pending: characterPending, error: characterError, change: changeCharacter } = characters;
   let lastEventSeq = 0;
   function clearErrors() {
@@ -108,8 +117,6 @@ function createDaemonState(pollMs: number): SharedDaemonState {
    * follows the daemon; a click is an optimistic preview that holds only
    * until the daemon has answered, and status polled before that answer is
    * not allowed to overwrite it. */
-  let selecting = false;
-  let nextSelection: string | null = null;
   let readSequence = 0;
   let appliedThrough = 0;
   function invalidateReads() {
@@ -145,13 +152,15 @@ function createDaemonState(pollMs: number): SharedDaemonState {
    * the socket is down, by the polling fallback. It replaces, never merges:
    * a tab the daemon no longer lists is gone from the strip on the next
    * frame, which is what made stale/duplicate tabs impossible. */
-  function apply(s: DaemonStatus, all: Utterance[], askedAt: number) {
-    status.value = s;
+  function apply(s: DaemonStatus, all: Utterance[]) {
+    replica.value = s;
     offline.value = false;
+    armProbe();
+    intents.applied(all);
     auditTransitions(all);
     allUtterances.value = all;
-    showConversation(selecting ? viewedAgent.value : s.active_agent);
-    characters.apply(s, askedAt);
+    showConversation(intents.hasPrefix("selection") ? viewedAgent.value : s.active_agent);
+    characters.apply(s);
   }
 
   function showConversation(name: string | null) {
@@ -187,8 +196,10 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       return;
     }
     const read = ++readSequence;
+    const deadline = setTimeout(() => {
+      if (read > appliedThrough) lostContact();
+    }, STATUS_READ_LIMIT_MS);
     try {
-      const askedAt = Date.now();
       const s = await getStatus();
       if (read <= appliedThrough) return;
       const all = streamLive ? allUtterances.value : await getUtterances();
@@ -196,10 +207,34 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       // switches also supersede every read that began before them.
       if (read <= appliedThrough) return;
       appliedThrough = read;
-      apply(s, all, askedAt);
+      apply(s, all);
       if (!streamLive || !eventsViaStream) await pullEvents();
     } catch {
-      if (read > appliedThrough && !streamLive) offline.value = true;
+      if (read > appliedThrough) lostContact();
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  // Browsers don't expose WebSocket ping frames. Probe a quiet connection
+  // with a bounded status read. Retire a stalled stream so the next update
+  // starts with a full snapshot instead of a patch against stale state.
+  const QUIET_MS = 6000;
+  let probe: ReturnType<typeof setTimeout> | undefined;
+  function armProbe() {
+    clearTimeout(probe);
+    if (streamLive) probe = setTimeout(() => void tick(true), QUIET_MS);
+  }
+  // Reads already in flight stay valid: a late answer brings the replica back.
+  function lostContact() {
+    offline.value = true;
+    if (streamLive) {
+      stream?.close();
+      streamLive = false;
+      eventsViaStream = false;
+      armProbe();
+      syncPolling();
+      stream = openStateStream(onStreamUpdate, onStreamLive);
     }
   }
 
@@ -208,7 +243,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   let stream: StreamHandle | null = null;
   function onStreamUpdate(update: StateUpdate) {
     invalidateReads();
-    apply(update.status, update.utterances, Date.now());
+    apply(update.status, update.utterances);
     eventsViaStream = update.events !== null;
     if (update.events) {
       // A fresh snapshot replays the daemon's whole log; one that ends below
@@ -222,6 +257,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   function onStreamLive(live: boolean) {
     invalidateReads();
     streamLive = live;
+    armProbe();
     syncPolling();
     if (!live) tick(); // fall back at once, do not wait for the next interval
   }
@@ -239,87 +275,26 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     }
   }
 
-  function selectAgent(name: string) {
-    nextSelection = name;
-    viewedAgent.value = name;
-    if (!selecting) void sendSelections();
-  }
-
-  async function sendSelections() {
-    selecting = true;
-    while (nextSelection !== null) {
-      const name = nextSelection;
-      nextSelection = null;
-      const previous = status.value;
-      try {
+  async function selectAgent(name: string) {
+    if (!offline.value) showConversation(name);
+    const switched = await intents.run({
+      key: "selection", label: "Switch conversation", policy: "refuse", replace: true, timeout: 5500,
+      kind: "tab_switch_failed",
+      send: async () => {
         const active = await setActiveAgent(name);
         invalidateReads();
-        const changedDuringSwitch = status.value !== previous && status.value?.active_agent !== active;
-        if (status.value) status.value = { ...status.value, active_agent: active };
-        if (nextSelection === null) {
-          showConversation(active);
-          if (changedDuringSwitch) void tick(true);
-        }
-      } catch {
-        invalidateReads();
-        if (nextSelection !== null) continue;
-        showConversation(status.value?.active_agent ?? null);
-        errors.value = [...errors.value, {
-          seq: 0, ts: Date.now() / 1000, kind: "tab_switch_failed",
-          detail: `Could not confirm the switch to '${status.value?.agent_labels?.[name] ?? name}'. Check the active conversation before speaking.`,
-        }].slice(-ERROR_LOG_SIZE);
-        // The daemon may have switched before the HTTP reply was lost.
-        // A quiet stream might never send another update.
-        void tick(true);
-      }
+        if (active !== name) throw new Error("The requested conversation is unavailable.");
+      },
+      confirms: s => s.active_agent === name,
+      failure: () => "Could not confirm the switch. Check the active conversation before speaking.",
+    });
+    if (intents.hasPrefix("selection")) return; // a newer click owns the preview
+    showConversation(replica.value?.active_agent ?? null);
+    if (!switched && !offline.value) {
+      // A lost reply can still have moved the mic on a quiet stream.
+      invalidateReads();
+      void tick(true);
     }
-    selecting = false;
-  }
-
-  function reorderAgents(order: string[]) {
-    apiReorderAgents(order)
-      .catch(() => {})
-      .finally(() => tick());
-  }
-
-  function dismissAgent(name: string) {
-    if (viewedAgent.value === name) viewedAgent.value = null;
-    apiDismissAgent(name)
-      .catch((error: unknown) => {
-        // A refused close must be VISIBLE. Swallowing it made the ✕ look
-        // broken whenever the daemon said no (or was mid-restart).
-        errors.value = [
-          ...errors.value,
-          { seq: 0, ts: Date.now() / 1000, kind: "tab_close_failed",
-            detail: `Could not close '${status.value?.agent_labels?.[name] ?? name}': ${(error as Error)?.message ?? error}` },
-        ].slice(-ERROR_LOG_SIZE);
-      })
-      .finally(() => tick());
-  }
-
-  function restoreAgent(name: string) {
-    apiRestoreAgent(name)
-      .catch((error: unknown) => {
-        errors.value = [
-          ...errors.value,
-          { seq: 0, ts: Date.now() / 1000, kind: "tab_restore_failed",
-            detail: `Could not restore '${status.value?.settled_agents?.items.find((item) => item.name === name)?.label ?? name}': ${(error as Error)?.message ?? error}` },
-        ].slice(-ERROR_LOG_SIZE);
-      })
-      .finally(() => tick());
-  }
-
-  function snoozeAgent(name: string, until: number) {
-    if (viewedAgent.value === name) viewedAgent.value = null;
-    apiSnoozeAgent(name, until)
-      .catch((error: unknown) => {
-        errors.value = [
-          ...errors.value,
-          { seq: 0, ts: Date.now() / 1000, kind: "tab_snooze_failed",
-            detail: `Could not snooze '${status.value?.agent_labels?.[name] ?? name}': ${(error as Error)?.message ?? error}` },
-        ].slice(-ERROR_LOG_SIZE);
-      })
-      .finally(() => tick());
   }
 
   function subscribe() {
@@ -334,13 +309,14 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       invalidateReads();
       stream?.close();
       stream = null;
+      clearTimeout(probe);
       streamLive = false;
       eventsViaStream = false;
       syncPolling();
     }
   }
 
-  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, subscribe, unsubscribe };
+  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, intents, ...conversationActions(intents), subscribe, unsubscribe };
 }
 
 /* ONE state per window, not one per component.

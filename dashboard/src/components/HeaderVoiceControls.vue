@@ -14,6 +14,10 @@
 // the meter keeps moving, because the mic is still heard. A click mutes the
 // mic for the session too.
 //
+// A mute or unmute waiting for the daemon reads "Muting…" / "Unmuting…" in
+// amber (waiting), never the red of a mute: the mic may still hear you until
+// the daemon confirms. The meter keeps showing what the daemon reports.
+//
 // AGENTS · OUTPUT also picks who you hear (2026-12-04): ADHD - every
 // conversation speaks; Focus - only the one you talk to, the others wait as
 // unheard and switching conversations hands the voice over.
@@ -22,7 +26,12 @@ import { computed } from "vue";
 import Oscilloscope from "./Oscilloscope.vue";
 import type { DaemonStatus, ListeningMode } from "../types";
 
-const props = defineProps<{ status: DaemonStatus | null; offline: boolean; level: number }>();
+// An absent boolean prop would read as false (an unmute request): default to none.
+const props = withDefaults(defineProps<{
+  status: DaemonStatus | null; offline: boolean; level: number;
+  /** The mic mute state requested and not yet confirmed (null: none). */
+  micPending?: boolean | null;
+}>(), { micPending: null });
 const emit = defineEmits<{ toggleMute: []; toggleAgentsMute: []; pttStart: []; pttStop: []; listeningMode: [mode: ListeningMode] }>();
 
 // Geometry knobs. Each button keeps one width in every state, so a mode or
@@ -37,10 +46,12 @@ const LISTENING_MODES: { mode: ListeningMode; label: string; hint: string }[] = 
   { mode: "adhd", label: "ADHD", hint: "Hear every conversation" },
 ];
 
-type MicSlot = "offline" | "muted" | "live" | "mute" | "talk" | "held";
+type MicSlot = "offline" | "muted" | "live" | "mute" | "talk" | "held" | "muting" | "unmuting";
 const ptt = computed(() => props.status?.detection_mode === "ptt");
 const slot = computed<MicSlot>(() => {
-  if (props.offline) return "offline";
+  const requested = props.micPending;
+  if (props.status && requested !== null && requested !== !!props.status.muted) return requested ? "muting" : "unmuting";
+  if (!props.status || (props.offline && ptt.value && !props.status.muted && !props.status.realtime_agent)) return "offline";
   if (props.status?.muted) return "muted";
   if (props.status?.realtime_agent) return "live";
   if (!ptt.value) return "mute";
@@ -53,7 +64,7 @@ const talkKey = computed(() => {
   const chords = { ...(props.status?.hotkeys?.stored ?? {}), ...(props.status?.hotkeys?.bindings ?? {}) };
   return chordLabel(chords.toggle || chords.hold || props.status?.ptt_toggle_key);
 });
-const micLabel = computed(() => ({ offline: "Mic offline", muted: "Mic muted", live: "⚡ Real-time", mute: "Mute mic", talk: "Hold to talk", held: "◉ On air" })[slot.value]);
+const micLabel = computed(() => ({ offline: "Mic offline", muted: "Mic muted", live: "⚡ Real-time", mute: "Mute mic", talk: "Hold to talk", held: "◉ On air", muting: "Muting…", unmuting: "Unmuting…" })[slot.value]);
 const micHint = computed(() => ({
   offline: "Waiting for the voice service",
   muted: "Microphone muted - click to unmute",
@@ -61,6 +72,8 @@ const micHint = computed(() => ({
   mute: "Listening - click to pause",
   talk: "Hold here, or hold Space",
   held: toggleKey.value ? `Live - ${toggleKey.value} or tap here to end` : "Release to send",
+  muting: `Not muted yet - ${props.offline ? "queued until the voice service is back" : "waiting for the voice service"}. Click to stay live`,
+  unmuting: `Still muted - ${props.offline ? "queued until the voice service is back" : "waiting for the voice service"}. Click to stay muted`,
 })[slot.value]);
 const agentsMuted = computed(() => !!props.status?.voice_muted);
 const listeningMode = computed<ListeningMode>(() => props.status?.listening_mode ?? "adhd");
@@ -98,8 +111,8 @@ function onPointerUp() {
         type="button"
         class="slot mic"
         :class="slot"
-        :disabled="offline"
-        :aria-pressed="slot === 'muted' || slot === 'held'"
+        :disabled="slot === 'offline'"
+        :aria-pressed="slot === 'muted' || slot === 'unmuting' || slot === 'held'"
         :title="micHint"
         @click="onClick"
         @pointerdown="onPointerDown"
@@ -116,7 +129,7 @@ function onPointerUp() {
           type="button"
           class="mode"
           :class="{ on: option.mode === listeningMode }"
-          :disabled="offline"
+          :disabled="!status"
           :aria-pressed="option.mode === listeningMode"
           :title="option.hint"
           @click="pickListeningMode(option.mode)"
@@ -126,7 +139,7 @@ function onPointerUp() {
         type="button"
         class="slot agents"
         :class="{ muted: agentsMuted }"
-        :disabled="offline"
+        :disabled="!status"
         :aria-pressed="agentsMuted"
         :title="agentsMuted ? 'Agents muted - click to resume playback' : 'Mute playback and keep replies for later'"
         @click="emit('toggleAgentsMute')"
@@ -160,6 +173,8 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .muted { color:var(--red); border-color:var(--red); }
 .muted .slot-label { animation:mute-blink 1.6s step-end infinite; }
 .held { color:var(--amber); border-color:var(--amber); }
+/* Requested, not confirmed: amber means waiting. Never red before the daemon agrees. */
+.muting, .unmuting { color:var(--waiting); border-color:var(--waiting); }
 /* Live session = a picked mode, lit like the Focus | ADHD switch: cyan, never red. */
 .live { color:var(--cyan); border-color:var(--cyan); }
 .talk, .held { touch-action:none; user-select:none; }

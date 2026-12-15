@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import "./styles/dashboard.css";
+import { useServiceControls } from "./composables/useServiceControls";
 import { usePushToTalk } from "./composables/usePushToTalk";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setMuted, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
+import { provide, computed, nextTick, onMounted, ref, watch } from "vue";
+import { getDevices, runDiagnostics, saveApiKey, type DiagnosticChecks } from "./api/client";
 import type { InputDevice } from "./types";
-import { replaySpeechText } from "./components/bubbleStatus";
-import type { Character, Utterance } from "./types";
-import ActivityLine from "./components/ActivityLine.vue";
+import { usePlayback } from "./composables/usePlayback";
 import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
 import { LEFT_COLUMN_WIDTH, useColumnWidth } from "./composables/useColumnWidth";
@@ -54,24 +53,16 @@ import { useDaemonState } from "./composables/useDaemonState";
 import { useMicStream } from "./composables/useMicStream";
 import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 
-const { status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
+import IntentTicker from "./components/IntentTicker.vue";
+import { intentKey } from "./composables/useIntents";
+const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
   useDaemonState();
+provide(intentKey, intents);
 
 // The same turn activity drives the tabs and conversation log.
 const { thinking: thinkingAgents, activityText, activityFor } = useAgentActivity(status);
 // Left column: the conversation list and machine-global controls.
 const leftColumn = useColumnWidth(LEFT_COLUMN_WIDTH);
-// Right-click a conversation -> its own talk key. The daemon refuses a chord
-// another action uses; the menu shows why. A chord another conversation had
-// moves here (the daemon says which), which the next /status shows.
-async function setTalkKey(name: string, chord: string): Promise<string | null> {
-  try {
-    const result = await setConversationHotkey(name, chord);
-    return result.problem && result.problem.kind !== "system" ? result.problem.detail : null;
-  } catch {
-    return "The voice service did not answer. Try again.";
-  }
-}
 // Each Tab N hotkey's armed chord (else the stored one), for the list rows.
 const tabKeys = computed(() => {
   const chords = { ...(status.value?.hotkeys?.stored ?? {}), ...(status.value?.hotkeys?.bindings ?? {}) };
@@ -94,7 +85,6 @@ function eventTime(ts: number): string {
 }
 const { level } = useMicStream();
 
-
 // A dev instance is any daemon serving off the production port. The page
 // carries no label for it (the dev app's own yellowish icon says so) and
 // stays production-identical, so prod colors can be tested on it.
@@ -103,36 +93,13 @@ const props = withDefaults(defineProps<{ instancePort?: string }>(), {
 });
 const isDevInstance = computed(() => props.instancePort !== "" && props.instancePort !== "9765");
 
-// Controls: fire the POST, then let the next 400 ms poll reflect reality —
-// no optimistic local state to get out of sync.
-const swallow = () => {};
-const toggleMute = () => setMuted(!status.value?.muted).catch(swallow);
-// Per-conversation mute: toggles the VIEWED tab; the next poll reflects it.
-const toggleAgentMute = () => {
-  const agent = viewedAgent.value;
-  if (!agent) return;
-  const muted = (status.value?.muted_agents ?? []).includes(agent);
-  setAgentMuted(agent, !muted).catch(swallow);
-};
-// The button toggles: playing this very bubble → stop it (the queue moves
-// on by itself); otherwise queue a replay that outranks current playback.
-const replay = (utterance: Utterance) => {
-  if (status.value?.playing_utterance_id === utterance.id) {
-    stopPlayback().catch(swallow);
-    return;
-  }
-  speakText(
-    replaySpeechText(utterance.text), utterance.id, viewedAgent.value ?? undefined,
-  ).catch(swallow);
-};
-const cancel = (utterance: Utterance) => cancelTranscript(utterance.id).catch(swallow);
+const { replay, cancel, pausePlayback, skipPlayback } = usePlayback(intents, viewedAgent);
+const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, micPending, toggleVoiceMute, toggleAgentMute } =
+  useAudioSettings(cuesEnabled, intents);
+const realtime = useRealtimeFront(status, viewedAgent, intents);
+const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent, intents);
 
-const toggleVoiceMute = () => setVoiceMuted(!status.value?.voice_muted).catch(swallow);
-const { changeAudio, pickListeningMode, setHotkey, pickMic } = useAudioSettings(cuesEnabled, reportError);
-const realtime = useRealtimeFront(status, viewedAgent);
-const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
-
-const { startPtt, stopPtt } = usePushToTalk(status, taskReviewOpen);
+const { startPtt, stopPtt } = usePushToTalk(status, taskReviewOpen, intents);
 
 // API key setup: full-screen gate when unconfigured; later managed from
 // the SETTINGS view (which swaps in for the comm log).
@@ -186,9 +153,12 @@ const saveKey = async (key: string): Promise<boolean> => {
   keyError.value = "";
   checksRunning.value = true;
   try {
-    const result = await saveApiKey(key);
+    const result = await intents.request("Verify API key", () => saveApiKey(key));
     keyChecks.value = result.checks ?? null;
-    if (!result.ok) keyError.value = result.error ?? "the key failed verification";
+    if (!result.ok) {
+      keyError.value = result.error ?? "the key failed verification";
+      reportError("credentials_error", "API key verification failed. Check the diagnostics.");
+    }
     return result.ok;
   } catch {
     keyError.value = "cannot reach the daemon";
@@ -219,7 +189,7 @@ const runChecks = async () => {
   keyChecks.value = null;
   checksRunning.value = true;
   try {
-    keyChecks.value = await runDiagnostics();
+    keyChecks.value = await intents.request("Diagnostics", runDiagnostics);
   } catch {
     keyChecks.value = null;
   } finally {
@@ -230,7 +200,8 @@ const runChecks = async () => {
 // Microphone picker: the list refreshes when the select gains focus, so a
 // freshly connected headset shows up without reloading the page.
 const devices = ref<InputDevice[]>([]);
-const loadDevices = () => getDevices().then((d) => (devices.value = d)).catch(swallow);
+const loadDevices = () => getDevices().then(d => (devices.value = d))
+  .catch(() => reportError("devices_error", "Could not refresh microphones. Check the connection and retry."));
 onMounted(loadDevices);
 // Opening SETTINGS re-enumerates: /devices spawns a fresh PortAudio in a
 // subprocess, so a mic plugged in after daemon start appears the moment
@@ -238,44 +209,11 @@ onMounted(loadDevices);
 watch(showSettings, (open) => { if (open) loadDevices(); });
 useTabStatus(status);
 const speakers = computed(() => speakingAgents(status.value));
-const playbackPaused = ref(false);
-const pausePlayback = async () => {
-  try { playbackPaused.value = (await togglePlaybackPause()).paused; }
-  catch { /* daemon unreachable */ }
-};
-// A new clip means the pause belonged to the previous one - reset, or the
-// playing bubble would show a resume icon for audio that is running.
-watch(
-  () => status.value?.playing_utterance_id ?? 0,
-  () => {
-    playbackPaused.value = false;
-  },
-);
-
-const skipPlayback = () => {
-  playbackPaused.value = false;
-  interruptPlayback().catch(swallow);
-};
-// Ticking countdown for the shutdown banner (0.5 s poll keeps it honest).
-const nowTick = ref(Date.now());
-const shutdownTimer = setInterval(() => (nowTick.value = Date.now()), 500);
-onUnmounted(() => clearInterval(shutdownTimer));
-const shutdownSeconds = computed(() => {
-  const at = status.value?.shutdown_at ?? 0;
-  if (!at) return null;
-  return Math.max(0, Math.ceil(at - nowTick.value / 1000));
-});
-const shutdownLabel = computed(() => {
-  const s = shutdownSeconds.value ?? 0;
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
-});
-
-// The GRANT button in settings: the one other moment macOS may prompt (#97).
-const grantHotkeys = () => requestHotkeyPermission().catch(swallow);
-const grantDictation = () => requestDictationPermission().catch(swallow);
+const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, grantDictation } = useServiceControls(intents);
 </script>
 
 <template>
+  <IntentTicker :labels="intents.labels.value" :offline="offline" :failure="intents.failure.value" @dismiss="intents.failure.value = ''" />
   <TaskReviewPage v-if="reviewPage" :agent="reviewPage.agent" :task-id="reviewPage.taskId" :revision="reviewPage.revision" :status="status" :offline="offline" :utterances="allUtterances" @close="leaveReviewPage" @start-ptt="startPtt" @stop-ptt="stopPtt" />
   <template v-else>
 
@@ -349,13 +287,13 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
 
     <!-- Graceful shutdown (#35): D5 bar picked in Storybook. -->
     <ShutdownBanner
-      v-if="shutdownSeconds !== null"
+      v-if="shutdownLabel !== null"
       class="shutdown-bar"
       :style="showStage ? { position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120 } : undefined"
-      :label="shutdownLabel"
-      @restart-now="scheduleShutdown(0).catch(swallow)"
-      @postpone="postponeShutdown(60).catch(swallow)"
-      @cancel="cancelShutdown().catch(swallow)"
+      :label="shutdownLabel" :pending="shutdownPending" :restarting="restarting"
+      @restart-now="shutdown('Restart')"
+      @postpone="shutdown('Postpone')"
+      @cancel="shutdown('Cancel restart')"
     />
   <StageLive v-if="showStage && !unconfigured" :status="status" :utterances="allUtterances" :offline="offline" @exit="closeStage" />
   <div v-show="!showStage || unconfigured" class="hud" :inert="unconfigured">
@@ -382,7 +320,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
             <!-- Sound in both directions, machine-wide: YOU · INPUT (meter +
                  one mic slot) and AGENTS · OUTPUT (mute all). -->
             <HeaderVoiceControls
-              :status="status" :offline="offline" :level="level"
+              :status="status" :offline="offline" :level="level" :mic-pending="micPending"
               @toggle-mute="toggleMute" @toggle-agents-mute="toggleVoiceMute" @listening-mode="pickListeningMode"
               @ptt-start="startPtt" @ptt-stop="stopPtt"
             />
@@ -429,7 +367,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
             :hotkeys="status?.hotkeys ?? null"
             :dictation="status?.dictation ?? null"
             :checks="visibleChecks"
-            :checks-running="checksRunning"
+            :checks-running="checksRunning" :key-error="keyError"
             @save="saveKey"
             @pick-device="pickMic"
             @set-hotkey="setHotkey"
@@ -462,7 +400,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
                 :speaker-colors="status?.speaker_colors ?? {}"
                 :speaker-labels="status?.speaker_labels ?? {}"
                 :playing-id="status?.playing_utterance_id ?? 0"
-                :playback-paused="playbackPaused"
+                :playback-paused="!!status?.playback_paused"
                 :activity="activityFor(viewedAgent)"
                 @replay="replay"
                 @cancel="cancel"
@@ -492,12 +430,12 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
                   :speaking="!!viewedAgent && speakers.includes(viewedAgent)"
                   :muted="!!viewedAgent && (status?.muted_agents ?? []).includes(viewedAgent)"
                   @change="(v) => changeCharacter({ voice: v })"
-                  @toggle-mute="toggleAgentMute"
+                  @toggle-mute="toggleAgentMute(viewedAgent)"
                 />
               </section>
               <section v-if="realtime.available.value" class="railbox">
                 <RealtimeToggle :here="realtime.here.value" :parked="realtime.parked.value" :meter="realtime.meter.value" :closing-in="realtime.closingIn.value" :disabled="offline"
-                  @start="realtime.start().catch(swallow)" @stop="realtime.stop().catch(swallow)" @keep="realtime.keep().catch(swallow)" @forget="(id) => realtime.forget(id).catch(swallow)" />
+                  @start="realtime.start" @stop="realtime.stop" @keep="realtime.keep" @forget="realtime.forget" />
               </section>
               <TaskProgressPanel v-if="viewedAgent" :agent="viewedAgent" :status="status" :offline="offline" :utterances="allUtterances" @review-open="taskReviewOpen = $event" @start-ptt="startPtt" @stop-ptt="stopPtt" />
               <RailSettings :status="status" :devices="devices" :cues-enabled="cuesEnabled" @change="changeAudio" @refresh-devices="loadDevices" />
@@ -516,7 +454,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
       <span v-if="lastError" class="lasterr" :title="`${lastError.detail} (${errors.length} error(s) this session)`">
         ⚠ {{ eventTime(lastError.ts) }} {{ lastError.kind.toUpperCase() }} · {{ lastError.detail }}
       </span>
-      <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors">Clear warnings</button>
+      <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors(); intents.failure.value = ''">Clear warnings</button>
       <!-- Right edge order: version second-from-corner, system status in
            the corner itself. -->
       <ShowWidgetButton style="margin-left: auto" />

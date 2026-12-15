@@ -51,3 +51,33 @@ export const FailingLivePipeline: StoryObj = {
     template: "<StatusView />",
   }),
 };
+
+export const Refused: StoryObj = {
+  render: () => ({
+    components: { StatusView },
+    setup: () => useSpeechFixture(TESTS, 800, () => ({ error: "Speech test refused. Check the connection." })),
+    template: "<StatusView />",
+  }),
+};
+
+/** RUN ALL with more runs than it sends at once: a few run, the rest wait
+ *  as "queued", so each run's time limit starts only when it is sent. */
+export const QueuedRuns: StoryObj = {
+  render: () => ({
+    components: { StatusView },
+    setup: () =>
+      useSpeechFixture({ engine: "Grok STT", tests: [1, 2, 3, 4].map(n => ({
+        file: `20260902-06${20 + n}-u9${n}.wav`, seconds: 3 + n, expected: "I would like to run those tests interactively.",
+      })) }, 4000, ({ file, path }) => ({
+        file, path, engine: "Grok STT", ms: 3900, ratio: 1, ok: true,
+        actual: "I would like to run those tests interactively.",
+        expected: "I would like to run those tests interactively.",
+      })),
+    template: "<StatusView />",
+  }),
+  play: async ({ canvasElement }) => {
+    const runAll = () => canvasElement.querySelector<HTMLButtonElement>(".sec-head button");
+    for (let tries = 0; tries < 50 && runAll()?.disabled !== false; tries++) await new Promise(resolve => setTimeout(resolve, 20));
+    runAll()?.click();
+  },
+};

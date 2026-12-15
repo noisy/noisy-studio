@@ -1,3 +1,4 @@
+import { intentStory } from "../../storybook/intent.fixture";
 import type { Meta, StoryObj } from "@storybook/vue3";
 import { resetScenario, setTaskProgressFixture } from "../../storybook/daemon.fixture";
 import type { DaemonStatus } from "../../types";
@@ -32,3 +33,6 @@ export const Open: StoryObj<typeof TaskReview> = {
     return { components: { TaskReview }, setup: () => ({ target: review, status }), template: `<TaskReview :target="target" :status="status" :offline="false" :utterances="[]" />` };
   },
 };
+
+export const Pending = { ...Open, decorators: [intentStory("pending")] };
+export const Refused = { ...Open, decorators: [intentStory("refused")] };

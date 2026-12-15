@@ -23,7 +23,7 @@ async function post(path: string, body: object): Promise<void> {
 async function postJson<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
   const init = { method: "POST", body: JSON.stringify(body) };
   const response = await fetch(path, signal ? { ...init, signal } : init);
-  if (!response.ok) throw new Error(`POST ${path} → HTTP ${response.status}`);
+  if (!response.ok) throw Object.assign(new Error(`POST ${path} → HTTP ${response.status}`), { status: response.status });
   return response.json() as Promise<T>;
 }
 
@@ -99,8 +99,8 @@ export function setMode(mode: "batch" | "live"): Promise<void> {
   return post("/mode", { mode });
 }
 
-export function setSettings(patch: SettingsPatch): Promise<void> {
-  return post("/settings", patch);
+export function setSettings(patch: SettingsPatch): Promise<SettingsPatch & { hotkey_problems?: HotkeyState["problems"] }> {
+  return postJson("/settings", patch);
 }
 
 export async function getDevices(): Promise<InputDevice[]> {
@@ -169,8 +169,9 @@ export function setRealtime(agent: string, on: boolean): Promise<void> {
 }
 
 /** Take a brief back out of the conversation's real-time context (and its next sessions'). */
-export function forgetRealtimeContext(agent: string, id: string): Promise<void> {
-  return post("/realtime/context/forget", { agent, id });
+export async function forgetRealtimeContext(agent: string, id: string): Promise<void> {
+  const result = await postJson<{ forgotten: boolean }>("/realtime/context/forget", { agent, id });
+  if (!result.forgotten) throw new Error("The brief could not be removed.");
 }
 
 /** "Keep open": an unused live session about to close starts its time over. */
@@ -184,8 +185,9 @@ export async function setCharacter(patch: Partial<Character> & { agent?: string 
 }
 
 /** Renew (held=true) or release (held=false) the push-to-talk lease. */
-export function setPtt(held: boolean): Promise<void> {
-  return post("/ptt", { held });
+export async function setPtt(held: boolean): Promise<void> {
+  const result = await postJson<{ held: boolean }>("/ptt", { held });
+  if (result.held !== held) throw new Error("The microphone hold changed. Try again.");
 }
 
 /** Transport pause for SYSTEM-speaker playback: freezes the daemon's
@@ -199,8 +201,8 @@ export function scheduleShutdown(delaySeconds = 300): Promise<{ shutdown_at: num
   return postJson<{ shutdown_at: number }>("/shutdown", { delay_seconds: delaySeconds });
 }
 
-export function postponeShutdown(seconds = 60): Promise<void> {
-  return post("/shutdown-postpone", { seconds });
+export function postponeShutdown(seconds = 60): Promise<{ shutdown_at: number }> {
+  return postJson("/shutdown-postpone", { seconds });
 }
 
 export function cancelShutdown(): Promise<void> {
@@ -231,20 +233,21 @@ export function sendConversationMessage(agent: string, text: string): Promise<{ 
 }
 
 /** Recall a transcript that still waits in the queue (AWAITING CLAUDE). */
-export function cancelTranscript(utteranceId: number): Promise<void> {
-  return post("/cancel", { utterance_id: utteranceId });
+export async function cancelTranscript(utteranceId: number): Promise<void> {
+  const result = await postJson<{ cancelled: boolean }>("/cancel", { utterance_id: utteranceId });
+  if (!result.cancelled) throw new Error("This transcript can no longer be recalled.");
 }
 
 /** Replay a spoken message: no new card in the log, the user's click
  * outranks whatever is playing, and source_id ties the playback back to
  * the original bubble (so it can offer STOP while playing). */
-export function speakText(
+export async function speakText(
   text: string,
   sourceId: number,
   agent?: string,
   options?: { interrupt?: boolean },
 ): Promise<void> {
-  return post("/speak", {
+  const result = await postJson<{ skipped?: boolean }>("/speak", {
     text,
     wait: false,
     card: false,
@@ -254,11 +257,8 @@ export function speakText(
     source_id: sourceId,
     ...(agent ? { agent } : {}),
   });
-}
-
-/** Stop whatever is on the speakers; queued speech continues on its own. */
-export function stopPlayback(): Promise<void> {
-  return post("/interrupt", {});
+  // Marked, so a batch can count the message as on its way and go on.
+  if (result.skipped) throw Object.assign(new Error("This message is already queued or playing."), { skipped: true });
 }
 
 /** Voice-provider switching (issues #36/#37): the catalog describes every

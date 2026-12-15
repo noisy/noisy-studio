@@ -15,8 +15,11 @@ const SNAPSHOT_MS = 300; // the daemon pushes at least once a second, often fast
 export const Content: StoryObj = {
   render: () => ({
     components: { CharacterReadout },
-    setup: () => ({ character }),
-    template: `<div style="max-width:330px"><CharacterReadout :character="character" /></div>`,
+    setup: () => {
+      const current = ref(character);
+      return { current, edit: (patch: Partial<Character>) => { current.value = { ...current.value, ...patch }; } };
+    },
+    template: `<div style="max-width:330px"><CharacterReadout :character="current" @change="edit" /></div>`,
   }),
 };
 

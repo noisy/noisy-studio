@@ -1,3 +1,4 @@
+import { intentStory } from "../storybook/intent.fixture";
 import type { Meta, StoryObj } from "@storybook/vue3";
 import "../styles/dashboard.css";
 import TextComposer from "./TextComposer.vue";
@@ -36,3 +37,16 @@ export const Offline: Story = {
     return { components: { TextComposer }, template: `<main class="hud" style="height:auto;padding:20px"><TextComposer agent="story-offline" disabled /></main>` };
   },
 };
+
+const clickSend = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  canvasElement.querySelector<HTMLButtonElement>(".send")?.click();
+};
+export const Pending = { ...OpenWithDraft, decorators: [intentStory("pending")] };
+/** Sent while offline: the form says so and keeps the text. The corner
+ * notice stays quiet - an inline failure is not repeated there. */
+export const Refused = { ...OpenWithDraft, decorators: [intentStory("refused")], play: clickSend };
+// The draft remains in the field until the voice service answers.
+export const SendingWithDraft = { ...Pending, play: clickSend };
+/** Accepted (the daemon returned its id) but no snapshot shows it yet: the
+ * draft is cleared so a resend cannot duplicate it, and the note is amber. */
+export const Unconfirmed = { ...OpenWithDraft, decorators: [intentStory("unconfirmed")], play: clickSend };

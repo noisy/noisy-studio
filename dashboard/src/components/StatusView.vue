@@ -3,7 +3,11 @@
 // demand. Speech to text is a MATRIX - recordings down, pipelines across,
 // compact PASS/FAIL chips in the cells. Detail (transcript + word diff)
 // appears only where something is red: green needs no explanation.
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+
+import { useIntentRequest } from "../composables/useIntents";
+const command = useIntentRequest();
+const loadError = ref("");
 
 interface SpeechTest {
   file: string;
@@ -19,12 +23,16 @@ interface RunResult {
   diff?: string;
   ms?: number;
 }
-type CellState = { running: boolean; result: RunResult | null };
+type CellState = { running: boolean; queued?: boolean; result: RunResult | null };
 
 const engine = ref("");
 const tests = ref<SpeechTest[]>([]);
 const cells = ref<Record<string, CellState>>({});
 const PIPELINES = ["batch", "live"] as const;
+// RUN ALL sends this many at once. Each run's time limit starts when it is
+// sent, and the browser holds only about six requests per host - firing
+// every run at once timed out the ones it held back, and starved /status.
+const RUN_ALL_AT_ONCE = 3;
 
 const key = (file: string, path: string) => `${file}|${path}`;
 
@@ -56,11 +64,20 @@ function diffLines(expected: string, actual: string): { exp: Seg[]; act: Seg[] }
   return { exp, act };
 }
 const cell = (file: string, path: string) => cells.value[key(file, path)];
+// One RUN ALL at a time: a second batch would start its own workers and pass the limit.
+const running = computed(() => Object.values(cells.value).some(c => c.running));
 
 async function refresh() {
-  const data = await fetch("/tests/speech").then((r) => r.json());
-  engine.value = data.engine ?? "";
-  tests.value = data.tests ?? [];
+  try {
+    const response = await fetch("/tests/speech");
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    engine.value = data.engine ?? "";
+    tests.value = data.tests ?? [];
+    loadError.value = "";
+  } catch {
+    loadError.value = "Could not load recordings. Check the connection.";
+  }
 }
 onMounted(refresh);
 
@@ -68,20 +85,30 @@ async function runOne(file: string, path: string) {
   cells.value[key(file, path)] = { running: true, result: null };
   let result: RunResult;
   try {
-    result = await fetch("/tests/speech/run", {
-      method: "POST",
-      body: JSON.stringify({ file, path }),
-    }).then((r) => r.json());
+    result = await command(key(file, path), async () => {
+      const response = await fetch("/tests/speech/run", {
+        method: "POST",
+        body: JSON.stringify({ file, path }),
+      });
+      if (!response.ok) throw new Error("Speech test refused. Check the connection.");
+      return response.json();
+    });
   } catch (error) {
-    result = { error: String(error) };
+    result = { error: error instanceof Error ? error.message : String(error) };
   }
   cells.value[key(file, path)] = { running: false, result };
 }
 
-/** All recordings, both pipelines, at once - parallelism is the point. */
-function runAll() {
-  for (const t of tests.value)
-    for (const p of PIPELINES) void runOne(t.file, p);
+/** All recordings, both pipelines, a few at a time. Every cell is claimed
+ *  (queued) at the click, so a second RUN ALL cannot enqueue it twice. */
+async function runAll() {
+  const queue = tests.value.flatMap(t => PIPELINES.map(p => [t.file, p] as const))
+    .filter(([file, p]) => !cell(file, p)?.running);
+  for (const [file, p] of queue) cells.value[key(file, p)] = { running: true, queued: true, result: null };
+  async function worker() {
+    for (let next = queue.shift(); next; next = queue.shift()) await runOne(...next);
+  }
+  await Promise.all(Array.from({ length: RUN_ALL_AT_ONCE }, worker));
 }
 
 /** A row needs its detail block only when something on it went wrong. */
@@ -100,9 +127,10 @@ function failures(file: string) {
       <header class="sec-head">
         <h2>Speech to text</h2>
         <span class="meta">{{ engine }} · {{ tests.length }} recordings</span>
-        <button :disabled="!tests.length" @click="runAll">RUN ALL</button>
+        <button :disabled="!tests.length || running" @click="runAll">RUN ALL</button>
       </header>
-      <p v-if="!tests.length" class="meta">
+      <p v-if="loadError" role="alert">{{ loadError }} <button @click="refresh">Retry</button></p>
+      <p v-else-if="!tests.length" class="meta">
         No recordings archived yet - speak to the daemon first.
       </p>
       <table v-else>
@@ -120,7 +148,8 @@ function failures(file: string) {
                 <span class="meta"> · {{ t.seconds }}s</span>
               </td>
               <td v-for="p in PIPELINES" :key="p" class="pipe-col">
-                <span v-if="cell(t.file, p)?.running" class="running">…</span>
+                <span v-if="cell(t.file, p)?.queued" class="meta">queued</span>
+                <span v-else-if="cell(t.file, p)?.running" class="running">…</span>
                 <template v-else-if="cell(t.file, p)?.result">
                   <span v-if="cell(t.file, p)!.result!.error" class="chip bad">✗ ERR</span>
                   <span v-else-if="cell(t.file, p)!.result!.ok === false" class="chip bad">

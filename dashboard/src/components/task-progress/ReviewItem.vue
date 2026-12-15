@@ -4,18 +4,19 @@ import { reviewTask } from '../../api/client';
 import { reviewTargetUrl } from './reviewPage';
 import type { ReportedTask } from './types';
 import TaskTitle from './TaskTitle.vue';
+import { useIntentRequest } from "../../composables/useIntents";
+const command = useIntentRequest();
 const props = defineProps<{ agent: string; task: ReportedTask; threadLabel?: string; offline: boolean }>();
 const emit = defineEmits<{ reviewed: [] }>();
 const busy = ref(false), error = ref('');
-const savedState = ref<ReportedTask['review_state']>();
-const state = computed(() => savedState.value ?? props.task.review_state);
+const state = computed(() => props.task.review_state);
 const href = computed(() => reviewTargetUrl(props.agent, props.task));
 async function save(action: 'opened' | 'approve' | 'reject') {
   busy.value = true;
   error.value = '';
   try {
-    await reviewTask(props.agent, props.task.report.task_id, props.task.report.revision, action);
-    savedState.value = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'opened';
+    const { task_id, revision } = props.task.report;
+    await command("Task review", () => reviewTask(props.agent, task_id, revision, action));
     emit('reviewed');
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : 'Review could not be saved';

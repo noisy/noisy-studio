@@ -1,13 +1,22 @@
+import { useIntentRequest } from './useIntents';
 import { onUnmounted, ref } from 'vue';
 
 /** A bounded sample from the daemon's native microphone, never the renderer. */
 export function useSpeechSample(onSample: (wav: string) => Promise<void>) {
+  const command = useIntentRequest();
   const recording = ref(false);
   const error = ref('');
   let identifier = '';
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  async function request(action: string, id = '') {
+  function request(action: string, id = '') {
+    return command(`Microphone sample · ${action}`, () => send(action, id));
+  }
+  async function cancelSample(id: string) {
+    try { await request('cancel', id); }
+    catch { error.value = 'Could not cancel the microphone sample. Check the connection.'; }
+  }
+  async function send(action: string, id: string) {
     const response = await fetch('/speech-settings/sample', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action, id}),
     });
@@ -18,14 +27,14 @@ export function useSpeechSample(onSample: (wav: string) => Promise<void>) {
   function cancel() {
     generation++; clearTimeout(timer); recording.value = false;
     const id = identifier; identifier = '';
-    return id ? request('cancel', id).catch(() => {}) : Promise.resolve();
+    return id ? cancelSample(id) : Promise.resolve();
   }
   async function start() {
     const cancelled = cancel(); error.value = ''; const current = generation;
     await cancelled;
     if (current !== generation) return;
     const result = await request('start');
-    if (current !== generation) { void request('cancel', result.id).catch(() => {}); return; }
+    if (current !== generation) { void cancelSample(result.id); return; }
     identifier = result.id; recording.value = true;
     timer = setTimeout(() => { void finish(); }, 15000);
   }

@@ -13,11 +13,11 @@ const MAX_TERMS = 100;
 const MAX_CHARS = 50;
 const MAX_WIDTH = 680;
 
-const { status } = useDaemonState();
+const { status, intents } = useDaemonState();
 const saved = computed(() => status.value?.keyterms ?? []);
 const text = ref(saved.value.join("\n"));
 const dirty = ref(false);
-const saving = ref(false);
+const saving = computed(() => intents.hasPrefix("keyterms"));
 const failed = ref(false);
 // While you edit, a poll never rewrites the box (the same lesson as the sliders).
 watch(saved, (terms) => { if (!dirty.value) text.value = terms.join("\n"); });
@@ -28,16 +28,25 @@ const repeated = computed(() => lines.value.filter((term, i) => lines.value.find
 const countLabel = computed(() => `${lines.value.length} of ${MAX_TERMS}`);
 
 async function save() {
-  saving.value = true;
+  const draft = text.value;
+  let terms = lines.value;
+  dirty.value = false;
   failed.value = false;
-  try {
-    await setSettings({ keyterms: lines.value });
-    dirty.value = false;
-  } catch {
-    failed.value = true;
-  } finally {
-    saving.value = false;
-  }
+  const ok = await intents.run({
+    key: "keyterms", label: "Key terms", policy: "queue", kind: "preference_error",
+    preview: () => ({ keyterms: terms }),
+    send: async () => {
+      const result = await setSettings({ keyterms: terms });
+      terms = result.keyterms ?? terms; // the daemon trims and deduplicates
+    },
+    confirms: s => JSON.stringify(s.keyterms) === JSON.stringify(terms),
+    onFailure: () => {
+      failed.value = true;
+      if (!dirty.value) text.value = draft;
+      dirty.value = true;
+    },
+  });
+  if (ok && !dirty.value) text.value = saved.value.join("\n");
 }
 </script>
 
@@ -52,7 +61,7 @@ async function save() {
     <textarea v-model="text" rows="6" aria-label="Key terms, one per line" placeholder="merge request&#10;Kubernetes" @input="dirty = true; failed = false" />
     <div class="row">
       <span class="count" :class="{ over: lines.length > MAX_TERMS }">{{ countLabel }}</span>
-      <button type="button" :disabled="!dirty || saving" @click="save">{{ saving ? "Saving…" : "Save" }}</button>
+      <button type="button" :disabled="!dirty" @click="save">{{ saving && !dirty ? "Saving…" : "Save" }}</button>
     </div>
     <p v-if="tooLong.length" class="notice">Over {{ MAX_CHARS }} characters, so not kept: {{ tooLong.join(", ") }}</p>
     <p v-if="repeated.length" class="notice">Already on the list, kept once: {{ repeated.join(", ") }}</p>

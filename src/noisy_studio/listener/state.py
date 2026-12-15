@@ -2218,6 +2218,7 @@ class ListenerState:
                 "recording_abort_pending": bool(self._recording_abort_reason),
                 "claude_speaking": self._speaking_clip_id is not None or external,
                 "playing_utterance_id": self._playing_utterance_id,
+                "playback_paused": self._playback_paused,
                 "speaking_agents": self._speaking_agents_locked(),
                 "detection_mode": self._detection_mode,
                 "ptt_held": held,
