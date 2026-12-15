@@ -351,7 +351,7 @@ def test_a_long_backlog_has_its_newest_ready_and_renders_its_oldest_on_demand(st
         [card["text"] for card in cards], [], ["Message 0."])
 
 
-def test_messages_overtaken_by_a_full_cap_before_their_turn_are_not_paid_for(state, fake_tts, speakers):
+def test_after_a_burst_the_freshest_is_rendered_first_and_the_overtaken_are_not_paid_for(state, fake_tts, speakers):
     release = fake_tts.gate("Live answer.")
     live = speech.submit(state, "Live answer.", agent="a1")
     assert fake_tts.wait_started("Live answer.")
@@ -363,7 +363,7 @@ def test_messages_overtaken_by_a_full_cap_before_their_turn_are_not_paid_for(sta
     live.result(timeout=5)
     _drain(state)
 
-    assert fake_tts.rendered == ["Live answer."] + [f"Message {n}." for n in range(2, CAP + 2)]
+    assert fake_tts.rendered == ["Live answer."] + [f"Message {n}." for n in reversed(range(2, CAP + 2))]
 
 
 @pytest.fixture
@@ -390,7 +390,7 @@ def test_a_busy_conversation_never_pushes_out_what_another_has_ready(
     for card in waiting:
         _replay(state, card)
 
-    assert [text for text in fake_tts.rendered if text.startswith("Quiet")] == ["Quiet 0.", "Quiet 1.", "Quiet 2."]
+    assert sorted(text for text in fake_tts.rendered if text.startswith("Quiet")) == ["Quiet 0.", "Quiet 1.", "Quiet 2."]
 
 
 def test_an_abandoned_message_makes_room_once_the_cache_is_full(state, small_disk, fake_tts, speakers):

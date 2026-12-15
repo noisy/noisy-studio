@@ -38,12 +38,12 @@ from noisy_studio.providers.base import SynthesizedAudio
 
 # A conversation unheard this long stops being rendered ahead: an agent
 # working for a month in a thread nobody listens to must not keep paying for
-# TTS. Code only, no setting (Krzysztof, 2026-12-15).
+# TTS. Code only, no setting: an owner decision.
 PRESYNTH_IDLE_CUTOFF_SECONDS = 24 * 3600
 # How many waiting messages of one conversation keep a clip ready: its newest
-# ones. "Paradoxically, I mostly need the freshest ones" (Krzysztof,
-# 2026-12-15). The audio cache keeps 100 clips on disk for everyone, so a
-# longer backlog gives up its own oldest clip, never another conversation's.
+# ones, because those are what gets listened to first. The audio cache keeps
+# 100 clips on disk for everyone, so a longer backlog gives up its own oldest
+# clip, never another conversation's.
 PRESYNTH_MAX_WAITING_PER_CONVERSATION = 10
 # Only a parked card still needs audio. A card waiting for its real-time
 # session ("holding") is voiced by the real-time model; it gets audio only if
@@ -181,9 +181,10 @@ class Renders:
 
 
 class AheadWorker:
-    """One background thread rendering parked cards, oldest first, one at a
+    """One background thread rendering parked cards, newest first, one at a
     time, only while `is_idle()` says the live pipeline has nothing to do.
-    No thread until the first job."""
+    After a burst the freshest message is therefore ready first. No thread
+    until the first job."""
 
     def __init__(
         self,
@@ -267,7 +268,7 @@ class AheadWorker:
                     return
                 if not self._jobs:
                     continue
-                card_id, job = self._jobs.popleft()
+                card_id, job = self._jobs.pop()
                 self._busy = True
             try:
                 job()
