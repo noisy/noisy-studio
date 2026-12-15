@@ -4,73 +4,85 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 
 „Naprawione” znaczy: jest commit na main i zachowanie widać dziś w kodzie albo w teście. Paczka D to przypadki, gdzie dowód był niepełny. Po sprawdzeniu dwa przeszły do A, osiem do K, a trzy zostają w D jako zawężone.
 
-## Paczka A · zamknąć jako naprawione (32)
+## Stan na GitHubie · 15 grudnia, po zamknięciu
+
+Decyzja 1 zapadła na tak. Zamknąłem 39 issues i 3 PR-y. Każde zamknięcie ma komentarz z powodem, commitem i miejscem w kodzie albo w teście. Przed zamknięciem sprawdziłem każde issue z osobna na `54c01d67`, łącznie z listami kontrolnymi.
+
+- Paczka A: 27 z 32 zamkniętych jako naprawione. Zostają #27, #40, #77, #217 i #218, bo są zrobione tylko w części. Powód jest w wierszu.
+- Paczka B: zamknięte #23 (duplikat #112) i #86 (duplikat #84; listę kandydatów przeniosłem do #84). #71 zamknięte jako zrobione, bo większość weszła, a reszta jest w #79. #156 zostaje, bo to nie duplikat #172.
+- Paczka C: wszystkie 6 zamknięte. #30 jako zrobione, a nie nieaktualne, bo obie jego połowy weszły w `ea7f4a63`.
+- Paczka L: zamknięte #208, #215 i #216 po poprawkach z 15 grudnia.
+- PR-y #90, #103 i #174 zamknięte bez usuwania gałęzi. Dla #174 sprawdziłem `git patch-id --stable` obu par.
+- Żadnego issue nie pominąłem z powodu niewypchniętego commita: wszystkie cytowane commity są na `origin/main`.
+- Otwartych issues jest teraz 76.
+
+## Paczka A · zamknąć jako naprawione (32: 27 zamkniętych, 5 zostaje)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
-| #27 | Cancel an utterance WHILE still speaking / transcribing (not only i… | naprawione | klawisz „scratch” przerywa nagranie w trakcie: `e705d943`, `d9ac5fdb`; `state.py:2091` |  |
-| #28 | Floating always-on-top companion widget (non-rectangular voice bubble) | naprawione | `8ae491b8` (widget podpięty do daemona i pływający); widget jest w `desktop/main.js` |  |
-| #40 | Spoken messages are delivered to the wrong session, and not to the … | naprawione | `e0c55dd4` (kontrakt harness, adaptery); komentarz statusowy z 2026-09-13 potwierdza przyczynę |  |
-| #41 | Input device selection resets to browser tab after any hardware change | naprawione | `55af4462` |  |
-| #43 | Solo an agent: silence every other agent while focusing on one | naprawione | `bc5e220b` (Focus mode), `a7cf4f4d` (przełącznik Focus | ADHD) |  |
-| #49 | Per-agent push-to-talk hotkeys (up to 3 agents) | naprawione | klawisze rozmowy per karta: `e705d943` (#104); `listener/talk_keys.py` |  |
-| #50 | Hotkey picker: capture the actual keypress instead of a fixed dropdown | naprawione | przechwytywanie dowolnego akordu: `e705d943`, `fac2bf51`; `useKeyCapture.ts` |  |
-| #54 | New agents get duplicate voices and avatars - the claim ledger is n… | naprawione | `01192c8a`, `0a56d2fa`; `test_listener_state.py:501` |  |
-| #61 | Interrupting the agent's speech leaves the microphone dead - record… | naprawione | `0174eb01` |  |
-| #64 | Push-to-talk must interrupt the agent - pressing the key while it s… | naprawione | `0174eb01` |  |
-| #73 | Dashboard: one WebSocket state stream from the daemon, /status.conv… | naprawione | `f062dce2`; `listener/state_stream.py`, PR #211 i #213 |  |
-| #76 | Pending voice messages are lost on daemon restart | naprawione | `1931c003`, PR #188; `test_history_recovery.py` |  |
-| #77 | Phase 6: remove Docker plumbing from the repo (3.0 is native-only) | naprawione | `dd9430fe`; `git grep -il docker` w src, hooks, desktop, scripts, .github zwraca zero |  |
-| #80 | Rebrand Noisy Coding to Noisy Studio; audit compatibility and defer… | naprawione | `d97bad44` (PR #89). Otwarty PR #90 jest przez to zbędny |  |
-| #94 | Desktop build: bundle the offline speech engine (uv sync --extra lo… | naprawione | sprawdzenie w wydaniu: `--check-local-engine` (`6557710`); brakujące pliki silnika w paczce (`0b4fdd3`) i phonemizer ≥ 3.5 dla espeak-ng (`9f3856e`); `tests/unit/test_listener_entry.py` |  |
-| #95 | Sign and notarize the macOS app (Developer ID) so downloads open wi… | naprawione | `a943daf6`; wydania są podpisane i notaryzowane |  |
-| #96 | Desktop: loading screen still has the old styling and leaks 'starti… | naprawione | `faab48b4`; `Splash.vue` ze story |  |
-| #97 | Desktop: ask for the input-monitoring (keystrokes) permission only … | naprawione | `43b55e61`, `28e2af7e`; `daemon.py:409` („Boot never prompts”) |  |
-| #98 | Desktop: wrong icon in System Settings > Privacy & Security (generi… | naprawione | `76dd4c7a` |  |
-| #100 | Packaged daemon reports version "dev" - package metadata not bundle… | naprawione | `89480e7d`; build wydania sprawdza wersję |  |
-| #101 | Closing the last tab leaves a tab-less conversation window | naprawione | `f4e0f4d0` |  |
-| #104 | Settings: a Hotkeys tab with press-to-capture keys, collision check… | naprawione | `e705d943` … `d9ac5fdb` (10 commitów); `HotkeysSettings.vue` |  |
-| #117 | Research: prove Claude inbox socket delivery before replacing voice… | naprawione | badanie zakończone wdrożeniem: `8f2aadf7` (#120) |  |
-| #119 | Refactor agent provider interface: keep hook and transport details … | naprawione | `c95e026e`; `docs/agent-provider-boundary.md`, `harness/provider.py` |  |
-| #120 | Use socket delivery inside the Claude provider; retain disabled hoo… | naprawione | z paczki D. Cel osiągnięty innym projektem: socket tylko budzi sesję, mowę odbiera hook (`bbf88493`, `agent_provider.py:16`, `test_claude_hook_wake.py:43`). Odbiór przez hook potwierdza dostarczenie (`agent_provider.py:48-50`), więc „sent unconfirmed” już nie wisi |  |
-| #131 | Messages show ‘delivery unknown’ even after Claude receives and ans… | naprawione | `849b5108`; `test_delivery_acknowledgement.py` |  |
-| #141 | Tray menu: 'Show widget' hides the widget and opening the menu re-s… | naprawione | `desktop/main.js:576-581`: na macOS klik w ikonę już nie pokazuje widgetu; etykieta zależy od `widget.isShown()` (`:439`) |  |
-| #172 | Dashboard task-progress panel: overview of all agents' tasks + deta… | naprawione | z paczki D. Zakresem issue były projekty w Storybooku. Wszystkie są w Labie: przegląd, szczegóły, wariant łączony, motywy, wąski ekran, stany i Review (`fd523ee2` … `1d885b3a`, `lab/task-progress`). Potem panel zbudowano i podłączono (`01d4fa66`, `App.vue:417` i `:502`). Globalnie pokazuje tylko „Ready for review” (`TaskProgressPanel.vue:41`); pełny przegląd postępu to ewentualnie nowe issue |  |
-| #175 | Live transcript appends a repeated chunk to long utterances (audio … | naprawione | `799cb014` (2026-12-08), sprawdzone na trzech archiwalnych nagraniach z powtórzeniem |  |
-| #214 | A lost external speaking update can leave the turn and graceful shu… | naprawione | zewnętrzne `/speaking` wygasa po 60 s, wstrzymany klip nie blokuje restartu, pauza pod blokadą stanu (merge `9c325c5`); testy w `test_playback_pause.py`, `test_audio_runtime.py` |  |
-| #217 | A shutdown exception can leave a running daemon that rejects every … | naprawione | jedna ścieżka wyjścia `_exit_daemon` z budżetem czasu (merge `b17ae22`); `tests/unit/test_daemon_exit.py` |  |
-| #218 | Quitting the desktop app can lose recently accepted speech before t… | naprawione | obsługa SIGTERM z zapisem, aplikacja czeka na wyjście demona (`desktop/daemon-stop.js`, merge `b17ae22`); test z prawdziwym procesem w `test_daemon_exit.py` |  |
-## Paczka B · zamknąć jako duplikat (4)
+| #27 | Cancel an utterance WHILE still speaking / transcribing (not only i… | **zostaje otwarte**, zrobione w części | klawisz „scratch” przerywa nagranie w trakcie: `e705d943`, `d9ac5fdb`; `state.py:2091`. **Nie zamknięte.** Klawisz (wprowadzony w `ea7f4a63`) przerywa nagranie. W dashboardzie nie ma jednak ✕ w trakcie nagrania i transkrypcji, a anulowanie po końcu nagrania, gdy trwa jeszcze rozpoznawanie, przepada. |  |
+| #28 | Floating always-on-top companion widget (non-rectangular voice bubble) | naprawione · **zamknięte** | `8ae491b8` (widget podpięty do daemona i pływający); widget jest w `desktop/main.js`. Natywne pływające okno: `efcb602a`. |  |
+| #40 | Spoken messages are delivered to the wrong session, and not to the … | **zostaje otwarte**, zrobione w części | `e0c55dd4` (kontrakt harness, adaptery); komentarz statusowy z 2026-09-13 potwierdza przyczynę. **Nie zamknięte.** Routing i potwierdzenie „delivered to <tab>” są (`e0c55dd4` … `8e185cf8`; `dce7891` z komentarza w issue nie istnieje na main). Tekst wstrzykiwany do sesji nadal nie podaje adresata (punkt 3 issue). |  |
+| #41 | Input device selection resets to browser tab after any hardware change | naprawione · **zamknięte** | `55af4462`. Świeża lista urządzeń: `97082713`, `6fde195a`. Komentarz przy zamknięciu mówi, że testu na sprzęcie (odpięcie i podpięcie) nikt nie zapisał. |  |
+| #43 | Solo an agent: silence every other agent while focusing on one | naprawione · **zamknięte** | `bc5e220b` (Focus mode), `a7cf4f4d` (przełącznik Focus | ADHD) |  |
+| #49 | Per-agent push-to-talk hotkeys (up to 3 agents) | naprawione · **zamknięte** | klawisze rozmowy per karta: `e705d943` (#104); `listener/talk_keys.py`. Klawisze rozmowy (`93cc1362`, `01e49dd2`) działają jak przełącznik, zgodnie ze specyfikacją #104. Trzymania per agent nie ma; komentarz przy zamknięciu to mówi. |  |
+| #50 | Hotkey picker: capture the actual keypress instead of a fixed dropdown | naprawione · **zamknięte** | przechwytywanie dowolnego akordu: `e705d943`, `fac2bf51`; `useKeyCapture.ts` |  |
+| #54 | New agents get duplicate voices and avatars - the claim ledger is n… | naprawione · **zamknięte** | `01192c8a`, `0a56d2fa`; `test_listener_state.py:501` |  |
+| #61 | Interrupting the agent's speech leaves the microphone dead - record… | naprawione · **zamknięte** | `0174eb01` |  |
+| #64 | Push-to-talk must interrupt the agent - pressing the key while it s… | naprawione · **zamknięte** | `0174eb01` |  |
+| #73 | Dashboard: one WebSocket state stream from the daemon, /status.conv… | naprawione · **zamknięte** | `f062dce2`; `listener/state_stream.py`, PR #211 i #213 |  |
+| #76 | Pending voice messages are lost on daemon restart | naprawione · **zamknięte** | `1931c003`, PR #188; `test_history_recovery.py` |  |
+| #77 | Phase 6: remove Docker plumbing from the repo (3.0 is native-only) | **zostaje otwarte**, zrobione w części | `dd9430fe`; `git grep -il docker` w src, hooks, desktop, scripts, .github zwraca zero. **Nie zamknięte.** Dockera już nie ma (`8ab9ee57`, `1bdeca87`, `623ae093`, `a660c7b5`, `dd9430fe`). W `hooks/` leżą jednak stare skrypty hooków (`stop.py`, `post_tool_use.py` i inne). Żaden manifest ich nie wskazuje, ale issue każe je usunąć dopiero po zamrożonej kopii hooków, a dla Codexa to wciąż #72. |  |
+| #80 | Rebrand Noisy Coding to Noisy Studio; audit compatibility and defer… | naprawione · **zamknięte** | `d97bad44` (PR #89). Otwarty PR #90 jest przez to zbędny. Poprawka: PR #89 to merge `0348f844`, a `d97bad44` to późniejszy commit na main. |  |
+| #94 | Desktop build: bundle the offline speech engine (uv sync --extra lo… | naprawione · **zamknięte** | sprawdzenie w wydaniu: `--check-local-engine` (`6557710`); brakujące pliki silnika w paczce (`0b4fdd3`) i phonemizer ≥ 3.5 dla espeak-ng (`9f3856e`); `tests/unit/test_listener_entry.py` |  |
+| #95 | Sign and notarize the macOS app (Developer ID) so downloads open wi… | naprawione · **zamknięte** | `a943daf6`; wydania są podpisane i notaryzowane |  |
+| #96 | Desktop: loading screen still has the old styling and leaks 'starti… | naprawione · **zamknięte** | `faab48b4`; `Splash.vue` ze story |  |
+| #97 | Desktop: ask for the input-monitoring (keystrokes) permission only … | naprawione · **zamknięte** | `43b55e61`, `28e2af7e`; `daemon.py:409` („Boot never prompts”) |  |
+| #98 | Desktop: wrong icon in System Settings > Privacy & Security (generi… | naprawione · **zamknięte** | `76dd4c7a` |  |
+| #100 | Packaged daemon reports version "dev" - package metadata not bundle… | naprawione · **zamknięte** | `89480e7d`; build wydania sprawdza wersję |  |
+| #101 | Closing the last tab leaves a tab-less conversation window | naprawione · **zamknięte** | `f4e0f4d0` |  |
+| #104 | Settings: a Hotkeys tab with press-to-capture keys, collision check… | naprawione · **zamknięte** | `e705d943` … `d9ac5fdb` (10 commitów); `HotkeysSettings.vue` |  |
+| #117 | Research: prove Claude inbox socket delivery before replacing voice… | naprawione · **zamknięte** | badanie zakończone wdrożeniem: `8f2aadf7` (#120) |  |
+| #119 | Refactor agent provider interface: keep hook and transport details … | naprawione · **zamknięte** | `c95e026e`; `docs/agent-provider-boundary.md`, `harness/provider.py` |  |
+| #120 | Use socket delivery inside the Claude provider; retain disabled hoo… | naprawione · **zamknięte** | z paczki D. Cel osiągnięty innym projektem: socket tylko budzi sesję, mowę odbiera hook (`bbf88493`, `agent_provider.py:16`, `test_claude_hook_wake.py:43`). Odbiór przez hook potwierdza dostarczenie (`agent_provider.py:48-50`), więc „sent unconfirmed” już nie wisi |  |
+| #131 | Messages show ‘delivery unknown’ even after Claude receives and ans… | naprawione · **zamknięte** | `849b5108`; `test_delivery_acknowledgement.py`. Dziś działa ścieżka z `bbf88493`: odbiór przez hook oznacza mowę jako dostarczoną. `849b5108` działa już tylko w trybie socket. |  |
+| #141 | Tray menu: 'Show widget' hides the widget and opening the menu re-s… | naprawione · **zamknięte** | `desktop/main.js:576-581`: na macOS klik w ikonę już nie pokazuje widgetu; etykieta zależy od `widget.isShown()` (`:439`). Commit: `9f4ded07`. |  |
+| #172 | Dashboard task-progress panel: overview of all agents' tasks + deta… | naprawione · **zamknięte** | z paczki D. Zakresem issue były projekty w Storybooku. Wszystkie są w Labie: przegląd, szczegóły, wariant łączony, motywy, wąski ekran, stany i Review (`fd523ee2` … `1d885b3a`, `lab/task-progress`). Potem panel zbudowano i podłączono (`01d4fa66`, `App.vue:417` i `:502`). Globalnie pokazuje tylko „Ready for review” (`TaskProgressPanel.vue:41`); pełny przegląd postępu to ewentualnie nowe issue |  |
+| #175 | Live transcript appends a repeated chunk to long utterances (audio … | naprawione · **zamknięte** | `799cb014` (2026-12-08), sprawdzone na trzech archiwalnych nagraniach z powtórzeniem |  |
+| #214 | A lost external speaking update can leave the turn and graceful shu… | naprawione · **zamknięte** | zewnętrzne `/speaking` wygasa po 60 s, wstrzymany klip nie blokuje restartu, pauza pod blokadą stanu (merge `9c325c5`); testy w `test_playback_pause.py`, `test_audio_runtime.py` |  |
+| #217 | A shutdown exception can leave a running daemon that rejects every … | **zostaje otwarte**, zrobione w części | jedna ścieżka wyjścia `_exit_daemon` z budżetem czasu (merge `b17ae22`); `tests/unit/test_daemon_exit.py`. **Nie zamknięte, w issue komentarz z zakresem.** Brakuje testu ścieżki `finally` w `_run` z Ctrl+C i spóźnionym zgłoszeniem oraz testu z barierami, który pilnuje kolejności blokad (najpierw admission, potem stan). Psucie obu miejsc w kopii roboczej nie złamało żadnego testu. |  |
+| #218 | Quitting the desktop app can lose recently accepted speech before t… | **zostaje otwarte**, zrobione w części | obsługa SIGTERM z zapisem, aplikacja czeka na wyjście demona (`desktop/daemon-stop.js`, merge `b17ae22`); test z prawdziwym procesem w `test_daemon_exit.py`. **Nie zamknięte, w issue komentarz z zakresem.** Brakuje jawnych asercji, że po restarcie rozliczona karta zostaje rozliczona, a przywrócona karta nie gra drugi raz. |  |
+## Paczka B · zamknąć jako duplikat (4: 3 zamknięte, 1 zostaje)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
-| #23 | Clear one conversation's history from the dashboard, without ending… | duplikat | duplikat #112 (to samo: wyczyść jedną rozmowę, zostaw sesję); #112 jest nowszy i bez starych ścieżek |  |
-| #71 | Tabs: current conversations in the strip, closed ones in a history … | duplikat | wizja; część zrobiona wg komentarza z 2026-09-13, reszta to dokładnie #79 |  |
-| #86 | STT model candidates to evaluate (from chat, day 9) | duplikat | lista kandydatów do #84; przenieść jako komentarz do #84 |  |
-| #156 | Agent progress bar per conversation: self-reported estimate via a t… | duplikat | pasek postępu z samooceny agenta to zakres #172 (`report_task`, `01d4fa66`) |  |
+| #23 | Clear one conversation's history from the dashboard, without ending… | duplikat · **zamknięte** | duplikat #112 (to samo: wyczyść jedną rozmowę, zostaw sesję); #112 jest nowszy i bez starych ścieżek |  |
+| #71 | Tabs: current conversations in the strip, closed ones in a history … | **zamknięte jako zrobione** | wizja; część zrobiona wg komentarza z 2026-09-13, reszta to dokładnie #79. Poprawka po sprawdzeniu: większość weszła, więc zamknięte jako zrobione. Zamknięcie jako ukrycie (`2128b44f`), przeciąganie (`8443a4d5`), lista Settled z przywracaniem (`26783830`, `a2cf8108`). Reszta historii jest w #79. Wznowienia zakończonej sesji nikt nie śledzi. |  |
+| #86 | STT model candidates to evaluate (from chat, day 9) | duplikat · **zamknięte** | lista kandydatów do #84; przenieść jako komentarz do #84. Listę kandydatów przeniosłem komentarzem do #84. |  |
+| #156 | Agent progress bar per conversation: self-reported estimate via a t… | **zostaje otwarte**, to nie duplikat | pasek postępu z samooceny agenta to zakres #172 (`report_task`, `01d4fa66`). **Nie zamknięte.** #172 jest już zamknięte. Jest `report_task` (`161a903e`) i paski w szynie rozmowy, ale nie ma paska na karcie, przypomnienia od daemona ani automatycznego postępu z TaskCreate/TaskUpdate. |  |
 
-## Paczka C · zamknąć jako nieaktualne (6)
+## Paczka C · zamknąć jako nieaktualne (6: wszystkie zamknięte)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
-| #8 | Mobile companion UI (chat-first) as a second layout in the dashboar… | nieaktualne | zastąpione aplikacją Flutter (#170, `4bd1f703`). Stary `listener/mobile.py` + `mobile_server.py` ma 0% pokrycia | T7 |
-| #13 | Zero-restart first install: MCP launcher should speak MCP itself an… | nieaktualne | założenie: kontener Dockera i `mcp_exec.sh`. Oba usunięte w 3.0 |  |
-| #18 | Daemon detects plugin/container version skew and nudges about the m… | nieaktualne | założenie: wtyczka kontra kontener. Dziś aplikacja i wtyczka; rozjazd wersji należy do #146 |  |
-| #30 | Tab honesty: release the mic on mute (red recording dot) + dynamic … | nieaktualne | dashboard nie używa już `getUserMedia` (zero trafień); mikrofon należy do daemona |  |
-| #42 | Twitch follow notifications via EventSub (and why YouTube cannot do… | nieaktualne | dotyczy narzędzia czatu streama (`chatwatch.py`), którego nie ma w tym repo |  |
-| #75 | Harness adapter: claude-channel (push into an idle Claude session v… | nieaktualne | cel (budzenie bezczynnej sesji Claude bez long-pollingu) osiągnięty dostarczaniem przez socket: `8f2aadf7` |  |
+| #8 | Mobile companion UI (chat-first) as a second layout in the dashboar… | nieaktualne · **zamknięte** | zastąpione aplikacją Flutter (#170, `4bd1f703`). Stary `listener/mobile.py` + `mobile_server.py` ma 0% pokrycia. `mobile.py` i `mobile_server.py` nadal są w repo. | T7 |
+| #13 | Zero-restart first install: MCP launcher should speak MCP itself an… | nieaktualne · **zamknięte** | założenie: kontener Dockera i `mcp_exec.sh`. Oba usunięte w 3.0 |  |
+| #18 | Daemon detects plugin/container version skew and nudges about the m… | nieaktualne · **zamknięte** | założenie: wtyczka kontra kontener. Dziś aplikacja i wtyczka; rozjazd wersji należy do #146 |  |
+| #30 | Tab honesty: release the mic on mute (red recording dot) + dynamic … | **zamknięte jako zrobione** | dashboard nie używa już `getUserMedia` (zero trafień); mikrofon należy do daemona. Zamknięte jako zrobione: obie połowy weszły w `ea7f4a63`. Tytuł i favicon karty nadal ustawia `useTabStatus.ts`; mikrofon przeglądarki zniknął w `72a80514`. |  |
+| #42 | Twitch follow notifications via EventSub (and why YouTube cannot do… | nieaktualne · **zamknięte** | dotyczy narzędzia czatu streama (`chatwatch.py`), którego nie ma w tym repo |  |
+| #75 | Harness adapter: claude-channel (push into an idle Claude session v… | nieaktualne · **zamknięte** | cel (budzenie bezczynnej sesji Claude bez long-pollingu) osiągnięty dostarczaniem przez socket: `8f2aadf7`. Dziś socket tylko budzi sesję (`bbf88493`), a mowę nadal odbiera hook. |  |
 
-## Otwarte PR-y (5)
+## Otwarte PR-y (5: 3 zamknięte)
 
-Trzy do zamknięcia razem z paczką A, jeden do rebase, jeden zostaje. Konflikty z main sprawdziłem lokalnie przez `git merge-tree`.
+Trzy zamknięte 15 grudnia (gałęzie zostają), jeden do rebase, jeden zostaje. Konflikty z main sprawdziłem lokalnie przez `git merge-tree`.
 
 | PR | Tytuł | Zalecenie | Dowód |
 |---|---|---|---|
-| #90 | Complete technical rebrand with compatibility support and rollout r… | zamknąć | zastąpił go czysty rename w `d97bad44` (PR #89) |
-| #103 | fix(desktop): keep browser audio out of native app | zamknąć | dashboard nie używa już `getUserMedia` |
+| #90 | Complete technical rebrand with compatibility support and rollout r… | **zamknięty** | zastąpił go czysty rename w `d97bad44` (PR #89) |
+| #103 | fix(desktop): keep browser audio out of native app | **zamknięty** | dashboard nie używa już `getUserMedia` |
 | #130 | Add gradual Git quality hooks and matching CI/CD gates | rebase i review | teza 2 planuje #127 jako następny krok. PR jest 513 commitów za main i ma 7 plików w konflikcie: trzy workflowy, `README.md`, dwa testy integracyjne i `uv.lock`. `.quality-baseline.json` trzyma skróty plików z września, więc trzeba go wygenerować od nowa |
 | #140 | Add Grok as a hook harness beside Claude and Codex | zostawić | 468 commitów za main, 2 pliki w konflikcie (`hooks/_hook_flow.py`, `harness/hook_common.py`). Main nie ma harnessu Grok i żadne issue go nie śledzi. Komentarz z 22 września odkłada Groka na później. PR zmienia też `hooks/claude_hook.py`. Czy wraca, to decyzja produktowa, nie dowód |
-| #174 | fix: keep mic capture alive when PortAudio hangs on device loss | zamknąć | oba commity są już na main z tym samym patch-id: `6f9ca5ba` = `c9cfed19`, `c9eae55d` = `65905eb4` |
+| #174 | fix: keep mic capture alive when PortAudio hangs on device loss | **zamknięty** | oba commity są już na main z tym samym patch-id: `6f9ca5ba` = `c9cfed19`, `c9eae55d` = `65905eb4` |
 
 ## Paczka D · zawężone, zostają otwarte (3)
 
@@ -82,15 +94,15 @@ Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 i #172 przeszły do A, a #
 | #111 | Idle sessions go deaf after a daemon restart: the surviving Stop-ho… | zawężone | Zrobione dla Claude: po restarcie socket budzi bezczynną sesję bez nowego hooka (`3f5ca700`, `test_claude_restart_recovery.py:54`). **Zostaje:** Codex. Jego listener Stop dostaje po restarcie `stand_down` (`hook_gateway.py:193-194`), bo dzierżawa ginie przy wczytaniu (`conversations.py:496`). W `/events` jest tylko „deaf” po wygaśnięciu (`http_api.py:816`) |  |
 | #152 | Dashboard panel: agent provider usage vs plan limits per harness (C… | zawężone | Zrobione: daemon zbiera limity Claude i Codex (`eb8d79e3`, `http_api.py:580`, `docs/provider-usage.md`). Panel zbudowano, a 27 listopada zdjęto go z widoku, bo źle działał (`54252820`). **Zostaje:** decyzja, czy panel wraca; projekt czeka w `lab/provider-limits` |  |
 
-## Paczka L · wchodzi w tezy (5)
+## Paczka L · wchodzi w tezy (5: 3 zamknięte)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
 | #118 | First-run gate ('Welcome to Noisy Studio') is inline in App.vue wit… | aktualne | bramka pierwszego uruchomienia nadal inline w `App.vue:283`, bez story | T3 |
 | #127 | Configure Git hooks and CI quality gates: auto-fix, formatting, lin… | aktualne | brak hooków gita. PR #130 otwarty od 2026-09-20: 7 plików w konflikcie, baseline do odtworzenia (tabela PR-ów niżej) | T2 |
-| #208 | Capture follow-up: a cancelled turn or remote PTT can affect the ne… | aktualne | kolejność `/ptt` a przypisanie klipu (`http_api.py:1372`); powody anulowania | T1 |
-| #215 | Close the remaining regression coverage gaps from the audit reviews | aktualne | luki w testach regresji po audycie; brak limitu czasu w testach blokujących | T2 |
-| #216 | Stream follow-up: cover resync ordering and writer cleanup, and bou… | zawężone | zrobione: dwa testy priorytetowe i bench z writerem per klient (merge `aed6194`). Zostaje: termin wysyłki dla klienta, który nie czyta, log pierwszego nieudanego odświeżenia, przypadek dekodera w `stateStream.spec.ts` | T8 |
+| #208 | Capture follow-up: a cancelled turn or remote PTT can affect the ne… | **zamknięte** | kolejność `/ptt` a przypisanie klipu (`http_api.py:1372`); powody anulowania. Zamknięte: `1cc5ca93`, `d9dc3919`, `fb4f1dbf`, `16f31664` (merge `54c01d67`). | T1 |
+| #215 | Close the remaining regression coverage gaps from the audit reviews | **zamknięte** | luki w testach regresji po audycie; brak limitu czasu w testach blokujących. Zamknięte: testy i poprawki z merge `54c01d67`, limit czasu testów z `d37b40d1`. | T2 |
+| #216 | Stream follow-up: cover resync ordering and writer cleanup, and bou… | **zamknięte** | zrobione: dwa testy priorytetowe i bench z writerem per klient (merge `aed6194`). Zostaje: termin wysyłki dla klienta, który nie czyta, log pierwszego nieudanego odświeżenia, przypadek dekodera w `stateStream.spec.ts`. Potem weszła też reszta: termin wysyłki, log pierwszego nieudanego odświeżenia i przypadek dekodera (merge `b274755`). | T8 |
 
 ## Paczka K · aktualne, częściowo zrobione albo błąd (23)
 
