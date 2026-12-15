@@ -3,6 +3,7 @@ import type { CompanionAgent } from "../components/Companion.vue";
 import { orderAgents } from "../components/agentOrder";
 import { limitSettledHistory } from "../conversationCard";
 import { resolveTurn } from "../turn";
+import { conversationTimeline } from "./conversationTimeline";
 import { useConversationFeed } from "./useConversationFeed";
 import type { DaemonState } from "./useDaemonState";
 
@@ -14,8 +15,8 @@ type CompanionState = Pick<DaemonState, "status" | "offline" | "allUtterances" |
 /** The native window and browser PiP render the same live conversation. */
 export function useCompanionModel({ status, offline, allUtterances, character, viewedAgent }: CompanionState) {
   // Follow selection immediately, even before the next daemon snapshot.
-  const mine = computed(() => allUtterances.value.filter((u) => u.agent === viewedAgent.value));
-  const { cards } = useConversationFeed(mine);
+  const mine = computed(() => conversationTimeline(allUtterances.value, viewedAgent.value ?? undefined));
+  const { cards } = useConversationFeed(mine, status);
   const feed = computed(() => limitSettledHistory(cards.value, HISTORY_CARDS_SHOWN));
 
   const agents = computed<CompanionAgent[]>(() => {

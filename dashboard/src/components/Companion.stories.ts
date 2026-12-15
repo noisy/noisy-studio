@@ -316,3 +316,15 @@ export const DesktopBarWithHide: Story = {
     template: `<div style="width:420px"><Companion v-bind="args" /></div>`,
   }),
 };
+
+export const GuestAndDaemon: Story = {
+  args: {
+    waiting: 1,
+    feed: [
+      conversationCard({ ...voiceMessageStates.Delivered, role: "claude", status: "played",
+        speaker: "viewer", text: "Can we see the result?" }, undefined,
+        { speaker_colors: { viewer: "purple" }, speaker_labels: { viewer: "Chat · Rowan" } }),
+      conversationCard({ ...voiceMessageStates.Delivered, id: 2, role: "daemon", status: "queued", text: "" }),
+    ],
+  },
+};

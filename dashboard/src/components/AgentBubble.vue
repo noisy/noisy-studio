@@ -4,6 +4,8 @@ import { statusAllows } from "../machines/chat";
 import type { Utterance } from "../types";
 import Bubble from "./Bubble.vue";
 import { formatCost, statusChip } from "./bubbleStatus";
+import { bubbleIdentity } from "./bubbleIdentity";
+import { replyText } from "../conversationCard";
 import { realtimeAnswerSummary } from "./realtimeRelay";
 import { fullDateTime, relativeTime } from "./messageTime";
 import { useNow } from "../composables/useNow";
@@ -22,22 +24,7 @@ defineEmits<{ replay: [utterance: Utterance]; pause: [utterance: Utterance]; ski
 
 const chip = computed(() => statusChip(props.utterance, "claude"));
 const pending = computed(() => !props.utterance.text);
-// The daemon speaks for itself sometimes (setup confirmations) — same
-// pipeline, but the bubble must never attribute those words to Claude.
-const fromDaemon = computed(() => props.utterance.role === "daemon");
-// A subagent's speech (#22) stays in the parent conversation but is never
-// attributed to the main agent: its own name, its own accent.
-const speaker = computed(() => (props.utterance.speaker || "").trim());
-const who = computed(() => {
-  if (fromDaemon.value) return "NOISY STUDIO";
-  if (speaker.value && props.label) return props.label.toUpperCase();
-  const agent = (props.utterance.agent_label?.trim() || "Agent").toUpperCase();
-  if (speaker.value) return `${speaker.value.toUpperCase()} · ${agent}`;
-  return agent;
-});
-// Amber is reserved for the USER's side of the dialogue — a subagent stays
-// in Claude's violet family and is distinguished by the header + avatar.
-const accent = computed(() => (fromDaemon.value ? ("cyan" as const) : ("violet" as const)));
+const identity = computed(() => bubbleIdentity(props.utterance, props));
 // Replay = re-entering synthesis; the machine knows which cards allow that
 // (played or parked UNHEARD — mid-synthesis re-queues on its own, an
 // errored card has nothing worth repeating).
@@ -52,11 +39,10 @@ const viaRealtime = computed(() => realtimeAnswerSummary(props.utterance.status,
 <template>
   <Bubble
     side="right"
-    :accent="accent"
-    :who="viaRealtime ? `${who} · VIA REAL-TIME` : who"
+    v-bind="identity"
     :summary="viaRealtime"
     :voice="utterance.voice"
-    :text="utterance.text || 'rendering voice response…'"
+    :text="replyText(utterance)"
     :status-kind="chip.kind"
     :status-label="chip.label"
     :time="relativeTime(utterance.started_at, now)"
@@ -67,8 +53,6 @@ const viaRealtime = computed(() => realtimeAnswerSummary(props.utterance.status,
     :replayable="replayable"
     :playing="playing"
     :paused="paused"
-    :variant="speaker && !fromDaemon && tint !== 'normal' ? 'guest' : 'agent'"
-    :tint="tint === 'normal' ? 'green' : tint"
     @replay="$emit('replay', utterance)"
     @pause="$emit('pause', utterance)"
     @skip="$emit('skip', utterance)"

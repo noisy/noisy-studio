@@ -9,7 +9,7 @@
  */
 import { computed, type Ref } from "vue";
 import { statusToState, timelineZone } from "../machines/chat";
-import { conversationCard } from "../conversationCard";
+import { conversationCard, type Speakers } from "../conversationCard";
 import type { Utterance } from "../types";
 
 // Noise guard: utterances that never became real speech (empty, dropped)
@@ -37,7 +37,7 @@ function isLiveUser(u: Utterance): boolean {
   return u.role === "user" && u.final !== false && LIVE_STATES.has(statusToState("user", u) ?? "");
 }
 
-export function useConversationFeed(utterances: Ref<Utterance[]>) {
+export function useConversationFeed(utterances: Ref<Utterance[]>, speakers?: Ref<Speakers | null>) {
   const ordered = computed(() =>
     utterances.value
       .filter((u) => !isNoise(u))
@@ -70,8 +70,9 @@ export function useConversationFeed(utterances: Ref<Utterance[]>) {
   const pending = computed(() => settled.value.filter((u) => zoneOf(u) === "pending"));
 
   const cards = computed(() => ordered.value
-    .filter((u) => u.role === "user" || u.role === "claude")
-    .map((u) => conversationCard(u, zoneOf(u))));
+    // Compact history leaves out system annotations, but includes spoken daemon replies.
+    .filter((u) => u.role !== "system")
+    .map((u) => conversationCard(u, zoneOf(u), speakers?.value)));
 
   return { ordered, liveTail, settled, processed, pending, zoneOf, cards };
 }

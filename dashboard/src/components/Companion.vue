@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** Compact conversation surface shared by the desktop window and browser companion. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { BubbleIdentity } from "./bubbleIdentity";
 import Bubble from "./Bubble.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 import VoiceAvatar from "./VoiceAvatar.vue";
@@ -9,6 +10,7 @@ import { conversationLabel } from "../conversationLabel";
 
 export interface CompanionMessage {
   role: "user" | "claude";
+  identity?: BubbleIdentity;
   text: string;
   /** Timeline zone from machines/chat.ts. "pending" is still waiting its
    *  turn - a transcript not picked up yet, or a reply queued behind the
@@ -172,6 +174,11 @@ const sessionName = computed(
     ? conversationLabel(activeAgent.value.label, activeAgent.value.name)
     : 'Companion',
 );
+
+function byline(message: CompanionMessage) {
+  if (message.role === "user") return { who: "You", accent: "amber" } as const;
+  return message.identity ?? { who: sessionName.value, accent: "violet" } as const;
+}
 
 /* Where the pointer is, in the widget's own coordinates, so the tooltip can
  * be drawn OUTSIDE the avatar rail. The rail scrolls horizontally, and
@@ -436,8 +443,7 @@ watch(
           :class="[sizeOf(m.text), { older: i < history.length - 1 || !!liveText }]"
           compact
           :side="m.role === 'claude' ? 'right' : 'left'"
-          :accent="m.role === 'claude' ? 'violet' : 'amber'"
-          :who="m.role === 'user' ? 'You' : sessionName" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
+          v-bind="byline(m)" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
           :text="m.text"
         />
       </transition-group>
@@ -465,8 +471,7 @@ watch(
         :class="sizeOf(m.text)"
         compact
         :side="m.role === 'claude' ? 'right' : 'left'"
-        :accent="m.role === 'claude' ? 'violet' : 'amber'"
-        :who="m.role === 'user' ? 'You' : sessionName" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
+        v-bind="byline(m)" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
         :text="m.text"
       />
       <span v-if="waitingExtra" class="listening">+{{ waitingExtra }} waiting</span>
