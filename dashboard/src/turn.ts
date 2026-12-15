@@ -1,6 +1,6 @@
 import { TURN_STATES, type DaemonStatus, type Turn } from "./types";
 
-function reportedTurn(status: DaemonStatus): Turn | undefined {
+export function reportedTurn(status: DaemonStatus): Turn | undefined {
   const turn = status.turn;
   return turn && TURN_STATES.includes(turn.state) ? turn : undefined;
 }
