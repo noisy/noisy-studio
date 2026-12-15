@@ -8,9 +8,17 @@
  *
  * Moving the mic: the row it moves to joins the set; the row it left stays
  * only if it was picked (otherwise it drops out, as in Focus today).
+ *
+ * D, the hybrid (2026-12-15): three modes, Focus | Stage | ADHD. The stage
+ * is a list of its own, kept through mode changes and heard only in Stage.
+ * Focus hears the mic's conversation alone, whatever is on stage. The mic
+ * follows the conversation you open, so the one you open is heard because
+ * the mic is there; it joins the stage only when you bring it on.
+ * A, B and C never use the stage or the Stage mode: their picks are heard
+ * in Focus, as before.
  */
 
-export type Mode = "focus" | "adhd";
+export type Mode = "focus" | "stage" | "adhd";
 
 export interface Clip {
   id: number;
@@ -20,7 +28,8 @@ export interface Clip {
 export interface World {
   mode: Mode;
   mic: string;
-  picked: string[]; // pick order, oldest first
+  picked: string[]; // A/B/C: pick order, oldest first
+  stage: string[]; // D: on stage, in the order they came on; heard in Stage only
   muted: string[]; // by hand: silent in every mode
   playing: Clip | null;
   queue: Clip[]; // heard, waiting their turn
@@ -29,8 +38,20 @@ export interface World {
 }
 
 export function hears(world: World, id: string): boolean {
-  if (world.muted.includes(id)) return false;
-  return world.mode === "adhd" || id === world.mic || world.picked.includes(id);
+  return heardBecause(world, id) !== null;
+}
+
+/** Why a conversation is heard: the mic is on it, it is on stage (and the
+ *  Stage mode is on), both, or ADHD hears everyone. null: not heard - it
+ *  waits, or it is muted by hand. */
+export type HeardBecause = "mic" | "stage" | "mic+stage" | "everyone" | null;
+export function heardBecause(world: World, id: string): HeardBecause {
+  if (world.muted.includes(id)) return null;
+  if (world.mode === "adhd") return "everyone";
+  const staged = world.mode === "stage" && world.stage.includes(id);
+  if (id === world.mic) return staged ? "mic+stage" : "mic";
+  if (staged || world.picked.includes(id)) return "stage";
+  return null;
 }
 
 /** The picked rows that are not the mic's - each takes a seat of its own. */
@@ -91,6 +112,37 @@ export function seatOn(world: World, id: string, replacing: string | null, seats
 export const unpick = (world: World, id: string) => settle({ ...world, picked: world.picked.filter((p) => p !== id) });
 
 export const clearPicks = (world: World) => settle({ ...world, picked: [] });
+
+/** D: open a conversation. The mic follows it, so it is heard; the stage
+ *  does not change. The one you left stops being heard unless it is on
+ *  stage: its clip is cut and its line parks. */
+export const openConversation = (world: World, id: string) => moveMic(world, id);
+
+/** D: put a conversation on stage - the mic's one too, so it stays heard
+ *  after the mic moves on. A hand-muted one stays off: it is silent in
+ *  every mode. */
+export function bringOnStage(world: World, id: string): World {
+  if (world.muted.includes(id) || world.stage.includes(id)) return world;
+  return settle({ ...world, stage: [...world.stage, id] });
+}
+
+/** D: take a conversation off the stage. While the mic is on it, it is
+ *  still heard - because of the mic. */
+export const leaveStage = (world: World, id: string) => settle({ ...world, stage: world.stage.filter((s) => s !== id) });
+
+/** D: what the header's "+" offers - every conversation not on stage, in
+ *  list order. */
+export const offStage = (world: World, ids: string[]) => ids.filter((id) => !world.stage.includes(id));
+
+/** D: the header's badges, at most `cap` slots. A longer stage shows
+ *  `cap - 1` and counts the rest in the last slot; the mic's member is never
+ *  the one hidden, so its green bar always shows. */
+export function stageBadges(world: World, cap: number): { shown: string[]; more: string[] } {
+  if (world.stage.length <= cap) return { shown: [...world.stage], more: [] };
+  let shown = world.stage.slice(0, cap - 1);
+  if (world.stage.includes(world.mic) && !shown.includes(world.mic)) shown = [...shown.slice(0, -1), world.mic];
+  return { shown, more: world.stage.filter((id) => !shown.includes(id)) };
+}
 
 /** The clip playing now ends; the next heard one starts. */
 export function nextClip(world: World): World {
