@@ -93,8 +93,13 @@ def register_player(process: asyncio.subprocess.Process) -> None:
 
 
 def unregister_player(process: asyncio.subprocess.Process) -> None:
+    global _paused
     with _player_lock:
         _active_players.discard(process)
+        # A paused player that goes away (killed from outside) takes its pause
+        # with it: a stale flag would make the next clip's first click a resume.
+        if not _active_players:
+            _paused = False
 
 
 # Transport pause (dashboard ⏸): the player process is frozen in place

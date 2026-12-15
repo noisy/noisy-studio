@@ -61,3 +61,21 @@ def test_deferred_stop_rejects_late_old_players_and_spares_new_playback():
             successor.kill.assert_not_called()
         finally:
             playback.unregister_player(successor)
+
+
+def test_a_paused_player_that_goes_away_does_not_leave_the_next_one_paused():
+    import signal
+    from unittest.mock import Mock, call
+
+    gone, successor = Mock(), Mock()
+    with playback.playback_scope():
+        playback.register_player(gone)
+        playback.toggle_pause()
+        playback.unregister_player(gone)  # killed from outside while frozen
+        playback.register_player(successor)
+        try:
+            first_click = playback.toggle_pause()
+        finally:
+            playback.stop_all_players()
+
+    assert (first_click, successor.send_signal.call_args_list[0]) == (True, call(signal.SIGSTOP))
