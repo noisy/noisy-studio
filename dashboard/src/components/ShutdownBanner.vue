@@ -1,12 +1,7 @@
 <script setup lang="ts">
-/** Graceful-shutdown countdown (#35) - five candidate looks, picked in
- * Storybook before wiring. Presentational plus ONE bit of local state:
- * clicking RESTART NOW must acknowledge the click instantly (the actual
- * restart takes seconds, and a silent button reads as a dead button). */
-import { ref } from "vue";
-
 withDefaults(
   defineProps<{
+    pending?: boolean;
     label: string; // "4:52" or "19s"
     /** D5: full-width top-of-page bar, three columns - countdown |
      * restart-now | a big amber CANCEL filling the rest. */
@@ -14,14 +9,8 @@ withDefaults(
   }>(),
   { variant: "card-d5" },
 );
-const emit = defineEmits<{ restartNow: []; cancel: []; postpone: [] }>();
+defineEmits<{ restartNow: []; cancel: []; postpone: [] }>();
 
-const restarting = ref(false);
-function restartNow() {
-  if (restarting.value) return; // one restart is plenty
-  restarting.value = true;
-  emit("restartNow");
-}
 </script>
 
 <template>
@@ -33,11 +22,11 @@ function restartNow() {
       </span>
       <span class="count">{{ label }}</span>
     </div>
-    <button class="act now" :class="{ restarting }" :disabled="restarting" @click="restartNow">
-      {{ restarting ? "RESTARTING" : "restart now" }}<span v-if="restarting" class="dots"><i>.</i><i>.</i><i>.</i></span>
+    <button class="act now" :disabled="pending" @click="$emit('restartNow')">
+      restart now
     </button>
-    <button class="act now postpone" :disabled="restarting" @click="$emit('postpone')">+1 min</button>
-    <button class="act cancel" :disabled="restarting" @click="$emit('cancel')">✕ CANCEL</button>
+    <button class="act now postpone" :disabled="pending" @click="$emit('postpone')">+1 min</button>
+    <button class="act cancel" :disabled="pending" @click="$emit('cancel')">✕ CANCEL</button>
   </div>
 </template>
 
@@ -50,5 +39,4 @@ function restartNow() {
 .act { padding:9px 14px; background:var(--panel); color:var(--ink); border:1px solid var(--line-strong); font-size:12px; }
 .act:hover { border-color:var(--waiting); }
 .act.cancel { background:var(--waiting); color:var(--bg0); border-color:var(--waiting); }
-.dots i { font-style:normal; }
 </style>

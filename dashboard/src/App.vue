@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import "./styles/dashboard.css";
+import { useServiceControls } from "./composables/useServiceControls";
 import { usePushToTalk } from "./composables/usePushToTalk";
-import { provide, computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { getDevices, runDiagnostics, saveApiKey, type DiagnosticChecks, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission } from "./api/client";
+import { provide, computed, nextTick, onMounted, ref, watch } from "vue";
+import { getDevices, runDiagnostics, saveApiKey, type DiagnosticChecks } from "./api/client";
 import type { InputDevice } from "./types";
 import { usePlayback } from "./composables/usePlayback";
 import ActivityLine from "./components/ActivityLine.vue";
@@ -93,7 +94,6 @@ const props = withDefaults(defineProps<{ instancePort?: string }>(), {
 });
 const isDevInstance = computed(() => props.instancePort !== "" && props.instancePort !== "9765");
 
-const swallow = () => {};
 const { replay, cancel, pausePlayback, skipPlayback } = usePlayback(intents, viewedAgent);
 const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, toggleVoiceMute, toggleAgentMute } =
   useAudioSettings(cuesEnabled, intents);
@@ -154,9 +154,12 @@ const saveKey = async (key: string): Promise<boolean> => {
   keyError.value = "";
   checksRunning.value = true;
   try {
-    const result = await saveApiKey(key);
+    const result = await intents.request("Verify API key", () => saveApiKey(key));
     keyChecks.value = result.checks ?? null;
-    if (!result.ok) keyError.value = result.error ?? "the key failed verification";
+    if (!result.ok) {
+      keyError.value = result.error ?? "the key failed verification";
+      reportError("credentials_error", "API key verification failed. Check the diagnostics.");
+    }
     return result.ok;
   } catch {
     keyError.value = "cannot reach the daemon";
@@ -187,7 +190,7 @@ const runChecks = async () => {
   keyChecks.value = null;
   checksRunning.value = true;
   try {
-    keyChecks.value = await runDiagnostics();
+    keyChecks.value = await intents.request("Diagnostics", runDiagnostics);
   } catch {
     keyChecks.value = null;
   } finally {
@@ -198,7 +201,8 @@ const runChecks = async () => {
 // Microphone picker: the list refreshes when the select gains focus, so a
 // freshly connected headset shows up without reloading the page.
 const devices = ref<InputDevice[]>([]);
-const loadDevices = () => getDevices().then((d) => (devices.value = d)).catch(swallow);
+const loadDevices = () => getDevices().then(d => (devices.value = d))
+  .catch(() => reportError("devices_error", "Could not refresh microphones. Check the connection and retry."));
 onMounted(loadDevices);
 // Opening SETTINGS re-enumerates: /devices spawns a fresh PortAudio in a
 // subprocess, so a mic plugged in after daemon start appears the moment
@@ -206,23 +210,7 @@ onMounted(loadDevices);
 watch(showSettings, (open) => { if (open) loadDevices(); });
 useTabStatus(status);
 const speakers = computed(() => speakingAgents(status.value));
-// Ticking countdown for the shutdown banner (0.5 s poll keeps it honest).
-const nowTick = ref(Date.now());
-const shutdownTimer = setInterval(() => (nowTick.value = Date.now()), 500);
-onUnmounted(() => clearInterval(shutdownTimer));
-const shutdownSeconds = computed(() => {
-  const at = status.value?.shutdown_at ?? 0;
-  if (!at) return null;
-  return Math.max(0, Math.ceil(at - nowTick.value / 1000));
-});
-const shutdownLabel = computed(() => {
-  const s = shutdownSeconds.value ?? 0;
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
-});
-
-// The GRANT button in settings: the one other moment macOS may prompt (#97).
-const grantHotkeys = () => requestHotkeyPermission().catch(swallow);
-const grantDictation = () => requestDictationPermission().catch(swallow);
+const { shutdownLabel, shutdownPending, shutdown, grantHotkeys, grantDictation } = useServiceControls(intents);
 </script>
 
 <template>
@@ -300,13 +288,13 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
 
     <!-- Graceful shutdown (#35): D5 bar picked in Storybook. -->
     <ShutdownBanner
-      v-if="shutdownSeconds !== null"
+      v-if="shutdownLabel !== null"
       class="shutdown-bar"
       :style="showStage ? { position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120 } : undefined"
-      :label="shutdownLabel"
-      @restart-now="scheduleShutdown(0).catch(swallow)"
-      @postpone="postponeShutdown(60).catch(swallow)"
-      @cancel="cancelShutdown().catch(swallow)"
+      :label="shutdownLabel" :pending="shutdownPending"
+      @restart-now="shutdown('Restart')"
+      @postpone="shutdown('Postpone')"
+      @cancel="shutdown('Cancel restart')"
     />
   <StageLive v-if="showStage && !unconfigured" :status="status" :utterances="allUtterances" :offline="offline" @exit="closeStage" />
   <div v-show="!showStage || unconfigured" class="hud" :inert="unconfigured">

@@ -87,3 +87,5 @@ export const ReplayRefused = story('settings-failed');
 // Hold Space or start a real-time session in the rail.
 export const LiveControlsPending = story('settings-pending');
 export const LiveControlsRefused = story('settings-failed');
+export const RestartPending = story('shutdown-pending');
+export const RestartRefused = story('shutdown-refused');

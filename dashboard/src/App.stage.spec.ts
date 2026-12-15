@@ -127,3 +127,14 @@ it("reports an offline Space press in Stage and never takes the mic", async () =
   expect(wrapper.getComponent({ name: "IntentTicker" }).props("failure")).toContain("offline");
   wrapper.unmount();
 });
+
+it("leaves the countdown and controls available after an offline restart request", async () => {
+  (daemon.offline as import("vue").Ref<boolean>).value = true;
+  const wrapper = shallowMount(App, MOUNT);
+  const banner = wrapper.getComponent({ name: "ShutdownBanner" });
+  banner.vm.$emit("restartNow");
+  await wrapper.vm.$nextTick();
+  expect(banner.props("pending")).toBe(false);
+  expect(wrapper.getComponent({ name: "IntentTicker" }).props("failure")).toContain("Restart");
+  wrapper.unmount();
+});

@@ -15,3 +15,7 @@ const wrap = (variant: string) => ({
 });
 
 export const D5_ThreeColumns: StoryObj = { render: () => wrap("card-d5") };
+
+export const Pending: StoryObj = {
+  render: () => ({ components: { ShutdownBanner }, template: '<ShutdownBanner pending label="19s" />' }),
+};

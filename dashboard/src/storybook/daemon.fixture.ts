@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -24,7 +24,7 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
     input_device:'',hotkeys:{configured:true,permission:'granted',armed:true,bindings:{hold:'F8',toggle:'F15',scratch:'escape',tab1:'F1',tab2:'F2'},stored:{hold:'F8',toggle:'F15',scratch:'escape',tab1:'F1',tab2:'F2'},problems:{}},dictation:{permission:'granted',active:false},activity:{},language:'en',
     agents:next === 'no-tabs' ? {} : {codex:1,claude:2,docs:3}, agent_labels:next === 'no-tabs' ? {} : {codex:next === 'long' ? 'codex / investigate-checkout-performance-and-retry-handling' : 'Codex',claude:'Code review',docs:'Documentation'},
     agent_voices:{codex:'lux',claude:'eve',docs:'rex'},active_agent:next === 'no-tabs' ? null : 'codex',muted_agents:[], queued_by_agent:{claude:2},
-    version:'2.17.0',latest_version:'2.17.0', shutdown_at:next === 'shutdown' ? now+180 : undefined,
+    version:'2.17.0',latest_version:'2.17.0', shutdown_at:next.startsWith('shutdown') ? now+180 : undefined,
     agents_meta:next === 'no-tabs' ? {} : {codex:{label:'Codex',online:true,activated_at:1,offline_since:null},claude:{label:'Code review',online:true,activated_at:2,offline_since:null},docs:{label:'Documentation',online:false,activated_at:3,offline_since:now-60}}
   };
   if (next.startsWith('settings-')) status.realtime_available = true;
@@ -63,8 +63,8 @@ export async function getEvents(sinceSeq=0) { return scenario==='error' && since
 export async function setMuted(muted:boolean) { await checkStorage(); status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { await checkStorage(); status.voice_muted=muted; }
 async function checkStorage() {
-  if (scenario === 'settings-pending') await new Promise(resolve => setTimeout(resolve, 2200));
-  if (scenario === 'settings-failed') throw Object.assign(new Error('Storage unavailable'), {status:503});
+  if (scenario === 'settings-pending' || scenario === 'shutdown-pending') await new Promise(resolve => setTimeout(resolve, 2200));
+  if (scenario === 'settings-failed' || scenario === 'shutdown-refused') throw Object.assign(new Error('Storage unavailable'), {status:503});
 }
 export async function setMode(mode:'batch'|'live') { await checkStorage(); status.mode=mode; }
 export async function setSettings(patch:SettingsPatch) {
@@ -115,9 +115,9 @@ export async function togglePlaybackPause() {
 }
 export async function skipUnheard() { const parked=messages.filter(m=>m.status==='unheard'); parked.forEach(m=>m.status='skipped — dismissed by you'); return {skipped:parked.length}; }
 export async function summarizeUnheard() { const parked=messages.filter(m=>m.status==='unheard'); parked.forEach(m=>m.status='skipped — summarized for you'); return {summarized:parked.length}; }
-export async function scheduleShutdown(seconds=300) { status.shutdown_at=Date.now()/1000+seconds; return {shutdown_at:status.shutdown_at}; }
-export async function cancelShutdown() { status.shutdown_at=0; }
-export async function postponeShutdown(seconds=60) { status.shutdown_at=(status.shutdown_at || Date.now()/1000)+seconds; }
+export async function scheduleShutdown(seconds=300) { await checkStorage(); status.shutdown_at=Date.now()/1000+seconds; return {shutdown_at:status.shutdown_at}; }
+export async function cancelShutdown() { await checkStorage(); status.shutdown_at=0; }
+export async function postponeShutdown(seconds=60) { await checkStorage(); status.shutdown_at=(status.shutdown_at || Date.now()/1000)+seconds; return {shutdown_at:status.shutdown_at}; }
 export async function getDevices() { return [{name:'Studio microphone',default:true},{name:'USB audio interface with a very long descriptive device name',default:false}]; }
 const checks:DiagnosticChecks={credentials:{ok:true,ms:80},stt:{ok:true,ms:410},tts:{ok:true,ms:820}};
 export async function runDiagnostics() { return clone(checks); }
