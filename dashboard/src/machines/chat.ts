@@ -71,12 +71,15 @@ export const userUtteranceMachine = createMachine({
   id: "user-utterance",
   initial: "recording",
   states: {
+    // A cancel is legal from the first second (#27): the words being
+    // recorded or recognized never reach the agent.
     recording: {
       on: {
         TRANSCRIBE: "transcribing",
         READY: "ready", // live STT can finalize without a partial ever showing
         EMPTY: "empty",
         DROP: "dropped",
+        CANCEL: "cancelled",
       },
     },
     transcribing: {
@@ -86,13 +89,14 @@ export const userUtteranceMachine = createMachine({
         EMPTY: "empty",
         DROP: "dropped",
         STT_ERROR: "error",
+        CANCEL: "cancelled",
       },
     },
     ready: {
       on: {
         ...incomingDeliveryTransitions,
         DELIVER: "delivered",
-        CANCEL: "cancelled", // recall is legal ONLY while awaiting pickup
+        CANCEL: "cancelled", // the last chance: once picked up, the words are the agent's
         NO_LISTENER: "undelivered", // addressee session went offline
       },
     },

@@ -38,7 +38,7 @@ export function usePlayback(intents: Intents, viewedAgent: Ref<string | null>) {
 
   function cancel({ id }: Utterance) {
     return intents.run({
-      key: `cancel:${id}`, label: "Recall transcript", policy: "refuse", send: () => cancelTranscript(id),
+      key: `cancel:${id}`, label: "Cancel message", policy: "refuse", send: () => cancelTranscript(id),
       confirms: (_, all) => {
         const card = all.find(u => u.id === id);
         return !card || statusToState("user", card) === "cancelled";

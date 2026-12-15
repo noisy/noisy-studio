@@ -36,6 +36,23 @@ export const Recording: StoryObj = {
   }),
 };
 
+/** The ✕ from the first second (#27): recording, recognized, awaiting the
+ * agent, delivered. One slot just left of the time: the ✕ does not slide
+ * as the status changes under it, the header keeps its height, and the
+ * time stays flush right when it goes. */
+export const CancelFromTheFirstSecond: StoryObj = {
+  render: () => ({
+    components: { UserBubble },
+    setup: () => ({ cards: [
+      utterance({ id: 1, status: "recording…", text: "No dobra, to teraz przejdźmy", cost_usd: 0 }),
+      utterance({ id: 2, status: "transcribing (live)…", text: "No dobra, to teraz przejdźmy do refaktoru", cost_usd: 0 }),
+      utterance({ id: 3, status: "ready — awaiting pickup" }),
+      utterance({ id: 4, status: "delivered to Claude" }),
+    ] }),
+    template: `<div style="${feedStyle}"><UserBubble v-for="u in cards" :key="u.id" :utterance="u" /></div>`,
+  }),
+};
+
 export const Delivered: StoryObj = {
   render: () => ({
     components: { UserBubble },

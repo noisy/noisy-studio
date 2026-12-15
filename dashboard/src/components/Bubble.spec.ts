@@ -145,16 +145,37 @@ describe("UserBubble", () => {
     expect(wrapper.find(".delivery-notice").exists()).toBe(false);
   });
 
-  it("offers cancel only while awaiting Claude and emits the utterance", async () => {
-    const awaiting = { ...utterance, status: "ready — awaiting pickup" };
-    const wrapper = mount(UserBubble, { props: { utterance: awaiting } });
+  it("offers cancel from the first second of recording until pickup (#27)", () => {
+    const statuses = ["recording…", "transcribing (live)…", "ready — awaiting pickup", "delivered to Claude"];
+    const offered = statuses.map((status) => mount(UserBubble, { props: { utterance: { ...utterance, status } } }).find(".cancel").exists());
 
-    await wrapper.find(".cancel").trigger("click");
+    expect(offered).toEqual([true, true, true, false]);
+  });
 
-    expect(wrapper.emitted("cancel")).toEqual([[awaiting]]);
-    expect(
-      mount(UserBubble, { props: { utterance } }).find(".cancel").exists(),
-    ).toBe(false);
+  it("emits the utterance when its cancel is pressed while still recording", async () => {
+    const wrapper = mount(UserBubble, { props: { utterance } });
+
+    await wrapper.get(".cancel").trigger("click");
+
+    expect(wrapper.emitted("cancel")).toEqual([[utterance]]);
+  });
+
+  it("offers no cancel on a real-time transcript: its model already heard it", () => {
+    const heard = { ...utterance, status: "transcribing (live)…", live: true };
+
+    expect(mount(UserBubble, { props: { utterance: heard } }).find(".cancel").exists()).toBe(false);
+  });
+
+  it("puts the ✕ just before the time, clear of the status label that changes under it", () => {
+    const header = mount(UserBubble, { props: { utterance } }).get(".mhead").element;
+
+    expect([...header.children].slice(-2).map((child) => child.className)).toEqual(["cancelslot", "tm"]);
+  });
+
+  it("reserves nothing for the ✕ once the message is delivered", () => {
+    const delivered = mount(UserBubble, { props: { utterance: { ...utterance, status: "delivered to Claude" } } });
+
+    expect(delivered.find(".cancelslot").exists()).toBe(false);
   });
 
   it("maps a recording utterance to a live amber bubble on the left", () => {

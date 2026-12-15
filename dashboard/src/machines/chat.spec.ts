@@ -83,11 +83,9 @@ describe("user lifecycle", () => {
     expect(nextState("user", "recording", "READY")).toBe("ready");
   });
 
-  it("allows recall only while awaiting pickup", () => {
-    expect(canFire("user", "ready", "CANCEL")).toBe(true);
-    expect(canFire("user", "recording", "CANCEL")).toBe(false);
-    expect(canFire("user", "transcribing", "CANCEL")).toBe(false);
-    expect(canFire("user", "delivered", "CANCEL")).toBe(false);
+  it("allows a cancel from the first second of recording until pickup", () => {
+    expect(["recording", "transcribing", "ready", "delivered"].map((state) => canFire("user", state, "CANCEL")))
+      .toEqual([true, true, true, false]);
   });
 
   it("keeps terminal states terminal", () => {
@@ -170,10 +168,9 @@ describe("claude lifecycle", () => {
 });
 
 describe("statusAllows (UI affordances)", () => {
-  it("cancel is offered exactly on ready cards", () => {
-    expect(statusAllows("user", "ready — awaiting pickup", "CANCEL")).toBe(true);
-    expect(statusAllows("user", "recording…", "CANCEL")).toBe(false);
-    expect(statusAllows("user", "delivered to Claude", "CANCEL")).toBe(false);
+  it("cancel is offered from recording until the agent picks the message up", () => {
+    const statuses = ["recording…", "transcribing (live)…", "ready — awaiting pickup", "delivered to Claude"];
+    expect(statuses.map((status) => statusAllows("user", status, "CANCEL"))).toEqual([true, true, true, false]);
   });
 
   it("replay is offered on settled speech — played, parked unheard, or failed", () => {

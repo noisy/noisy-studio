@@ -111,7 +111,8 @@ export async function snoozeAgent(name:string, until:number|null) { if(until!==n
 export async function restoreAgent(name:string) { const settled=status.settled_agents; if(settled){ settled.items=settled.items.filter(item=>item.name!==name); settled.total=Math.max(0,settled.total-1); } }
 export async function reorderAgents(names:string[]) { names.forEach((name,i)=>{status.agents_meta![name].manual_pos=i;}); }
 export async function setPtt(held:boolean) { await checkStorage(); status.ptt_held=held; status.recording=held; }
-export async function cancelTranscript(id:number) { messages=messages.filter(m=>m.id!==id); }
+// Like the daemon: the card stays in the log, cancelled (recording, transcribing or awaiting, #27).
+export async function cancelTranscript(id:number) { messages=messages.map(m=>m.id===id?{...m,status:'cancelled by you',status_code:'cancelled',status_coded_text:'cancelled by you'}:m); }
 export async function sendConversationMessage(agent:string, text:string) { const now=Date.now()/1000, id=Math.max(0,...messages.map(m=>m.id))+1; messages.push({id,role:'user',text,status:'delivered to Codex',detail:'Typed',cost_usd:0,agent,started_at:now,updated_at:now,committed_at:now}); return {utterance_id:id}; }
 export async function speakText(_text:string,id:number) { await checkStorage(); status.playing_utterance_id=id; status.claude_speaking=true; status.speaking_agents=['codex']; }
 export async function stopPlayback() { status.playing_utterance_id=0; status.claude_speaking=false; status.speaking_agents=[]; }

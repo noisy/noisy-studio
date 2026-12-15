@@ -44,9 +44,12 @@ const detail = computed(() => {
 });
 const cost = computed(() => formatCost((stack.value ?? [props.utterance]).reduce((sum, part) => sum + part.cost_usd, 0)));
 const pending = computed(() => !stack.value && !props.utterance.text);
-// Recall is offered exactly where the machine allows it: awaiting pickup.
-// On a stack it recalls every part still waiting.
-const recallable = computed(() => (stack.value ?? [props.utterance]).filter((part) => statusAllows("user", part, "CANCEL")));
+// Cancel is offered exactly where the machine allows it: from the first
+// second of recording until pickup (#27). On a stack it cancels every part
+// still cancellable. A real-time session's transcript already reached its
+// model: nothing to cancel there.
+const recallable = computed(() => (stack.value ?? [props.utterance])
+  .filter((part) => !part.live && statusAllows("user", part, "CANCEL")));
 const now = useNow();
 </script>
 
