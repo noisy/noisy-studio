@@ -635,6 +635,9 @@ def status_payload(state: ListenerState) -> dict:
                             # (Accessibility) and whether a session is on.
                             "dictation": _dictation_snapshot(state),
                             "activity": state.activity,
+                            # Conversations stuck until the user answers in the
+                            # agent's own window, and on what.
+                            "waiting_for_user": state.waiting_for_user.snapshot(state.agents),
                             "nudge_clocks": state.nudge_clocks(),
                             "diagnostic_checks": state.diagnostic_checks,
                             "agents": state.agents,

@@ -12,6 +12,12 @@ agent system has subagents.
   shortened; ids are verbatim. The `mcp__noisy-studio__speak` PreToolUse
   row in `session.jsonl` and the `resume.jsonl` / `title.jsonl` files are
   synthesised from the recorded shape.
+- `claude-hooks/question-*.jsonl`, `permission-approved.jsonl` and
+  `plan-changed-then-approved.jsonl` - recorded 2026-12-15 from an
+  interactive Claude Code 2.1.347 session while it waited for the user
+  (docs/research/2026-12-15-blocked-agent-detection.md). Paths and the
+  session id were replaced; tool ids are verbatim. They hold events
+  `hooks.json` does not register (`Interrupt`, `Notification`).
 - `codex-hooks/` - synthesised from the shape asserted by the existing
   Codex tests (`tests/unit/test_codex_hooks.py`); replace with a recording
   when one exists.

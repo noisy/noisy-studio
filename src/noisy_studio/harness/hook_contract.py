@@ -1,7 +1,12 @@
 """Retained hook protocol types, private to adapters and HTTP compatibility."""
+from __future__ import annotations
+
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from noisy_studio.harness.base import Capabilities, ListenerAction, Moment, Observation
+
+if TYPE_CHECKING:
+    from noisy_studio.harness.blocking import Signal
 
 @dataclass(frozen=True)
 class Interpretation(Observation):
@@ -13,6 +18,8 @@ class Interpretation(Observation):
     # (speak/announce/...). None when this payload is not such a call.
     speech_identity: str | None = None
     listener: ListenerAction = "none"
+    # What this payload says about the agent waiting for the user (blocking.py).
+    waiting: Signal | None = None
 
 
 @dataclass(frozen=True)

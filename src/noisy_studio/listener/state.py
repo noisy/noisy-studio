@@ -166,6 +166,8 @@ class ListenerState:
         # request path (see workspace.py).
         from noisy_studio.listener.workspace import PlaceTracker
         self.places = PlaceTracker()
+        from noisy_studio.listener.waiting_for_user import WaitingForUser
+        self.waiting_for_user = WaitingForUser()
         from noisy_studio.listener.provider_usage import ProviderUsage
         self.provider_usage = ProviderUsage()
         from noisy_studio.listener.speech_runtime import SpeechRuntime

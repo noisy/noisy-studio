@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
+from noisy_studio.harness import blocking
 from noisy_studio.harness.hook_contract import Delivery, Interpretation
 from noisy_studio.harness.claude_hooks.transcript_titles import TranscriptTitles
 from noisy_studio.harness.base import (
@@ -126,12 +127,22 @@ class ClaudeHooks:
                 add("activity", detail=line)
             if is_identity_tool(payload.get("tool_name", "")):
                 speech_identity = key
+        elif event_name == "PermissionRequest":
+            # The same call as the PreToolUse before it: its line stays, so it
+            # is back on screen once the user approves.
+            line = activity_line(payload)
+            if line:
+                add("activity", detail=line)
         elif event_name == "PostToolUse":
             add("activity", detail=THINKING)
             may_drain = participant is None
         elif event_name == "Stop":
             add("turn_ended")
             listener = "start"
+        elif event_name == "Interrupt":
+            # Esc ends a turn with this event alone. hooks.json does not
+            # register it yet: it needs Claude Code 2.1.335.
+            add("turn_ended")
         elif event_name == "SubagentStart":
             add("participant_started")
         elif event_name == "SubagentStop":
@@ -149,6 +160,7 @@ class ClaudeHooks:
             short_id=session_id[:8] if session_id else key[-8:],
             participant=participant,
             cwd=str(payload.get("cwd") or "").strip(),
+            waiting=blocking.read(payload),
         )
 
     def deliver(self, messages: list[str], moment: Moment, addressee: str = "") -> Delivery:
