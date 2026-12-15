@@ -30,3 +30,5 @@ export const BackgroundSpeaker = story('conversation', {
   speaking_agents: ['codex', 'claude'],
 });
 export const EndedSelection = story('conversation', { active_agent: 'docs' });
+
+export const LongToolRun = story('long-tool');

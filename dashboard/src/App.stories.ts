@@ -72,3 +72,5 @@ function instanceStory(port: string): StoryObj {
 export const NativeApp = instanceStory('9765');
 export const DevInstance = instanceStory('7765');
 export const SourceCompatibilityPort = instanceStory('8765');
+
+export const LongToolRun = story('long-tool');

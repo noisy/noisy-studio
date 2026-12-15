@@ -3,12 +3,12 @@ import type { CompanionAgent } from "../components/Companion.vue";
 import { orderAgents } from "../components/agentOrder";
 import { limitSettledHistory } from "../conversationCard";
 import { resolveTurn, speakingAgents } from "../turn";
+import { useAgentActivity } from "./useAgentActivity";
 import { conversationTimeline } from "./conversationTimeline";
 import { useConversationFeed } from "./useConversationFeed";
 import type { DaemonState } from "./useDaemonState";
 
 const HISTORY_CARDS_SHOWN = 12;
-const ACTIVITY_FRESH_S = 20;
 
 type CompanionState = Pick<DaemonState, "status" | "offline" | "allUtterances" | "character" | "viewedAgent">;
 
@@ -36,12 +36,7 @@ export function useCompanionModel({ status, offline, allUtterances, character, v
     }));
   });
 
-  const activity = computed(() => {
-    const a = status.value?.activity?.[viewedAgent.value ?? ""];
-    if (!a?.text) return null;
-    return Date.now() / 1000 - a.at < ACTIVITY_FRESH_S ? a.text : null;
-  });
-
+  const { activityFor } = useAgentActivity(status);
   const turn = computed(() => status.value && resolveTurn(status.value));
   const mode = computed(() => {
     switch (turn.value?.state) {
@@ -60,7 +55,7 @@ export function useCompanionModel({ status, offline, allUtterances, character, v
     offline: offline.value,
     voice: character.value?.voice ?? "rex",
     feed: feed.value,
-    activity: activity.value,
+    activity: activityFor(viewedAgent.value)?.text ?? null,
     agents: agents.value,
   } as const));
 }

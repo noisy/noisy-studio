@@ -56,8 +56,8 @@ import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 const { status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
   useDaemonState();
 
-// Live pulse, the list's Working section and what each agent is doing.
-const { thinking: thinkingAgents, activityText } = useAgentActivity(status);
+// The same turn activity drives the tabs and conversation log.
+const { thinking: thinkingAgents, activityText, activityFor } = useAgentActivity(status);
 // Left column: the conversation list and machine-global controls.
 const leftColumn = useColumnWidth(LEFT_COLUMN_WIDTH);
 // Right-click a conversation -> its own talk key. The daemon refuses a chord
@@ -463,7 +463,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
                 :speaker-labels="status?.speaker_labels ?? {}"
                 :playing-id="status?.playing_utterance_id ?? 0"
                 :playback-paused="playbackPaused"
-                :activity="status?.activity?.[viewedAgent ?? ''] ?? null"
+                :activity="activityFor(viewedAgent)"
                 @replay="replay"
                 @cancel="cancel"
                 @pause="pausePlayback"

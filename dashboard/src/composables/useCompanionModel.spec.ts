@@ -1,3 +1,4 @@
+import { useAgentActivity } from "./useAgentActivity";
 import { ref } from "vue";
 import { expect, it } from "vitest";
 import { voiceMessageStates } from "../storybook/voiceMessageStates";
@@ -57,4 +58,20 @@ it("uses the tab's metadata title and ended flag with a live fallback for legacy
   expect(model.value.agents).toMatchObject([
     { name: "a1", label: "Notes", online: true }, { name: "a2", label: "Review", online: false },
   ]);
+});
+
+it("keeps a long tool run in the tab, log and widget until the daemon ends the turn", () => {
+  const running = { text: "Running tests", at: Date.now() / 1000 - 720 };
+  const { model, status, viewedAgent } = companion({
+    activity: { a1: running, a2: { text: "Old task", at: running.at } },
+    agents_meta: { a2: { label: "Review", online: false, activated_at: 2, offline_since: 10 } },
+  });
+  const { thinking, activityText, activityFor } = useAgentActivity(status);
+  viewedAgent.value = "a1";
+  expect(thinking.value).toEqual(["a1"]);
+  expect(activityText.value).toEqual({ a1: running.text });
+  expect(activityFor("a1")).toEqual(running);
+  expect(model.value.activity).toBe(running.text);
+  status.value!.activity = {};
+  expect([thinking.value, activityFor("a1"), model.value.activity]).toEqual([[], null, null]);
 });
