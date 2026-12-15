@@ -326,7 +326,7 @@ Pełna tabela z dowodem dla każdego issue jest w [aneksie](architecture-audit-2
 
 Paczka D jest sprawdzona: z 13 issues jedno jest naprawione, pięć zawężonych, a siedem aktualnych. Po zamknięciu paczek A, B i C zostaje 78 otwartych.
 
-**Dwa PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`) i #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`). Pozostałych trzech otwartych PR-ów (#130, #140, #174) nie oceniałem.
+**Trzy PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`), #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`) i #174 (oba jego commity są już na main jako `c9cfed19` i `65905eb4`). #130 idzie do rebase i review w ramach tezy 2. #140 zostaje jako zaparkowany. Tabela z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md).
 
 **Jedno znalezisko z triage warte uwagi:** przycisk pobierania na stronie nadal prowadzi do wersji beta.1 (`website/src/App.vue:18`), a wydana jest beta.3. To zakres #148.
 

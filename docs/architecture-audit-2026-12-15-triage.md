@@ -56,6 +56,18 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 | #42 | Twitch follow notifications via EventSub (and why YouTube cannot do… | nieaktualne | dotyczy narzędzia czatu streama (`chatwatch.py`), którego nie ma w tym repo |  |
 | #75 | Harness adapter: claude-channel (push into an idle Claude session v… | nieaktualne | cel (budzenie bezczynnej sesji Claude bez long-pollingu) osiągnięty dostarczaniem przez socket: `8f2aadf7` |  |
 
+## Otwarte PR-y (5)
+
+Trzy do zamknięcia razem z paczką A, jeden do rebase, jeden zostaje. Konflikty z main sprawdziłem lokalnie przez `git merge-tree`.
+
+| PR | Tytuł | Zalecenie | Dowód |
+|---|---|---|---|
+| #90 | Complete technical rebrand with compatibility support and rollout r… | zamknąć | zastąpił go czysty rename w `d97bad44` (PR #89) |
+| #103 | fix(desktop): keep browser audio out of native app | zamknąć | dashboard nie używa już `getUserMedia` |
+| #130 | Add gradual Git quality hooks and matching CI/CD gates | rebase i review | teza 2 planuje #127 jako następny krok. PR jest 513 commitów za main i ma 7 plików w konflikcie: trzy workflowy, `README.md`, dwa testy integracyjne i `uv.lock`. `.quality-baseline.json` trzyma skróty plików z września, więc trzeba go wygenerować od nowa |
+| #140 | Add Grok as a hook harness beside Claude and Codex | zostawić | 468 commitów za main, 2 pliki w konflikcie (`hooks/_hook_flow.py`, `harness/hook_common.py`). Main nie ma harnessu Grok i żadne issue go nie śledzi. Komentarz z 22 września odkłada Groka na później. PR zmienia też `hooks/claude_hook.py`. Czy wraca, to decyzja produktowa, nie dowód |
+| #174 | fix: keep mic capture alive when PortAudio hangs on device loss | zamknąć | oba commity są już na main z tym samym patch-id: `6f9ca5ba` = `c9cfed19`, `c9eae55d` = `65905eb4` |
+
 ## Paczka D · zawężone, zostają otwarte (5)
 
 Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 przeszło do A, a #60, #78, #109, #110, #115, #126 i #151 przeszły do K. Pięć poniżej jest zrobionych w części. Zdanie „Zostaje” to nowy zakres issue, gotowy do wpisania w opis.
@@ -73,7 +85,7 @@ Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 przeszło do A, a #60, #78
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
 | #118 | First-run gate ('Welcome to Noisy Studio') is inline in App.vue wit… | aktualne | bramka pierwszego uruchomienia nadal inline w `App.vue:283`, bez story | T3 |
-| #127 | Configure Git hooks and CI quality gates: auto-fix, formatting, lin… | aktualne | brak hooków gita; PR #130 otwarty od 2026-09-20 | T2 |
+| #127 | Configure Git hooks and CI quality gates: auto-fix, formatting, lin… | aktualne | brak hooków gita. PR #130 otwarty od 2026-09-20: 7 plików w konflikcie, baseline do odtworzenia (tabela PR-ów niżej) | T2 |
 | #208 | Capture follow-up: a cancelled turn or remote PTT can affect the ne… | aktualne | kolejność `/ptt` a przypisanie klipu (`http_api.py:1372`); powody anulowania | T1 |
 | #214 | A lost external speaking update can leave the turn and graceful shu… | aktualne | wstrzymany klip trzyma `_speaking_clip_id`; zgubione `/speaking false` | T1 |
 | #215 | Close the remaining regression coverage gaps from the audit reviews | aktualne | luki w testach regresji po audycie; brak limitu czasu w testach blokujących | T2 |
