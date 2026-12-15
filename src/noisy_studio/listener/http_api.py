@@ -577,8 +577,11 @@ def _settle(state: ListenerState, name: str) -> None:
         state.set_active_agent(handed_to) if handed_to else state.clear_active_agent()
         state.add_event("agent", f"mic handed to '{handed_to}'" if handed_to else "mic released - no conversation active")
         save_settings(state)
+    pinned = name in state.pins
     state.dismiss_agent(name, force=True)
     state.conversations.hide(name)
+    if pinned:
+        save_settings(state)  # the pin left with the row
 
 
 def _wake_label(until: float) -> str:

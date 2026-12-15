@@ -3,7 +3,8 @@
 The pins are a list kept through mode changes and daemon restarts (saved with
 the other preferences). They are heard only while Pinned mode is on; Focus and
 ADHD keep them, unused. A pin may name a conversation that has not registered
-yet: after a restart the sessions return one by one.
+yet: after a restart the sessions return one by one. Settling or snoozing a
+conversation takes its pin off, as it takes its mute off (dismiss_agent).
 """
 
 import threading

@@ -217,6 +217,16 @@ def test_pins_and_unpins_at_once_in_memory_lose_no_change(state):
     assert sorted(state.pins.snapshot()) == sorted(names[20:])
 
 
+def test_settling_a_conversation_takes_its_pin_off_for_good(state, post, tmp_path):
+    post("/pin-agent", {"agent": "b"})
+    post("/pin-agent", {"agent": "c"})
+
+    post("/dismiss-agent", {"name": "b"})  # Settle; Snooze settles the same way
+
+    saved = json.loads((tmp_path / "settings.json").read_text())
+    assert (state.pins.snapshot(), saved["pinned_agents"]) == (["c"], ["c"])
+
+
 def test_a_pin_that_cannot_be_saved_is_not_applied(state, post, monkeypatch):
     def fail(*_):
         raise OSError("disk full")

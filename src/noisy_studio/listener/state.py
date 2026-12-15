@@ -1746,6 +1746,9 @@ class ListenerState:
             self._agent_activated.pop(name, None)
             self._agent_manual_pos.pop(name, None)
             self._muted_agents.discard(name)
+            # Its pin goes with it: no screen could take a pin off a
+            # conversation that is not listed. The caller saves.
+            self.pins.apply(name, False)
             self._agent_last_spoke.pop(name, None)
             self._agent_last_nudge.pop(name, None)
             self._agent_last_idle_log.pop(name, None)
