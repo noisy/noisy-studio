@@ -266,6 +266,17 @@ def postpone_shutdown(state: ListenerState, body: dict) -> tuple[dict, int]:
     return {"shutdown_at": at}, 200
 
 
+def report_speaking(state: ListenerState, body: dict) -> tuple[dict, int]:
+    """POST /speaking - a client that plays its own audio says it is talking.
+    No in-tree client does any more. ``true`` holds the floor for
+    EXTERNAL_SPEAKING_TTL_SECONDS and a repeated ``true`` renews it, so a
+    client that drops before its ``false`` cannot hold the turn or a
+    graceful restart forever (#214); ``false`` ends it at once."""
+    speaking = bool(body.get("speaking", False))
+    state.set_claude_speaking(speaking, body.get("agent"))
+    return {"speaking": speaking}, 200
+
+
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
     """POST /cancel - recall a transcript before its agent picks it up.
     Recalling the final part of a long message whose earlier parts went out
@@ -1270,10 +1281,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     }
                 )
             elif self.path == "/speaking":
-                body = self._read_json_body()
-                speaking = bool(body.get("speaking", False))
-                state.set_claude_speaking(speaking, body.get("agent"))
-                self._respond({"speaking": speaking})
+                self._respond(*report_speaking(state, self._read_json_body()))
             elif self.path == "/speak":
                 self._handle_speak()
             elif self.path == "/abort-recording":

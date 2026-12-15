@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 
 from noisy_studio.listener.identity import canonical_identity, fold_by_identity
 from noisy_studio.listener.conversations import ConversationRegistry
+from noisy_studio.listener.external_speaking import ExternalSpeaking
 from noisy_studio.listener.microphone_sample import MicrophoneSample
 from noisy_studio.listener.transcript_queue import Transcript, TranscriptQueue
 from noisy_studio.listener.history import ConversationHistory
@@ -220,13 +221,13 @@ class ListenerState:
         # utterance id) -> taken. The daemon wires in its real-time sessions; until
         # then nothing is.
         self.relay_to_live_session: Callable[[str, str, int], bool] = lambda _agent, _text, _ref: False
-        self._external_speaking = False  # /speaking is independent of the native player
+        # /speaking is independent of the native player, and it lapses (#214).
+        self._external = ExternalSpeaking()
         # Legacy speaking flags span the echo tail. Track which native claim
         # actually started so a cut or a successor claim ends its public turn.
         self._speaking_clip_id: int | None = None
         self._native_agent: str | None = None
         self._playback_paused = False
-        self._speaking_agents: set[str] = set()  # named /speaking reports
         self._recording = False
         self._mic_level = 0.0  # live mic RMS 0..1, for the dashboard oscilloscope
         self._activity: dict[str, dict] = {}  # agent -> current tool one-liner
@@ -791,7 +792,7 @@ class ListenerState:
         with self.speech.admission, self._lock:
             if not self._shutdown_at or time.time() < self._shutdown_at:
                 return False
-            if self._recording or self._speaking_clip_id is not None or self._external_speaking:
+            if self._recording or self._speaking_clip_id is not None or self._external.live(time.monotonic()):
                 return False
             if time.time() < self._shutdown_at + SHUTDOWN_RECOGNITION_GRACE_SECONDS and any(
                 u.get("role") == "user" and u.get("status_code") in ("recording", "transcribing")
@@ -2183,8 +2184,9 @@ class ListenerState:
         """Sample the public turn and its legacy fields together for HTTP and WebSocket."""
         with self._lock:
             held = self._ptt_held_locked()
+            external = self._external.live(time.monotonic())
             native = self._speaking_clip_id == self._playing_utterance_id and not self._playback_paused
-            speaking = native or self._external_speaking
+            speaking = native or external
             turn = turn_state(
                 echo_paused=self._paused, user_muted=self._user_muted,
                 ptt=uses_ptt(self._detection_mode, self._dictation_session), held=held,
@@ -2193,15 +2195,15 @@ class ListenerState:
             owner = None
             if native:
                 owner = self._playing_owner_locked() or self._native_agent
-            elif self._external_speaking and len(self._speaking_agents) == 1:
-                owner = next(iter(self._speaking_agents))
+            elif external and len(self._external.agents) == 1:
+                owner = next(iter(self._external.agents))
             return {
                 "turn": {"state": turn.value, "playback_active": speaking, "owner": owner},
                 "listening": not (self._paused or self._user_muted),
                 "muted": self._user_muted,
                 "recording": self._recording,
                 "recording_abort_pending": self._recording_abort_requested,
-                "claude_speaking": self._speaking_clip_id is not None or self._external_speaking,
+                "claude_speaking": self._speaking_clip_id is not None or external,
                 "playing_utterance_id": self._playing_utterance_id,
                 "speaking_agents": self._speaking_agents_locked(),
                 "detection_mode": self._detection_mode,
@@ -2233,16 +2235,17 @@ class ListenerState:
         """A frozen player keeps the card, but stops claiming the microphone."""
         with self._lock:
             self._playback_paused = paused
-            if paused or self._speaking_clip_id is not None or self._external_speaking:
+            if paused or self._speaking_clip_id is not None or self._external.live(time.monotonic()):
                 self._paused = not paused
 
     @property
     def claude_speaking(self) -> bool:
         with self._lock:
-            return self._speaking_clip_id is not None or self._external_speaking
+            return self._speaking_clip_id is not None or self._external.live(time.monotonic())
 
     def _speaking_agents_locked(self) -> list[str]:
-        return sorted(self._speaking_agents | ({self._native_agent} if self._native_agent else set()))
+        external = self._external.speakers(time.monotonic())
+        return sorted(external | ({self._native_agent} if self._native_agent else set()))
 
     @property
     def speaking_agents(self) -> list:
@@ -2251,12 +2254,7 @@ class ListenerState:
 
     def set_claude_speaking(self, speaking: bool, agent: str | None = None) -> None:
         with self._lock:
-            self._external_speaking = speaking
-            if agent:
-                if speaking:
-                    self._speaking_agents.add(agent)
-                else:
-                    self._speaking_agents.discard(agent)
+            self._external.report(speaking, agent, time.monotonic())
 
     @property
     def voice_muted(self) -> bool:
