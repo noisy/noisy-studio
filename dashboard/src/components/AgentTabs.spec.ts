@@ -165,6 +165,12 @@ describe("AgentTabs", () => {
       expect([speaking, glyphs(wrapper.findAll("button.tab")[0])]).toEqual([[".eq"], [".waitcount"]]);
     });
 
+    it("an ended row stays an ended row, with no Focus note", () => {
+      const b = focus({ meta: { "id-b": { label: "personal", online: false, activated_at: 1, offline_since: 100 } }, settledOpen: true })
+        .findAll("button.tab").find((row) => row.text().includes("personal"))!;
+      expect([b.classes("quiet"), b.classes("offline"), b.attributes("title")]).toEqual([false, true, "personal · Ended"]);
+    });
+
     it("ADHD marks no row as heard", () => {
       const wrapper = focus({ heard: null, silenced: ["id-c"] });
       expect(wrapper.findAll("button.tab").map(glyphs)).toEqual([[], [".waitcount"], [".mutecount"]]);

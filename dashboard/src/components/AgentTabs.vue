@@ -269,8 +269,8 @@ function rowAction(tab: Tab) {
 }
 // Focus (2026-12-15): the row you hear is marked, the rest stay plain - a
 // quiet title and their amber count, never the red of a mute. Red stays
-// for the hand mute.
-const quiet = (name: string) => props.silenced.includes(name) && !props.muted.includes(name);
+// for the hand mute. An ended or settled row says that instead.
+const quiet = ({ name, online, hidden }: Tab) => online && !hidden && props.silenced.includes(name) && !props.muted.includes(name);
 const heardHere = (name: string) => name === props.heard && !props.muted.includes(name);
 const statusText = ({ name, online, hidden }: Tab) =>
   hidden?.snoozed_until ? "Snoozed" : !online ? "Ended" : hidden ? "Settled" : props.muted.includes(name) ? "Muted"
@@ -278,11 +278,11 @@ const statusText = ({ name, online, hidden }: Tab) =>
     : props.parkedLive.includes(name) ? `Real-time parked${props.closingLive.includes(name) ? " · closes soon" : ""}`
     : props.speaking.includes(name) ? "Speaking"
     : props.thinking.includes(name) ? "Working" : "Ready";
-const focusNote = (name: string) =>
-  heardHere(name) ? "Focus: you hear it" : quiet(name) ? "Focus is elsewhere: its messages wait" : "";
+const focusNote = (tab: Tab) =>
+  heardHere(tab.name) ? "Focus: you hear it" : quiet(tab) ? "Focus is elsewhere: its messages wait" : "";
 // The hover actions cover the wait time, so the tooltip carries it.
 const rowTitle = (tab: Tab) => [
-  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab.name),
+  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab),
   props.activity[tab.name] ?? "", waited(tab.name) ? `Waiting for you ${waited(tab.name)}` : "",
 ].filter(Boolean).join(" · ");
 
@@ -403,7 +403,7 @@ const capture = useKeyCapture((name, result) => {
           mic: item.tab.name === active,
           speaking: speaking.includes(item.tab.name),
           offline: !item.tab.online,
-          quiet: quiet(item.tab.name),
+          quiet: quiet(item.tab),
           dragging: item.tab.name === dragging,
           single: !secondLine(item.tab),
           multi: !!repoLines(item.tab),
@@ -559,7 +559,7 @@ const capture = useKeyCapture((name, result) => {
    rounded corners, independent of the selection surface. */
 .tab.mic::before { content:""; position:absolute; left:2px; top:12px; bottom:12px; width:3px; border-radius:2px; background:var(--green); }
 /* Focus leaves it out: a quieter title, nothing red - nobody muted it, its
-   messages only wait. Before .offline, so an ended row still fades. */
+   messages only wait. */
 .tab.quiet .tab-label { color:var(--muted); }
 .tab.offline .tab-label, .tab.offline .where { color:var(--faint); }
 /* An ended row you are looking at needs no fading: --faint would not reach
