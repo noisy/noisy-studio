@@ -74,18 +74,29 @@ export const NativeApp = instanceStory('9765');
 export const DevInstance = instanceStory('7765');
 export const SourceCompatibilityPort = instanceStory('8765');
 
-// Open the voice picker or Character. Changes stay marked until confirmed.
-export const CharacterPending = story('settings-pending');
-export const CharacterRefused = story('settings-failed');
-export const AudioPending = story('settings-pending');
-export const AudioRefused = story('settings-failed');
+// Exercise real controls against the isolated fixture. Pending commands
+// complete after a short delay, so they can be tried repeatedly.
+function action(scenario: Scenario, ...selectors: string[]): StoryObj {
+  return {
+    ...story(scenario),
+    play: async ({ canvasElement }) => {
+      for (const selector of selectors) {
+        const control = () => canvasElement.querySelector<HTMLElement>(selector);
+        for (let i = 0; i < 50 && !control(); i++) await new Promise(resolve => setTimeout(resolve, 30));
+        if (!control()) throw new globalThis.Error(`Missing control ${selector}`);
+        control()!.click();
+      }
+    },
+  };
+}
 
-// Replay any agent bubble, then use its transport controls.
-export const ReplayPending = story('settings-pending');
-export const ReplayRefused = story('settings-failed');
-
-// Hold Space or start a real-time session in the rail.
-export const LiveControlsPending = story('settings-pending');
-export const LiveControlsRefused = story('settings-failed');
-export const RestartPending = story('shutdown-pending');
-export const RestartRefused = story('shutdown-refused');
+export const CharacterPending = action('settings-pending', '.voicecur', '.voicelist .row:not(.sel)');
+export const CharacterRefused = action('settings-failed', '.voicecur', '.voicelist .row:not(.sel)');
+export const AudioPending = action('settings-pending', 'button.agents:enabled');
+export const AudioRefused = action('settings-failed', 'button.agents:enabled');
+export const ReplayPending = action('settings-pending', 'button.replay');
+export const ReplayRefused = action('settings-failed', 'button.replay');
+export const LiveControlsPending = action('settings-pending', '.realtime button.live');
+export const LiveControlsRefused = action('settings-failed', '.realtime button.live');
+export const RestartPending = action('shutdown-pending', '.shutdown-bar button.now');
+export const RestartRefused = action('shutdown-refused', '.shutdown-bar button.now');

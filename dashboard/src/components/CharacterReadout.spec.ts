@@ -40,6 +40,7 @@ describe("CharacterReadout", () => {
     const wrapper = mount(CharacterReadout, { props: { character } });
     await wrapper.get('input[aria-label="Verbosity"]').setValue('80');
     expect(wrapper.emitted('change')).toEqual([[{ verbosity: 80 }]]);
+    await wrapper.setProps({ character: { ...character, verbosity: 80 } });
     expect(wrapper.get('input[aria-label="Verbosity"]').attributes('aria-valuetext')).toBe('80 · generous');
   });
 
@@ -66,6 +67,17 @@ describe("CharacterReadout while a slider is held", () => {
     const { wrapper, slider } = await dragTo(label, value);
     await wrapper.setProps({ character: { ...character } });
     expect(slider.value).toBe(value);
+  });
+
+  it("hands a committed value back to the parent and drops a cancelled drag", async () => {
+    const { wrapper, slider } = await dragTo("Speed", "1.3");
+    slider.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(slider.value).toBe("1.1");
+    expect(wrapper.emitted("change")).toBeUndefined();
+    await wrapper.get('input[aria-label="Speed"]').setValue("1.25");
+    // A parent refusing immediately need not change its prop to undo a drag.
+    expect(slider.value).toBe("1.1");
   });
 
   it("sends the released value once and then shows the daemon's answers", async () => {
