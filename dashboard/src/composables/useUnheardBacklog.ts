@@ -3,69 +3,66 @@ import { setAgentMuted, setVoiceMuted, skipUnheard, speakText, summarizeUnheard 
 import { statusToState } from "../machines/chat";
 import { replaySpeechText } from "../components/bubbleStatus";
 import type { DaemonStatus, Utterance } from "../types";
+import type { Intents } from "./useIntents";
 
-const swallow = () => {};
+function alreadyQueued(error: unknown) {
+  if (!(error instanceof Error && "skipped" in error && error.skipped)) throw error;
+}
 
-/** The conversation's parked (unheard) backlog and the ways out of it.
- * Every exit fires daemon calls only; the next snapshot reflects reality. */
 export function useUnheardBacklog(
   status: Ref<DaemonStatus | null>,
   utterances: Ref<Utterance[]>,
   viewedAgent: Ref<string | null>,
+  intents: Pick<Intents, "run">,
 ) {
   const unheard = computed(() =>
     utterances.value.filter((u) => u.role === "claude" && statusToState("claude", u) === "unheard"),
   );
-
-  // Every exit means "from now on I listen live": lift BOTH the global
-  // voice mute and this conversation's own mute, so the next message
-  // plays instead of parking and reopening the catch-up row.
-  async function listenLive(agent: string | null) {
-    await setVoiceMuted(false).catch(swallow);
-    if (agent && (status.value?.muted_agents ?? []).includes(agent)) {
-      await setAgentMuted(agent, false).catch(swallow);
-    }
-  }
-
-  // Catch up: unmute FIRST (or the replays would park as unheard again),
-  // then queue every parked message in arrival order; the playback queue
-  // serializes them, each stoppable with its ⏹.
-  async function catchUp() {
-    await listenLive(viewedAgent.value);
-    // Sequential awaits + interrupt:false — parallel POSTs can arrive out of
-    // order and an interrupting replay would jump the queue, so a batch
-    // catch-up must do neither (it played last-before-previous once).
-    const parked = [...unheard.value].sort(
-      (a, b) => (a.committed_at || a.started_at) - (b.committed_at || b.started_at),
-    );
-    for (const u of parked) {
-      await speakText(replaySpeechText(u.text), u.id, undefined, { interrupt: false }).catch(swallow);
-    }
-  }
-
-  // Skip-all: the mirror of catch-up — settle the parked queue unplayed in
-  // one daemon call, THEN unmute (the other order could still start a card
-  // that was pending when the button was clicked).
-  async function skipAll() {
-    const agent = viewedAgent.value;
-    await skipUnheard(agent ?? undefined).catch(swallow);
-    await listenLive(agent);
-  }
-
-  // Summarize: the daemon settles the backlog and asks the agent for ONE
-  // squashed retelling, then we unmute so that retelling is heard. A
-  // refusal (session offline) leaves the backlog and the mutes untouched.
-  async function summarize() {
-    const agent = viewedAgent.value;
-    const asked = await summarizeUnheard(agent ?? undefined).then(() => true, () => false);
-    if (asked) await listenLive(agent);
-  }
-
-  // Only a live session can retell anything.
   const canSummarize = computed(() => {
     const agent = viewedAgent.value;
     return !agent || status.value?.agents_meta?.[agent]?.online !== false;
   });
 
-  return { unheard, catchUp, skipAll, summarize, canSummarize };
+  // One non-repeatable operation. Capture the target and cards before the
+  // first await. No remaining step may run after a timeout or disconnect.
+  function backlog(action: "Catch up" | "Skip unheard" | "Summarize") {
+    const agent = viewedAgent.value ?? undefined;
+    const muted = agent && status.value?.muted_agents?.includes(agent);
+    const parked = [...unheard.value].sort(
+      (a, b) => (a.committed_at || a.started_at) - (b.committed_at || b.started_at),
+    );
+    const ids = new Set(parked.map(u => u.id));
+    return intents.run({
+      key: `backlog:${agent}`, label: action, policy: "refuse",
+      confirms: (s, all) => {
+        if (s.voice_muted || (agent && s.muted_agents?.includes(agent))) return false;
+        // A replay can wait behind other audio. Only skip/summary settle
+        // every card immediately. New arrivals belong to the next batch.
+        return action === "Catch up" || !all.some(u => ids.has(u.id) && statusToState("claude", u) === "unheard");
+      },
+      send: async check => {
+        // Settle before unmuting. A refused summary leaves both mutes alone.
+        if (action === "Skip unheard" && !(await skipUnheard(agent)).skipped)
+          throw new Error("No unheard messages were skipped.");
+        if (action === "Summarize" && !(await summarizeUnheard(agent)).summarized)
+          throw new Error("No unheard messages were summarized.");
+        check();
+        await setVoiceMuted(false);
+        if (agent && muted) {
+          check();
+          await setAgentMuted(agent, false);
+        }
+        // Unmute before replaying. Sequential, non-interrupting submissions
+        // preserve the order even when other conversations start speaking.
+        // A card already queued or playing is on its way: that one is done.
+        if (action === "Catch up") for (const u of parked) {
+          check();
+          await speakText(replaySpeechText(u.text), u.id, agent, { interrupt: false }).catch(alreadyQueued);
+        }
+      },
+    });
+  }
+
+  return { unheard, canSummarize, catchUp: () => backlog("Catch up"),
+    skipAll: () => backlog("Skip unheard"), summarize: () => backlog("Summarize") };
 }

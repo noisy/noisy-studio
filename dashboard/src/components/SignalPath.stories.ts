@@ -1,3 +1,4 @@
+import { intentStory } from "../storybook/intent.fixture";
 import type { Meta, StoryObj } from "@storybook/vue3";
 import SignalPath from "./SignalPath.vue";
 import type { ProvidersInfo } from "../api/client";
@@ -126,3 +127,6 @@ export const NotReadyWithRemedy = story({
 
 /** An old daemon without /providers: the section hides, no error. */
 export const OldDaemon = story(null);
+
+export const Pending = { ...AllCloud, decorators: [intentStory("pending")] };
+export const Refused = { ...AllCloud, decorators: [intentStory("refused")] };

@@ -74,3 +74,15 @@ describe('speech selection',()=>{
   });
 
 });
+
+it("retains the voice editor when a save times out", async () => {
+  vi.useFakeTimers();
+  api.updateSpeechSettings.mockImplementationOnce(() => new Promise(() => {}));
+  const w = await openVoices();
+  await w.findAll("button").find(b => b.text() === "Use for agent voices")!.trigger("click");
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(w.get('[role="alert"]').text()).toContain("No confirmation");
+  expect(w.find("#speech-voice-lux").exists()).toBe(true);
+  w.unmount();
+  vi.useRealTimers();
+});

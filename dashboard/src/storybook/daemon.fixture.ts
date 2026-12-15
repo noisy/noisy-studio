@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-failed' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'permission-required' | 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -24,9 +24,14 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
     input_device:'',hotkeys:{configured:true,permission:'granted',armed:true,bindings:{hold:'F8',toggle:'F15',scratch:'escape',tab1:'F1',tab2:'F2'},stored:{hold:'F8',toggle:'F15',scratch:'escape',tab1:'F1',tab2:'F2'},problems:{}},dictation:{permission:'granted',active:false},activity:{},language:'en',
     agents:next === 'no-tabs' ? {} : {codex:1,claude:2,docs:3}, agent_labels:next === 'no-tabs' ? {} : {codex:next === 'long' ? 'codex / investigate-checkout-performance-and-retry-handling' : 'Codex',claude:'Code review',docs:'Documentation'},
     agent_voices:{codex:'lux',claude:'eve',docs:'rex'},active_agent:next === 'no-tabs' ? null : 'codex',muted_agents:[], queued_by_agent:{claude:2},
-    version:'2.17.0',latest_version:'2.17.0', shutdown_at:next === 'shutdown' ? now+180 : undefined,
+    version:'2.17.0',latest_version:'2.17.0', shutdown_at:next.startsWith('shutdown') ? now+180 : undefined,
     agents_meta:next === 'no-tabs' ? {} : {codex:{label:'Codex',online:true,activated_at:1,offline_since:null},claude:{label:'Code review',online:true,activated_at:2,offline_since:null},docs:{label:'Documentation',online:false,activated_at:3,offline_since:now-60}}
   };
+  if (next.startsWith('settings-')) status.realtime_available = true;
+  if (next === 'permission-required') {
+    status.hotkeys!.permission = 'missing';
+    status.dictation!.permission = 'missing';
+  }
   if (next === 'handover') {
     status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
     status.ptt_held = true;
@@ -38,6 +43,7 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
   Object.assign(status, statusOverrides);
   if(next === 'long') status.agents_meta!.codex.label=status.agent_labels.codex;
   character={humor:40,honesty:100,verbosity:20,talkative:40,voice:'lux',speed:1.1};
+  status.agent_characters ??= Object.fromEntries(Object.entries(status.agent_voices ?? {}).map(([name, voice]) => [name, {...character, voice}]));
   const texts=[
     'How is the payment retries work going?',
     'The backoff logic is ready. I found one edge case: queued events could disappear during a redeploy. I’m checking that path now.',
@@ -58,22 +64,31 @@ export async function requestDictationPermission() { return clone(status.dictati
 export async function getUtterances() { return clone(messages); }
 export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
-export async function setMuted(muted:boolean) { status.muted=muted; }
-export async function setVoiceMuted(muted:boolean) { status.voice_muted=muted; }
-function checkStorage() {
-  if (scenario === 'settings-failed') throw Object.assign(new Error('Storage unavailable'), {status:503});
+export async function setMuted(muted:boolean) { await checkStorage(); status.muted=muted; }
+export async function setVoiceMuted(muted:boolean) { await checkStorage(); status.voice_muted=muted; }
+async function checkStorage() {
+  if (scenario === 'settings-pending' || scenario === 'shutdown-pending') await new Promise(resolve => setTimeout(resolve, 2200));
+  if (scenario === 'settings-failed' || scenario === 'shutdown-refused') throw Object.assign(new Error('Storage unavailable'), {status:503});
 }
-export async function setMode(mode:'batch'|'live') { checkStorage(); status.mode=mode; }
+export async function setMode(mode:'batch'|'live') { await checkStorage(); status.mode=mode; }
 export async function setSettings(patch:SettingsPatch) {
-  checkStorage();
-  Object.assign(status,patch);
+  await checkStorage();
+  const {hotkeys, ...fields} = patch;
+  Object.assign(status,fields);
+  if (hotkeys && status.hotkeys) Object.assign(status.hotkeys.stored!, hotkeys);
+  return patch;
 }
-export async function setCharacter(patch:Partial<Character>) { Object.assign(character,patch); }
-export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
+export async function setCharacter({agent, ...patch}: Partial<Character> & {agent?: string}) {
+  await checkStorage();
+  const current = status.agent_characters?.[agent ?? ""] ?? character;
+  return clone(Object.assign(current, patch));
+}
+export async function setAgentMuted(agent:string,muted:boolean) { await checkStorage(); status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
-export async function setListeningMode(mode:ListeningMode) { checkStorage(); applyListeningMode(mode); }
+export async function setListeningMode(mode:ListeningMode) { await checkStorage(); applyListeningMode(mode); }
 function applyListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
 export async function setRealtime(agent:string,on:boolean) {
+  await checkStorage();
   const sessions={...(status.realtime_sessions ?? {})};
   if(on){ Object.values(sessions).forEach(s=>{s.state='parked';}); sessions[agent]={agent,state:'live',context_tokens:4000,context_limit_tokens:128000,minutes:0,cost_usd:0,closing_in:null}; }
   else delete sessions[agent];
@@ -83,6 +98,7 @@ export async function keepRealtime(agent:string) { const s=status.realtime_sessi
 export async function forgetRealtimeContext(agent:string, id:string) { const s=status.realtime_sessions?.[agent]; if(s) s.context_parts=(s.context_parts ?? []).filter(part=>part.id!==id); }
 // Answers like the daemon: the conversation now active (TaskReview checks it).
 export async function setActiveAgent(name:string) {
+  if (scenario === 'switch-pending') await new Promise(resolve => setTimeout(resolve, 3000));
   if (scenario === 'switch-failed') throw new Error('Switch failed');
   status.active_agent=name; if(status.listening_mode) applyListeningMode(status.listening_mode); return status.active_agent; }
 export async function dismissAgent(name:string) { delete status.agents[name]; delete status.agent_labels[name]; }
@@ -90,19 +106,22 @@ export async function setConversationHotkey(conversation:string, chord:string|nu
 export async function snoozeAgent(name:string, until:number|null) { if(until!==null) await dismissAgent(name); }
 export async function restoreAgent(name:string) { const settled=status.settled_agents; if(settled){ settled.items=settled.items.filter(item=>item.name!==name); settled.total=Math.max(0,settled.total-1); } }
 export async function reorderAgents(names:string[]) { names.forEach((name,i)=>{status.agents_meta![name].manual_pos=i;}); }
-export async function setPtt(held:boolean) { status.ptt_held=held; status.recording=held; }
+export async function setPtt(held:boolean) { await checkStorage(); status.ptt_held=held; status.recording=held; }
 export async function cancelTranscript(id:number) { messages=messages.filter(m=>m.id!==id); }
 export async function sendConversationMessage(agent:string, text:string) { const now=Date.now()/1000, id=Math.max(0,...messages.map(m=>m.id))+1; messages.push({id,role:'user',text,status:'delivered to Codex',detail:'Typed',cost_usd:0,agent,started_at:now,updated_at:now,committed_at:now}); return {utterance_id:id}; }
-export async function speakText(_text:string,id:number) { status.playing_utterance_id=id; status.claude_speaking=true; status.speaking_agents=['codex']; }
+export async function speakText(_text:string,id:number) { await checkStorage(); status.playing_utterance_id=id; status.claude_speaking=true; status.speaking_agents=['codex']; }
 export async function stopPlayback() { status.playing_utterance_id=0; status.claude_speaking=false; status.speaking_agents=[]; }
 export const interruptPlayback=stopPlayback;
-let paused=false;
-export async function togglePlaybackPause() { paused=!paused; return {paused}; }
+export async function togglePlaybackPause() {
+  await checkStorage();
+  status.playback_paused = !status.playback_paused;
+  return {paused: status.playback_paused};
+}
 export async function skipUnheard() { const parked=messages.filter(m=>m.status==='unheard'); parked.forEach(m=>m.status='skipped — dismissed by you'); return {skipped:parked.length}; }
 export async function summarizeUnheard() { const parked=messages.filter(m=>m.status==='unheard'); parked.forEach(m=>m.status='skipped — summarized for you'); return {summarized:parked.length}; }
-export async function scheduleShutdown(seconds=300) { status.shutdown_at=Date.now()/1000+seconds; return {shutdown_at:status.shutdown_at}; }
-export async function cancelShutdown() { status.shutdown_at=0; }
-export async function postponeShutdown(seconds=60) { status.shutdown_at=(status.shutdown_at || Date.now()/1000)+seconds; }
+export async function scheduleShutdown(seconds=300) { await checkStorage(); status.shutdown_at=Date.now()/1000+seconds; return {shutdown_at:status.shutdown_at}; }
+export async function cancelShutdown() { await checkStorage(); status.shutdown_at=0; }
+export async function postponeShutdown(seconds=60) { await checkStorage(); status.shutdown_at=(status.shutdown_at || Date.now()/1000)+seconds; return {shutdown_at:status.shutdown_at}; }
 export async function getDevices() { return [{name:'Studio microphone',default:true},{name:'USB audio interface with a very long descriptive device name',default:false}]; }
 const checks:DiagnosticChecks={credentials:{ok:true,ms:80},stt:{ok:true,ms:410},tts:{ok:true,ms:820}};
 export async function runDiagnostics() { return clone(checks); }

@@ -1,3 +1,4 @@
+import { intentStory } from "../../storybook/intent.fixture";
 import type { Meta, StoryObj } from '@storybook/vue3';
 import ReviewItem from './ReviewItem.vue';
 import { setTaskProgressFixture } from '../../storybook/daemon.fixture';
@@ -15,3 +16,6 @@ export const Wrapper: Story = {args:{task:{...exampleTask(),report:{...exampleTa
 function exampleTask(): ReportedTask {
 return {report:{task_id:'review-1',revision:1,title:'New onboarding flow',state:'done',completed:3,total:3,participant:null,role:null,model:null,review:{label:'Review onboarding',url:'https://gitlab.com/gitlab-org/gitlab',direct:true}},review_state:'unopened',updated_at:Date.now()/1000,stale:false};
 }
+
+export const Pending = { ...Opened, decorators: [intentStory("pending")] };
+export const Refused = { ...Opened, decorators: [intentStory("refused")] };

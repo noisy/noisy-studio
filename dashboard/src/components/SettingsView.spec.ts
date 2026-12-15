@@ -4,7 +4,7 @@ import { ref } from "vue";
 import SettingsView from "./SettingsView.vue";
 
 // Key terms read the daemon's state themselves; no daemon here.
-vi.mock("../composables/useDaemonState", () => ({ useDaemonState: () => ({ status: ref(null) }) }));
+vi.mock("../composables/useDaemonState", () => ({ useDaemonState: () => ({ status: ref(null), intents: { hasPrefix: () => false } }) }));
 
 describe("SettingsView", () => {
   it("shows the key as a masked form field plus the pricing/link guidance", async () => {
@@ -85,4 +85,11 @@ describe("SettingsView", () => {
     await wrapper.findAll("button").find((b) => b.text() === "Open Stage ↗")!.trigger("click");
     expect(wrapper.emitted("openStage")).toHaveLength(1);
   });
+});
+
+it("shows a replacement key refusal beside the masked field", async () => {
+  const wrapper = mount(SettingsView, { props: { apiKeyHint: "configured", keyError: "Verification failed" } });
+  await wrapper.findAll(".tabbtn").find(b => b.text() === "System")!.trigger("click");
+  expect(wrapper.get('[role="alert"]').text()).toBe("Verification failed");
+  wrapper.unmount();
 });

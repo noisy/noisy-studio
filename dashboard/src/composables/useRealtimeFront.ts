@@ -1,5 +1,6 @@
 import { computed, type Ref } from "vue";
 import { forgetRealtimeContext, keepRealtime, setRealtime } from "../api/client";
+import type { Intents } from "./useIntents";
 import type { DaemonStatus, RealtimeContextPart, RealtimeSessionReport } from "../types";
 
 export interface RealtimeMeter {
@@ -17,7 +18,7 @@ const sessionsIn = (status: DaemonStatus | null) => Object.values(status?.realti
  * one per conversation; the selected conversation's session hears the mic
  * ("live"), the others wait "parked". The daemon calls that start or wake
  * the viewed conversation's session, end it, or keep an unused one open. */
-export function useRealtimeFront(status: Ref<DaemonStatus | null>, viewedAgent: Ref<string | null>) {
+export function useRealtimeFront(status: Ref<DaemonStatus | null>, viewedAgent: Ref<string | null>, intents: Pick<Intents, "run">) {
   const viewed = computed<RealtimeSessionReport | null>(() =>
     viewedAgent.value ? status.value?.realtime_sessions?.[viewedAgent.value] ?? null : null);
   /** The viewed conversation has a live session (listening or parked). */
@@ -42,9 +43,25 @@ export function useRealtimeFront(status: Ref<DaemonStatus | null>, viewedAgent: 
   const agent = computed(() => status.value?.realtime_agent ?? "");
   const parkedAgents = computed(() => sessionsIn(status.value).filter((s) => s.state === "parked").map((s) => s.agent));
   const closingAgents = computed(() => sessionsIn(status.value).filter((s) => s.closing_in != null).map((s) => s.agent));
-  const start = () => (viewedAgent.value ? setRealtime(viewedAgent.value, true) : Promise.resolve());
-  const stop = () => (viewedAgent.value ? setRealtime(viewedAgent.value, false) : Promise.resolve());
-  const keep = () => (viewedAgent.value ? keepRealtime(viewedAgent.value) : Promise.resolve());
-  const forget = (id: string) => (viewedAgent.value ? forgetRealtimeContext(viewedAgent.value, id) : Promise.resolve());
-  return { agent, here, parked, closingIn, available, meter, parkedAgents, closingAgents, start, stop, keep, forget };
+  function sessionCommand(action: "Start" | "End" | "Keep open" | "Forget", id = "") {
+    const name = viewedAgent.value;
+    if (!name) return;
+    return intents.run({
+      key: `realtime:${name}`, label: `Real-time · ${action}`, policy: "refuse",
+      send: () => {
+        if (action === "Forget") return forgetRealtimeContext(name, id);
+        if (action === "Keep open") return keepRealtime(name);
+        return setRealtime(name, action === "Start");
+      },
+      confirms: snapshot => {
+        const session = snapshot.realtime_sessions?.[name];
+        if (action === "Forget") return !session?.context_parts?.some(part => part.id === id);
+        if (action === "Keep open") return !!session && session.closing_in == null;
+        return action === "Start" ? session?.state === "live" : !session;
+      },
+    });
+  }
+  return { agent, here, parked, closingIn, available, meter, parkedAgents, closingAgents,
+    start: () => sessionCommand("Start"), stop: () => sessionCommand("End"),
+    keep: () => sessionCommand("Keep open"), forget: (id: string) => sessionCommand("Forget", id) };
 }

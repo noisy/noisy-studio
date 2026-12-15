@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useIntentRequest } from "../composables/useIntents";
+const command = useIntentRequest();
 // Prepare local models before selecting them; the working engines stay active.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { getProviders, setProviders, type ProvidersInfo } from "../api/client";
@@ -69,7 +71,7 @@ async function pickLocal() {
   error.value = "";
   try {
     pendingLocal.value = true;
-    await setProviders({ stt: "local", tts: "local" });
+    await command("Speech engines", () => setProviders({ stt: "local", tts: "local" }));
     pendingLocal.value = false;
   } catch (e) {
     error.value = friendly(e);
@@ -159,7 +161,7 @@ async function retryDownloads() { await pickLocal(); }
       <button v-if="pendingLocal && localEntry?.ready" class="retry" :disabled="busy || downloading" @click="pickLocal">
         {{ downloading ? 'Preparing local engines…' : 'Use local engines' }}
       </button>
-      <p v-if="error" class="remedy">{{ error }}</p>
+      <p v-if="error" role="alert" class="remedy">{{ error }}</p>
     </template>
   </div>
 </template>

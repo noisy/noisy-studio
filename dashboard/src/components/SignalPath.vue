@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useIntentRequest } from "../composables/useIntents";
+const command = useIntentRequest();
 // The provider chooser as a picture of the audio path (#36/#37):
 //
 //   YOUR MIC ── [GROK HEARS] ── CLAUDE ── [LOCAL SPEAKS] ── SPEAKERS
@@ -21,6 +23,7 @@ import {
 const info = ref<ProvidersInfo | null>(null);
 const busy = ref(false);
 const note = ref("");
+const failed = ref(false);
 const advanced = ref(false);
 
 const POLL_MS = 1000;
@@ -52,14 +55,16 @@ async function flip(direction: "tts" | "stt") {
   const current = info.value?.active[direction];
   const next = current === "local" ? "grok" : "local";
   busy.value = true;
+  failed.value = false;
   note.value = "";
   try {
-    await setProviders({ [direction]: next });
+    await command("Speech engines", () => setProviders({ [direction]: next }));
     note.value =
       `${direction === "stt" ? "hearing" : "speaking"} → ` +
       `${next === "local" ? "LOCAL" : "GROK"} — live now, no restart`;
     await refresh();
   } catch (e) {
+    failed.value = true;
     note.value = friendly(e);
   } finally {
     busy.value = false;
@@ -68,11 +73,13 @@ async function flip(direction: "tts" | "stt") {
 
 async function saveLocalOption(key: string, value: string) {
   busy.value = true;
+  failed.value = false;
   try {
-    await setProviders({ local: { [key]: value } });
+    await command("Speech engines", () => setProviders({ local: { [key]: value } }));
     note.value = `${key} saved`;
     await refresh();
   } catch (e) {
+    failed.value = true;
     note.value = friendly(e);
   } finally {
     busy.value = false;
@@ -81,11 +88,13 @@ async function saveLocalOption(key: string, value: string) {
 
 async function retryDownloads() {
   busy.value = true;
+  failed.value = false;
   try {
-    await setProviders({ prefetch: true });
+    await command("Speech engines", () => setProviders({ prefetch: true }));
     note.value = "download restarted";
     await refresh();
   } catch (e) {
+    failed.value = true;
     note.value = friendly(e);
   } finally {
     busy.value = false;
@@ -187,7 +196,7 @@ function megabytes(bytes: number): string {
     </div>
 
     <p v-for="r in remedies" :key="r" class="warn">{{ r }}</p>
-    <p v-if="note" class="note">{{ note }}</p>
+    <p v-if="busy || note" class="note" :role="failed ? 'alert' : 'status'">{{ busy ? "Updating…" : note }}</p>
 
     <div class="adv" @click="advanced = !advanced">
       ADVANCED {{ advanced ? "▴" : "▾" }}
@@ -249,6 +258,7 @@ function megabytes(bytes: number): string {
 .hint { font-size: 11px; color: var(--muted); margin: 0; }
 
 .warn { font-size: 11px; color: var(--waiting); margin: 0 0 0 90px; }
+.note[role=alert] { color:var(--red); }
 .note { font-size: 11px; color: var(--green); letter-spacing: normal; margin: 0 0 0 90px; }
 
 .adv {

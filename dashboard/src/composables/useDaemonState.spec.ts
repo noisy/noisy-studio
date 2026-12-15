@@ -2,7 +2,7 @@ import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import type { DaemonState } from "./useDaemonState";
-import { resetDaemonState, useDaemonState } from "./useDaemonState";
+import { resetDaemonState, STATUS_READ_LIMIT_MS, useDaemonState } from "./useDaemonState";
 import { SWITCH_TIMEOUT_MS } from "../api/client";
 
 const STATUS = {
@@ -129,7 +129,7 @@ describe("useDaemonState", () => {
 
   it("does not reuse a streamed warning for a second local failure", async () => {
     const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
-    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event] }));
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
     const { state, unmount } = mountComposable();
     await flush();
     state.reportError("settings_error", "First");
@@ -140,7 +140,7 @@ describe("useDaemonState", () => {
 
   it("keeps an unrelated local warning beside the daemon's settings failure", async () => {
     const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
-    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event] }));
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
     const { state, unmount } = mountComposable();
     state.reportError("character_save_error", "Character");
     await flush();
@@ -150,7 +150,7 @@ describe("useDaemonState", () => {
 
   it("does not reuse a daemon warning that replaced a local one for the next local failure", async () => {
     const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
-    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event] }));
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
     const { state, unmount } = mountComposable();
     state.reportError("settings_error", "First");
     await flush();
@@ -535,6 +535,20 @@ describe("voice recipient synchronization", () => {
     unmount();
   });
 
+  it("keeps a switch pending until the replica confirms the recipient", async () => {
+    const { state, unmount } = daemon(async name => name);
+    await flush();
+    state.selectAgent("agent-b");
+    await flush();
+    expect(state.viewedAgent.value).toBe("agent-b");
+    expect(state.status.value?.active_agent).toBe("agent-a");
+    expect(state.intents.labels.value).toEqual(["Switch conversation"]);
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(state.viewedAgent.value).toBe("agent-a");
+    expect(state.errors.value.at(-1)?.kind).toBe("tab_switch_failed");
+    unmount();
+  });
+
   it("serializes clicks and skips superseded requests", async () => {
     let finish!: () => void;
     const send = vi.fn((name: string) => new Promise<string>(resolve => { finish = () => resolve(name); }));
@@ -581,4 +595,68 @@ describe("voice recipient synchronization", () => {
     expect([state.viewedAgent.value, state.status.value?.active_agent]).toEqual(["agent-b", "agent-b"]);
     unmount();
   });
+});
+
+it("probes a silent stream, keeps stale state, refuses close and replays only the last order", async () => {
+  let failing = false;
+  const posts: string[] = [];
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") posts.push(url + init.body);
+    if (failing) throw new Error("offline");
+    return jsonResponse({ ...STATUS, utterances: [], events: [], character: {} });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const { state, unmount } = mountComposable();
+  await flush();
+  FakeSocket.opened[0].deliver({ type: "snapshot", v: 2, seq: 1, status: STATUS, utterances: [] });
+  failing = true;
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(state.offline.value).toBe(true);
+  FakeSocket.opened[0].deliver({ type: "patch", v: 2, seq: 2, status: [[["active_agent"], "agent-b"]] });
+  expect(state.offline.value).toBe(true);
+  state.dismissAgent("agent-a");
+  expect(state.errors.value.at(-1)?.detail).toContain("offline");
+  expect(state.viewedAgent.value).toBe("agent-a");
+  state.reorderAgents(["agent-a", "agent-b"]);
+  state.reorderAgents(["agent-b", "agent-a"]);
+  expect(posts).toEqual([]);
+  failing = false;
+  await vi.advanceTimersByTimeAsync(400);
+  expect(posts).toEqual(['/reorder-agents{"order":["agent-b","agent-a"]}']);
+  unmount();
+});
+
+const FIRST_READ_MS = 20000; // let the first (polled) read land before the stream opens
+const QUIET_MS = 6000; // the stream's silence before a probe read
+function slowStatus(answerMs: number) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.startsWith("/status")) await new Promise(resolve => setTimeout(resolve, answerMs));
+    return jsonResponse({ ...STATUS, utterances: [], events: [], character: {} });
+  }));
+}
+async function liveStream() {
+  const daemon = mountComposable();
+  await vi.advanceTimersByTimeAsync(FIRST_READ_MS);
+  FakeSocket.opened[0].deliver({ type: "snapshot", v: 2, seq: 1, status: STATUS, utterances: [] });
+  return daemon;
+}
+
+it("keeps a live stream through a status read slower than the old 3 s limit", async () => {
+  slowStatus(5000);
+  const { state, unmount } = await liveStream();
+  await vi.advanceTimersByTimeAsync(QUIET_MS + 5500);
+
+  expect([state.offline.value, FakeSocket.opened.length, FakeSocket.opened[0].closed]).toEqual([false, 1, false]);
+  unmount();
+});
+
+it("goes offline after the status limit, and counts a late answer as contact", async () => {
+  slowStatus(STATUS_READ_LIMIT_MS + 2000);
+  const { state, unmount } = await liveStream();
+  await vi.advanceTimersByTimeAsync(QUIET_MS + STATUS_READ_LIMIT_MS + 100);
+  const atLimit = [state.offline.value, FakeSocket.opened[0].closed];
+  await vi.advanceTimersByTimeAsync(2000); // the probe's own answer, late
+
+  expect([...atLimit, state.offline.value]).toEqual([true, true, false]);
+  unmount();
 });

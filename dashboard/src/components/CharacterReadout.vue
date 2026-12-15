@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Conversation-specific character settings with native keyboard controls. */
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import type { Character } from "../types";
 import TraitDial from "./TraitDial.vue";
 import { traitWord } from "./characterMath";
@@ -10,25 +10,9 @@ const emit = defineEmits<{ change: [patch: Partial<Character>] }>();
 
 type Trait = "humor" | "honesty" | "verbosity" | "talkative";
 
-// Editing preview: values follow the pointer instantly; the daemon's answer
-// (next snapshot) becomes the truth and clears the preview. Snapshots arrive
-// at least once a second, each a new object, so while a slider is held none
-// of them may touch it: re-rendering the old value into the input made the
-// knob jump back under the hand and could swallow the release.
+// Keep only the uncommitted drag here. On change the parent owns the
+// pending patch, including rollback, regardless of unrelated snapshots.
 const preview = ref<Partial<Character>>({});
-let sliderHeld = false;
-watch(
-  () => props.character,
-  () => {
-    if (!sliderHeld) preview.value = {};
-  },
-);
-function holdSlider(event: PointerEvent) {
-  sliderHeld = event.target instanceof HTMLInputElement;
-}
-function releaseSlider() {
-  sliderHeld = false;
-}
 const shown = computed<Character>(() => ({ ...props.character, ...preview.value }));
 
 const TRAITS: { key: Trait; label: string; color: string }[] = [
@@ -49,6 +33,7 @@ function setTrait(trait: Trait, value: number) {
   preview.value = { ...preview.value, [trait]: value };
 }
 function commitTrait(trait: Trait, value: number) {
+  preview.value = {};
   emit("change", { [trait]: value });
 }
 
@@ -57,12 +42,13 @@ function setSpeed(event: Event) {
   preview.value = { ...preview.value, speed: speedOf(event) };
 }
 function commitSpeed(event: Event) {
+  preview.value = {};
   emit("change", { speed: speedOf(event) });
 }
 </script>
 
 <template>
-  <div @pointerdown="holdSlider" @pointerup="releaseSlider" @pointercancel="releaseSlider">
+  <div @pointercancel="preview = {}">
     <div class="gauges">
       <TraitDial
         v-for="d in dials"

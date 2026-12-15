@@ -23,6 +23,7 @@ import { useRepoListStyle } from "../composables/useRepoListStyle";
 const props = withDefaults(
   defineProps<{
     apiKeyHint: string;
+    keyError?: string;
     devices?: InputDevice[];
     selectedDevice?: string;
     cuePrefs?: CuePrefs | null;
@@ -227,6 +228,7 @@ function submit() {
       </div>
 
       <div class="text">
+        <p v-if="keyError" class="key-error" role="alert">{{ keyError }}</p>
         <p>
           The key powers everything this console does: transcribing your speech
           (Grok STT) and giving your agent a voice (Grok TTS). Get one at
@@ -368,6 +370,7 @@ function submit() {
   border: 1px solid var(--line-strong);
   padding: 8px 12px;
 }
+.key-error { color:var(--red); }
 .keyinput.stored { color: var(--green); letter-spacing: normal; cursor: pointer; }
 .btn {
   font-family: var(--sans);

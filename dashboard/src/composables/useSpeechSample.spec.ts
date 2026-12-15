@@ -33,3 +33,12 @@ it('cancels a native sample whose start response arrived after unmount', async (
   expect(JSON.parse(fetcher.mock.calls[1]![1].body)).toEqual({action:'cancel',id:'sample-2'});
   expect(onSample).not.toHaveBeenCalled();
 });
+
+it("reports a refused sample cancellation", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response({id:"sample-1"})).mockRejectedValueOnce(new Error("offline")));
+  const {sample, wrapper} = harness();
+  await sample.start();
+  await sample.cancel();
+  expect(sample.error.value).toContain("Could not cancel");
+  wrapper.unmount();
+});

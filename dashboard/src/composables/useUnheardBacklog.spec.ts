@@ -16,6 +16,7 @@ vi.mock("../api/client", () => ({
   }),
 }));
 
+import { createIntents } from "./useIntents";
 import { useUnheardBacklog } from "./useUnheardBacklog";
 
 function card(id: number, status: string, committedAt: number): Utterance {
@@ -25,14 +26,19 @@ function card(id: number, status: string, committedAt: number): Utterance {
   };
 }
 
-function backlog(mutedAgents: string[]) {
+const report = vi.fn();
+function backlog(mutedAgents: string[], disconnected = false) {
   const status = ref({ muted_agents: mutedAgents } as DaemonStatus);
   const utterances = ref([
     card(2, "unheard — conversation muted", 20),
     card(1, "unheard — conversation muted", 10),
     card(3, "played", 30),
   ]);
-  return useUnheardBacklog(status, utterances, ref("alpha"));
+  const intents = createIntents(status, ref(disconnected), report, () => {
+    status.value = { ...status.value, muted_agents: [] };
+    intents.applied([card(4, "unheard", 40)]);
+  });
+  return useUnheardBacklog(status, utterances, ref("alpha"), intents);
 }
 
 beforeEach(() => {
@@ -73,5 +79,39 @@ it("uses the code when a played card mentions unheard speech", () => {
     { ...card(1, "played — previously unheard", 10), status_coded_text: "played — previously unheard", status_code: "played" },
     { ...card(2, "pending playback", 20), status_coded_text: "pending playback", status_code: "unheard" },
   ]);
-  expect(useUnheardBacklog(ref(null), items, ref("alpha")).unheard.value.map(u => u.id)).toEqual([2]);
+  expect(useUnheardBacklog(ref(null), items, ref("alpha"), { run: vi.fn() }).unheard.value.map(u => u.id)).toEqual([2]);
+});
+
+it("refuses a disconnected batch before even unmuting", async () => {
+  await backlog(["alpha"], true).catchUp();
+  expect(calls).toEqual([]);
+  expect(report).toHaveBeenCalledWith("command_error", expect.stringContaining("offline"));
+});
+
+it("goes on past a card that is already queued or playing", async () => {
+  const { speakText } = await import("../api/client");
+  vi.mocked(speakText).mockImplementationOnce(async () => {
+    calls.push("replay #1 already queued");
+    throw Object.assign(new Error("This message is already queued or playing."), { skipped: true });
+  });
+  report.mockClear();
+  expect(await backlog(["alpha"]).catchUp()).toBe(true);
+  expect(calls).toEqual(["voice-muted false", "agent-muted alpha false", "replay #1 already queued", "replay #2"]);
+  expect(report).not.toHaveBeenCalled();
+});
+
+it("stops a batch at a replay the daemon refuses", async () => {
+  const { speakText } = await import("../api/client");
+  vi.mocked(speakText).mockRejectedValueOnce(new Error("POST /speak → HTTP 500"));
+  await backlog(["alpha"]).catchUp();
+  expect(calls).toEqual(["voice-muted false", "agent-muted alpha false"]);
+  expect(report).toHaveBeenCalledWith("command_error", expect.stringContaining("Catch up"));
+});
+
+it("stops a batch when the first unmute fails", async () => {
+  const { setVoiceMuted } = await import("../api/client");
+  vi.mocked(setVoiceMuted).mockRejectedValueOnce(new Error("Cannot unmute"));
+  await backlog(["alpha"]).catchUp();
+  expect(calls).toEqual([]);
+  expect(report).toHaveBeenCalledWith("command_error", expect.stringContaining("Cannot unmute"));
 });

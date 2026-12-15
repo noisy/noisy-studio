@@ -1,98 +1,84 @@
-import { computed, ref, watch, type Ref } from "vue";
+import { computed, reactive, ref, watch, type Ref } from "vue";
 import { getCharacter, setCharacter } from "../api/client";
 import { canonicalCharacter } from "../character";
 import type { Character, DaemonStatus } from "../types";
+import type { Intents } from "./useIntents";
 
 type Patch = Partial<Character>;
-type Entry = {
-  confirmed: Character | null;
-  edits: Patch[];
-  revision: number;
-  settledAt: number;
-  reading: boolean;
-  error: string;
-};
 
-/** One save queue per conversation; snapshots never erase a pending choice. */
+/** One character per conversation. Only snapshots (or the legacy GET)
+ * populate the cache. Pending edits never get cached as confirmed. */
 export function conversationCharacter(
   selected: Ref<string | null>,
   initial: Character | null,
   cache: (value: Character) => void,
   reportError: (message: string) => void,
+  intents: Intents,
 ) {
-  const character = ref<Character | null>(initial);
-  const pending = ref(false);
-  const error = ref("");
-  const entries = new Map<string, Entry>();
+  const legacy = reactive(new Map<string, Character>());
+  const reading = new Map<string, symbol>();
+  const errors = reactive(new Map<string, string>());
+  const seed = ref(initial);
+  const prefix = (agent: string) => `character:${agent}:`;
+  const pending = computed(() => !!selected.value && intents.hasPrefix(prefix(selected.value)));
+  const error = computed(() => errors.get(selected.value ?? "") ?? "");
+  const character = computed(() => {
+    const agent = selected.value;
+    if (!agent) return seed.value;
+    const value = intents.status.value?.agent_characters?.[agent] ?? legacy.get(agent);
+    return value ? canonicalCharacter(value) : null;
+  });
+  watch([character, pending], ([value, saving]) => {
+    if (value && !saving) cache(value);
+  });
 
-  function entry(agent: string): Entry {
-    if (!entries.has(agent)) entries.set(agent, {
-      confirmed: null, edits: [], revision: 0, settledAt: 0, reading: false, error: "",
-    });
-    return entries.get(agent)!;
-  }
-
-  function render() {
-    const current = selected.value ? entry(selected.value) : null;
-    pending.value = !!current?.edits.length;
-    error.value = current?.error ?? "";
-    character.value = current?.confirmed
-      ? current.edits.reduce<Character>((value, patch) => ({ ...value, ...patch }), current.confirmed)
-      : null;
-    if (character.value && !pending.value) cache(character.value);
-  }
-  watch(selected, render, { flush: "sync" });
-
-  function apply(status: DaemonStatus, askedAt: number) {
-    for (const [agent, value] of Object.entries(status.agent_characters ?? {})) {
-      const current = entry(agent);
-      if (current.edits.length || askedAt < current.settledAt) continue;
-      current.revision++;
-      current.confirmed = canonicalCharacter(value);
+  function apply(status: DaemonStatus) {
+    seed.value = null;
+    for (const agent of Object.keys(status.agent_characters ?? {})) {
+      reading.delete(agent);
+      legacy.delete(agent);
     }
     const agent = selected.value;
-    if (agent && !status.agent_characters?.[agent]) {
-      const current = entry(agent);
-      const voice = status.agent_voices?.[agent];
-      if (!current.edits.length && !current.reading &&
-          (!current.confirmed || (voice && voice !== current.confirmed.voice))) {
-        const revision = ++current.revision;
-        current.reading = true;
-        getCharacter(agent).then((value) => {
-          if (revision === current.revision) current.confirmed = value;
-        }).catch(() => {}).finally(() => { current.reading = false; render(); });
-      }
-    }
-    render();
-  }
-
-  async function saveEdits(agent: string, current: Entry) {
-    while (current.edits.length) {
-      const patch = current.edits[0];
-      try {
-        current.confirmed = await setCharacter({ ...patch, agent });
-        current.error = "";
-      } catch (reason) {
-        current.error = `Could not save character settings: ${(reason as Error)?.message ?? reason}`;
-        reportError(current.error);
-      }
-      current.edits.shift();
-      current.settledAt = Date.now();
-      render();
-    }
+    if (!agent || status.agent_characters?.[agent] || reading.has(agent)) return;
+    const voice = status.agent_voices?.[agent];
+    if (legacy.has(agent) && (!voice || legacy.get(agent)?.voice === voice)) return;
+    const token = Symbol();
+    reading.set(agent, token);
+    getCharacter(agent).then(value => {
+      if (reading.get(agent) === token) legacy.set(agent, value);
+    }).catch(() => {
+      if (reading.get(agent) !== token || errors.has(agent)) return;
+      const message = "Could not load character settings.";
+      errors.set(agent, message);
+      reportError(message);
+    }).finally(() => {
+      if (reading.get(agent) === token) reading.delete(agent);
+    });
   }
 
   function change(patch: Patch) {
     const agent = selected.value;
-    if (!agent) return;
-    const current = entry(agent);
-    if (!current.confirmed) return;
-    current.revision++; // invalidate any earlier /character read
-    current.error = "";
-    current.edits.push(patch);
-    render();
-    if (current.edits.length === 1) void saveEdits(agent, current);
+    if (!agent || !character.value) return;
+    errors.delete(agent);
+    for (const field of Object.keys(patch) as (keyof Character)[]) {
+      const value = patch[field];
+      const key = prefix(agent) + field;
+      void intents.run({
+        key, group: prefix(agent), label: field === "voice" ? "Voice" : "Character",
+        policy: "queue", kind: "character_save_error",
+        preview: s => {
+          const base = s.agent_characters?.[agent] ?? legacy.get(agent);
+          return base ? { agent_characters: { ...s.agent_characters, [agent]: { ...base, [field]: value } } } : {};
+        },
+        send: async () => {
+          await setCharacter({ [field]: value, agent });
+          if (!intents.replica.value?.agent_characters) legacy.set(agent, await getCharacter(agent));
+        },
+        confirms: s => (s.agent_characters?.[agent] ?? legacy.get(agent))?.[field] === value,
+        onFailure: detail => errors.set(agent, `Could not save character settings: ${detail}`),
+      });
+    }
   }
 
-  return { character, pending: computed(() => pending.value), error, apply, change };
+  return { character, pending, error, apply, change };
 }

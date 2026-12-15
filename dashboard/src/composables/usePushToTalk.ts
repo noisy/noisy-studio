@@ -1,24 +1,45 @@
 import { onMounted, onUnmounted, type Ref } from "vue";
 import { setPtt } from "../api/client";
+import type { Intents } from "./useIntents";
 import type { DaemonStatus } from "../types";
 
 const RENEW_MS = 500;
 
-export function usePushToTalk(status: Ref<DaemonStatus | null>, taskReviewOpen: Ref<boolean>) {
-  const swallow = () => {}; // A lost renewal expires on the daemon.
-  // Push-to-talk: while the button (or the space bar) is physically held we
-  // renew the daemon's hold lease (it expires by itself if we die mid-hold).
+export function usePushToTalk(status: Ref<DaemonStatus | null>, taskReviewOpen: Ref<boolean>, intents: Pick<Intents, "run">) {
+  // A failed renewal ends this physical hold. Never restart recording on
+  // reconnect, and never let a late response cancel the next press.
   let pttTimer: ReturnType<typeof setInterval> | undefined;
+  let generation = 0;
   function startPtt() {
-    if (pttTimer) return; // already holding (e.g. key auto-repeat)
-    setPtt(true).catch(swallow);
-    pttTimer = setInterval(() => setPtt(true).catch(swallow), RENEW_MS);
+    if (pttTimer) return;
+    const hold = ++generation;
+    let renewing = false;
+    let renewals = 0;
+    async function renew() {
+      if (renewing) return;
+      renewing = true;
+      // Only the press shows as pending; a renewal every RENEW_MS would flash.
+      const ok = await intents.run({
+        key: `ptt:${hold}`, label: "Push to talk", policy: "refuse", quiet: renewals++ > 0,
+        send: () => setPtt(true),
+      });
+      renewing = false;
+      if (!ok && generation === hold) {
+        clearInterval(pttTimer);
+        pttTimer = undefined;
+      }
+    }
+    pttTimer = setInterval(renew, RENEW_MS);
+    void renew();
   }
   function stopPtt() {
     if (!pttTimer) return;
     clearInterval(pttTimer);
     pttTimer = undefined;
-    setPtt(false).catch(swallow);
+    void intents.run({
+      key: `release:${generation}`, label: "Release microphone", policy: "refuse",
+      send: () => setPtt(false),
+    });
   }
 
   // Space = the talk button, but never while typing into a field.

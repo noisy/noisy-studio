@@ -41,6 +41,7 @@ export const Error=story('error');
 // Change the microphone or turn detection to see a refused preference.
 export const SettingsFailed=story('settings-failed');
 // Click another conversation to see the failed switch and confirmed recipient.
+export const SwitchPending = story('switch-pending');
 export const SwitchFailed=story('switch-failed');
 export const Empty=story('empty');
 // The last tab was closed: the pane goes with it, no tab-less conversation (#101).
@@ -80,3 +81,32 @@ function instanceStory(port: string): StoryObj {
 export const NativeApp = instanceStory('9765');
 export const DevInstance = instanceStory('7765');
 export const SourceCompatibilityPort = instanceStory('8765');
+
+// Exercise real controls against the isolated fixture. Pending commands
+// complete after a short delay, so they can be tried repeatedly.
+function action(scenario: Scenario, ...selectors: string[]): StoryObj {
+  return {
+    ...story(scenario),
+    play: async ({ canvasElement }) => {
+      for (const selector of selectors) {
+        const control = () => canvasElement.querySelector<HTMLElement>(selector);
+        for (let i = 0; i < 50 && !control(); i++) await new Promise(resolve => setTimeout(resolve, 30));
+        if (!control()) throw new globalThis.Error(`Missing control ${selector}`);
+        control()!.click();
+      }
+    },
+  };
+}
+
+export const CharacterPending = action('settings-pending', '.voicecur', '.voicelist .row:not(.sel)');
+export const CharacterRefused = action('settings-failed', '.voicecur', '.voicelist .row:not(.sel)');
+export const AudioPending = action('settings-pending', 'button.agents:enabled');
+export const AudioRefused = action('settings-failed', 'button.agents:enabled');
+export const ReplayPending = action('settings-pending', 'button.replay');
+export const ReplayRefused = action('settings-failed', 'button.replay');
+export const LiveControlsPending = action('settings-pending', '.realtime button.live');
+export const LiveControlsRefused = action('settings-failed', '.realtime button.live');
+export const RestartPending = action('shutdown-pending', '.shutdown-bar button.now');
+export const RestartRefused = action('shutdown-refused', '.shutdown-bar button.now');
+
+export const PermissionRequired = story('permission-required');
