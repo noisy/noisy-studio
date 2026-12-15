@@ -5,12 +5,15 @@ import type { DaemonStatus, ListeningMode } from "./types";
  *  picks out: Focus - the mic's conversation (it follows the mic recipient,
  *  even while previewing another one); Pinned - the pinned ones and the
  *  mic's; ADHD marks nobody (you hear everyone). Empty with every agent
- *  muted. A hand mute is taken out per row (agentState). */
+ *  muted. While a real-time session has the speaker the daemon parks every
+ *  other conversation, pinned or not, so only the mic's stays marked. A hand
+ *  mute is taken out per row (agentState). */
 export function agentOutput(status: DaemonStatus | null) {
   const listening: ListeningMode = status?.listening_mode ?? "adhd";
   const pinned = pinnedAgents(status);
   const mic = status?.active_agent ? [status.active_agent] : [];
-  const picked = listening === "focus" ? mic : listening === "pinned" ? [...pinned, ...mic] : [];
+  const audible = status?.realtime_agent ? [] : pinned;
+  const picked = listening === "focus" ? mic : listening === "pinned" ? [...audible, ...mic] : [];
   return {
     muted: status?.muted_agents ?? [],
     silenced: status?.silenced_agents ?? [],

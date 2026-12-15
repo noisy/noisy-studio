@@ -14,6 +14,8 @@ const STATES: { caption: string; agent: string; status: DaemonStatus }[] = [
   { caption: "Viewed without the mic, not pinned · its messages wait", agent: "ci", status: status({ active_agent: "release" }) },
   { caption: "Muted by hand · cannot be pinned", agent: "ci", status: status({ muted_agents: ["ci"] }) },
   { caption: "Pinned, then muted by hand · Unpin stays", agent: "limits", status: status({ muted_agents: ["limits"] }) },
+  { caption: "Pinned, all agents muted · it does not say you hear it", agent: "release", status: status({ active_agent: "release", voice_muted: true }) },
+  { caption: "Pinned, a real-time session talks elsewhere · its messages wait", agent: "release", status: status({ realtime_agent: "ci" }) },
   { caption: "Focus or ADHD · no line at all", agent: "ci", status: status({ listening_mode: "focus" }) },
 ];
 

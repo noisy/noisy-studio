@@ -120,6 +120,9 @@ it("in Pinned mode marks the pinned conversations and the mic's as heard, the re
   ]);
   status.value = { ...status.value!, listening_mode: "focus", silenced_agents: ["a2", "a3", "a4"] };
   expect(model.value.agents.map(a => [a.heard, a.pinned])).toEqual([[true, false], [false, true], [false, false], [false, true]]);
+  // A real-time session has the speaker: the daemon parks the pinned ones too.
+  status.value = { ...status.value!, listening_mode: "pinned", realtime_agent: "a1", silenced_agents: ["a4"] };
+  expect(model.value.agents.map(a => a.heard)).toEqual([true, false, false, false]);
 });
 
 it("marks the actual Focus recipient, excludes hand mutes and never treats quiet as muted", () => {

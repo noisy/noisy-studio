@@ -25,21 +25,27 @@ const line = computed<Line | null>(() => {
   return agent === status.active_agent ? "via-mic" : "waiting";
 });
 const pinned = computed(() => !!props.agent && !!props.status?.pinned_agents?.includes(props.agent));
+// The daemon is silent here whatever the pins say: never claim "you hear it".
+const hushed = computed(() => {
+  if (props.status?.voice_muted) return "all agents are muted";
+  const live = props.status?.realtime_agent;
+  return live && live !== props.agent ? "real-time has the speaker" : "";
+});
 const text = computed(() => ({
-  pinned: "Pinned · you hear it wherever the mic is",
-  "via-mic": "Not pinned · heard via the mic",
+  pinned: hushed.value ? `Pinned · silent while ${hushed.value}` : "Pinned · you hear it wherever the mic is",
+  "via-mic": hushed.value ? `Not pinned · silent while ${hushed.value}` : "Not pinned · heard via the mic",
   waiting: "Not pinned · its messages wait",
   muted: "Muted by hand · silent in every mode",
 })[line.value ?? "pinned"]);
 </script>
 
 <template>
-  <div v-if="line" class="pinline" :class="line" :style="{ '--pinline': LINE_PX + 'px' }" role="status">
+  <div v-if="line" class="pinline" :class="[line, { hushed: !!hushed }]" :style="{ '--pinline': LINE_PX + 'px' }" role="status">
     <span v-if="line === 'via-mic'" class="pinline-mic" aria-hidden="true" />
     <svg v-else class="pinline-glyph" viewBox="0 0 14 14" aria-hidden="true">
       <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
       <path v-if="line === 'muted'" d="M10 5 L13 9 M13 5 L10 9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-      <path v-else-if="line === 'pinned'" d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+      <path v-else-if="line === 'pinned' && !hushed" d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
     </svg>
     <span class="pinline-why">{{ text }}</span>
     <button v-if="pinned" type="button" class="pinline-act unpin" title="Unpin: hear it only while the mic is here" @click="emit('unpin', agent!)">Unpin</button>
@@ -57,6 +63,10 @@ const text = computed(() => ({
 .pinline-glyph { flex:none; width:13px; height:13px; color:var(--faint); }
 .pinned .pinline-glyph { color:var(--cyan); }
 .pinned .pinline-why { color:var(--ink); }
+/* Pinned, but nothing plays now (all agents muted, or real-time has the
+   speaker): the plain speaker, no lit waves, a quiet line. */
+.pinned.hushed .pinline-glyph { color:var(--faint); }
+.pinned.hushed .pinline-why { color:var(--muted); }
 .muted .pinline-glyph { color:var(--red); }
 .pinline-act { flex:none; display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 10px; font:600 11px var(--sans); background:none; border:1px solid var(--line-strong); border-radius:6px; cursor:pointer; white-space:nowrap; }
 /* Pin is the line's point: cyan, the chrome colour of a picked mode. */

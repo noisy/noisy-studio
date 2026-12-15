@@ -34,6 +34,18 @@ describe("PinnedLine", () => {
     ]);
   });
 
+  it("never says you hear it while the daemon is silent: all agents muted, or real-time has the speaker", () => {
+    expect([
+      look(line("b", { voice_muted: true })), look(line("a", { voice_muted: true })),
+      look(line("b", { realtime_agent: "a" })), look(line("b", { realtime_agent: "b" })),
+    ]).toEqual([
+      ["Pinned · silent while all agents are muted", ["Unpin"]],
+      ["Not pinned · silent while all agents are muted", ["Pin"]],
+      ["Pinned · silent while real-time has the speaker", ["Unpin"]],
+      ["Pinned · you hear it wherever the mic is", ["Unpin"]],
+    ]);
+  });
+
   it.each([{ listening_mode: "focus" }, { listening_mode: "adhd" }, { agents: {} }] as Partial<DaemonStatus>[])("is absent outside Pinned mode and without a listed conversation", (patch) => {
     expect(line("a", patch).find(".pinline").exists()).toBe(false);
   });

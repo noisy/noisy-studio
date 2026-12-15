@@ -39,6 +39,18 @@ export const Focus = story('conversation', {
   listening_mode: 'focus', silenced_agents: ['claude', 'docs'], muted_agents: ['docs'],
   activity: { codex: { text: 'Checking retries', at: Date.now() / 1000 } },
 });
+/** Pinned mode: the pinned conversation (Code review) and the mic's (Codex)
+ *  wear the heard mark; Documentation waits, quiet - the same rows the
+ *  dashboard's list marks. */
+export const Pinned = story('conversation', {
+  listening_mode: 'pinned', pinned_agents: ['claude'], silenced_agents: ['docs'],
+  agents_meta: {
+    codex: { label: 'Codex', online: true, activated_at: 1, offline_since: null },
+    claude: { label: 'Code review', online: true, activated_at: 2, offline_since: null },
+    docs: { label: 'Documentation', online: true, activated_at: 3, offline_since: null },
+  },
+  queued_by_agent: { docs: 2 },
+});
 export const ConversationMuted = story('conversation', { muted_agents: ['codex'], silenced_agents: ['codex'] });
 export const AllMuted = story('conversation', { listening_mode: 'focus', voice_muted: true, muted_agents: ['claude'] });
 
