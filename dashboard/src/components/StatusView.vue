@@ -5,6 +5,10 @@
 // appears only where something is red: green needs no explanation.
 import { onMounted, ref } from "vue";
 
+import { useIntentRequest } from "../composables/useIntents";
+const command = useIntentRequest();
+const loadError = ref("");
+
 interface SpeechTest {
   file: string;
   seconds: number;
@@ -58,22 +62,34 @@ function diffLines(expected: string, actual: string): { exp: Seg[]; act: Seg[] }
 const cell = (file: string, path: string) => cells.value[key(file, path)];
 
 async function refresh() {
-  const data = await fetch("/tests/speech").then((r) => r.json());
-  engine.value = data.engine ?? "";
-  tests.value = data.tests ?? [];
+  try {
+    const response = await fetch("/tests/speech");
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    engine.value = data.engine ?? "";
+    tests.value = data.tests ?? [];
+    loadError.value = "";
+  } catch {
+    loadError.value = "Could not load recordings. Check the connection.";
+  }
 }
 onMounted(refresh);
 
 async function runOne(file: string, path: string) {
+  if (cell(file, path)?.running) return;
   cells.value[key(file, path)] = { running: true, result: null };
   let result: RunResult;
   try {
-    result = await fetch("/tests/speech/run", {
-      method: "POST",
-      body: JSON.stringify({ file, path }),
-    }).then((r) => r.json());
+    result = await command(key(file, path), async () => {
+      const response = await fetch("/tests/speech/run", {
+        method: "POST",
+        body: JSON.stringify({ file, path }),
+      });
+      if (!response.ok) throw new Error("Speech test refused. Check the connection.");
+      return response.json();
+    });
   } catch (error) {
-    result = { error: String(error) };
+    result = { error: error instanceof Error ? error.message : String(error) };
   }
   cells.value[key(file, path)] = { running: false, result };
 }
@@ -102,7 +118,8 @@ function failures(file: string) {
         <span class="meta">{{ engine }} · {{ tests.length }} recordings</span>
         <button :disabled="!tests.length" @click="runAll">RUN ALL</button>
       </header>
-      <p v-if="!tests.length" class="meta">
+      <p v-if="loadError" role="alert">{{ loadError }} <button @click="refresh">Retry</button></p>
+      <p v-else-if="!tests.length" class="meta">
         No recordings archived yet - speak to the daemon first.
       </p>
       <table v-else>

@@ -6,7 +6,7 @@ import type { ReportedTask } from './types';
 vi.mock('../../api/client', () => ({reviewTask:vi.fn().mockResolvedValue(undefined)}));
 const task: ReportedTask = {report:{task_id:'task-1',revision:2,title:'New onboarding flow',state:'done',completed:1,total:1,participant:null,role:null,model:null,review:{label:'Review onboarding',url:'https://gitlab.com/example/project',direct:true}},review_state:'unopened',updated_at:100,stale:false};
 beforeEach(() => { vi.mocked(reviewTask).mockReset().mockResolvedValue(undefined); });
-it('opens the whole item directly and reveals decisions only after saving the visit', async () => {
+it('opens the whole item directly and reveals decisions only after the refreshed task confirms the visit', async () => {
  const wrapper=mount(ReviewItem,{props:{agent:'thread-1',task,offline:false}});
  expect(wrapper.findAll('button')).toHaveLength(0);
  const link=wrapper.get('a');
@@ -15,9 +15,12 @@ it('opens the whole item directly and reveals decisions only after saving the vi
  link.element.addEventListener('click', event => event.preventDefault());
  await link.trigger('click'); await flushPromises();
  expect(reviewTask).toHaveBeenCalledWith('thread-1','task-1',2,'opened');
+ expect(wrapper.findAll('button')).toHaveLength(0);
+ await wrapper.setProps({task:{...task,review_state:'opened'}});
  expect(wrapper.findAll('button').map(b=>b.text())).toEqual(['Approve','Reject']);
  await wrapper.findAll('button')[1]!.trigger('click'); await flushPromises();
  expect(reviewTask).toHaveBeenLastCalledWith('thread-1','task-1',2,'reject');
+ await wrapper.setProps({task:{...task,review_state:'rejected'}});
  expect(wrapper.findAll('button')).toHaveLength(0);
 });
 it.each([undefined, false])('opens existing reports directly with direct=%s while embedding is disabled', direct => {

@@ -42,3 +42,19 @@ it('shows the artifact beneath feedback controls and offers the unwrapped URL', 
  expect(wrapper.get('.approve').text()).toBe('Approve…');
  wrapper.unmount();
 });
+
+it("follows approval changes from the task snapshot", async () => {
+  const wrapper = render();
+  await flushPromises();
+  await wrapper.setProps({ target: { ...target, task: { ...target.task, review_state: "approved" } } });
+  expect(wrapper.get(".approve").text()).toContain("Undo");
+  wrapper.unmount();
+});
+
+it("does not automatically switch recipients offline", async () => {
+  const wrapper = mount(TaskReview, { props: { target, status, offline: true, utterances: [] } });
+  await flushPromises();
+  expect(setActiveAgent).not.toHaveBeenCalled();
+  expect(wrapper.text()).toContain("Reconnect");
+  wrapper.unmount();
+});

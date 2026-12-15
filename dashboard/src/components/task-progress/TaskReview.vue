@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  inject,
   nextTick,
   onMounted,
   onBeforeUnmount,
@@ -13,6 +14,11 @@ import { reviewTask, setActiveAgent, setSettings } from "../../api/client";
 import VoiceAvatar from "../VoiceAvatar.vue";
 import { reviewUrl } from "./types";
 import type { ReviewTarget } from "./types";
+import { intentKey, useIntentRequest } from "../../composables/useIntents";
+import { preference } from "../../composables/useAudioSettings";
+import IntentTicker from "../IntentTicker.vue";
+const intents = inject(intentKey, null);
+const command = useIntentRequest();
 const props = defineProps<{
   target: ReviewTarget;
   status: DaemonStatus | null;
@@ -33,7 +39,7 @@ const error = ref(""),
   busy = ref(false),
   transcript = ref(false);
 const embedded = ref(true);
-const approval = ref(props.target.task.review_state === "approved");
+const approval = computed(() => props.target.task.review_state === "approved");
 const afterId = Math.max(0, ...props.utterances.map((u) => u.id));
 let disposed = false;
 const title = computed(() =>
@@ -82,19 +88,23 @@ async function connect() {
     error.value = "Finish the current recording, then reconnect this review.";
     return;
   }
+  if (props.offline) {
+    error.value = "Reconnect to the voice service to open this review.";
+    return;
+  }
   connecting.value = true;
   try {
-    const active = await setActiveAgent(props.target.agent);
+    const active = await command("Review conversation", () => setActiveAgent(props.target.agent));
     if (disposed) return;
     if (active !== props.target.agent)
       throw new Error("The review conversation could not be selected.");
     selected.value = true;
-    await reviewTask(
+    await command("Task review", () => reviewTask(
       props.target.agent,
       props.target.task.report.task_id,
       props.target.task.report.revision,
       "opened",
-    );
+    ));
     if (!disposed) emit("reviewed");
   } catch (reason) {
     if (!disposed)
@@ -122,11 +132,10 @@ function hold(event?: PointerEvent) {
 async function changeMode(event: Event) {
   stop();
   try {
-    await setSettings({
-      detection_mode: (event.target as HTMLSelectElement).value as
-        | "auto"
-        | "ptt",
-    });
+    const detection_mode = (event.target as HTMLSelectElement).value as "auto" | "ptt";
+    const send = () => setSettings({ detection_mode });
+    if (intents) await preference(intents, "Turn detection", { detection_mode }, send);
+    else await command("Turn detection", send);
   } catch {
     error.value = "The turn detection mode could not be changed.";
   }
@@ -136,14 +145,13 @@ async function approve(action: "approve" | "undo") {
   busy.value = true;
   error.value = "";
   try {
-    await reviewTask(
+    await command("Task review", () => reviewTask(
       props.target.agent,
       props.target.task.report.task_id,
       props.target.task.report.revision,
       action,
-    );
+    ));
     if (disposed) return;
-    approval.value = action === "approve";
     confirmation.value?.close();
     emit("reviewed");
   } catch (reason) {
@@ -177,6 +185,8 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <dialog ref="dialog" class="task-review" @cancel.prevent="close">
+    <IntentTicker v-if="intents" :labels="intents.labels.value" :offline="offline"
+      :failure="intents.failure.value" @dismiss="intents.failure.value = ''" />
     <header>
       <button
         aria-label="Back to dashboard"

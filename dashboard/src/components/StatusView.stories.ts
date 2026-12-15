@@ -51,3 +51,11 @@ export const FailingLivePipeline: StoryObj = {
     template: "<StatusView />",
   }),
 };
+
+export const Refused: StoryObj = {
+  render: () => ({
+    components: { StatusView },
+    setup: () => useSpeechFixture(TESTS, 800, () => ({ error: "Speech test refused. Check the connection." })),
+    template: "<StatusView />",
+  }),
+};
