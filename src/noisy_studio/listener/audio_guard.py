@@ -22,7 +22,9 @@ from typing import Callable, Generic, TypeVar
 
 T = TypeVar("T")
 
-# Healthy stop/close/open/reinit calls finish in well under a second.
+# Healthy stop/close/open/reinit calls finish in well under a second. This is
+# how long the capture loop waits, not how long a microphone may take: an open
+# that overruns is adopted when it returns (microphone_input.py).
 AUDIO_CALL_TIMEOUT_SECONDS = 5.0
 # A stream that keeps delivering nothing (the fallback device is dead too,
 # or the machine sleeps) used to be torn down and reopened every two seconds
