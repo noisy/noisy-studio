@@ -18,7 +18,7 @@ def _start(state: ListenerState, agent: str, text: str) -> int:
 
 def _floor(state: ListenerState) -> dict:
     snapshot = state.turn_snapshot()
-    return {key: snapshot[key] for key in ("turn", "listening", "playing_utterance_id")}
+    return {key: snapshot[key] for key in ("turn", "listening", "playing_utterance_id", "playback_paused")}
 
 
 @pytest.mark.parametrize("release", ["before the handoff", "before the start", "after the start"])
@@ -41,7 +41,7 @@ def test_the_clip_after_a_paused_one_plays_unpaused_whenever_the_old_one_release
 
     assert (_floor(state), state.claim_scheduled_shutdown()) == (
         {"turn": {"state": "agent_speaking", "playback_active": True, "owner": "a2"},
-         "listening": False, "playing_utterance_id": second},
+         "listening": False, "playing_utterance_id": second, "playback_paused": False},
         False,
     )
 
@@ -69,7 +69,7 @@ def test_a_clip_that_takes_over_while_the_player_pauses_is_not_marked_paused():
 
     assert _floor(state) == {
         "turn": {"state": "agent_speaking", "playback_active": True, "owner": "a2"},
-        "listening": False, "playing_utterance_id": second,
+        "listening": False, "playing_utterance_id": second, "playback_paused": False,
     }
 
 
@@ -85,6 +85,6 @@ def test_a_late_release_from_the_old_clip_leaves_the_next_clips_pause_alone():
 
     assert (_floor(state), state.claim_scheduled_shutdown()) == (
         {"turn": {"state": "idle", "playback_active": False, "owner": None},
-         "listening": True, "playing_utterance_id": second},
+         "listening": True, "playing_utterance_id": second, "playback_paused": True},
         True,
     )
