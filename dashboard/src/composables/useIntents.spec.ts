@@ -124,6 +124,18 @@ it("rejects a repeated inline request without a stale or reported error", async 
   expect(s.report).not.toHaveBeenCalled();
 });
 
+it("leaves an inline form's failure to the form and the ticker, not the corner notice", async () => {
+  const s = setup();
+  const refusal = new Error("HTTP 500");
+  await expect(s.request("Speech engines", () => Promise.reject(refusal))).rejects.toBe(refusal);
+  s.offline.value = true;
+  await expect(s.request("Speech engines", vi.fn())).rejects.toThrow("offline");
+  expect([s.failure.value, s.report.mock.calls]).toEqual(["", [
+    ["command_error", "Speech engines · Request failed. Check the details and retry."],
+    ["command_error", expect.stringContaining("Speech engines · Voice service offline")],
+  ]]);
+});
+
 it("accepts a changed snapshot even when the preference reply never arrives", async () => {
   const s = setup();
   s.post.mockImplementationOnce(() => new Promise(() => {}));

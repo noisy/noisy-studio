@@ -3,7 +3,9 @@ import { createIntents, intentKey } from "../composables/useIntents";
 import IntentTicker from "../components/IntentTicker.vue";
 
 /** Hold a command open, refuse it before reaching even the fixture API, or
- * let the fixture accept it while no snapshot ever arrives (a stalled stream). */
+ * let the fixture accept it while no snapshot ever arrives (a stalled stream).
+ * The corner notice shows pending labels; an inline form's refusal stays in
+ * the form (and the footer ticker in the app), never in the notice. */
 export function intentStory(outcome: "pending" | "refused" | "unconfirmed") {
   return (story: () => unknown) => ({
     components: { story, IntentTicker },

@@ -11,6 +11,9 @@ type Intent = {
   // Routine repeats (a push-to-talk renewal) stay out of the pending labels;
   // their failures are still reported.
   quiet?: boolean;
+  // An inline form shows its own failure. It is reported once (the footer
+  // ticker), never repeated in the corner notice.
+  inline?: boolean;
   onFailure?: (detail: string) => void;
   send: (check: () => void) => Promise<unknown>;
   preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
@@ -52,10 +55,13 @@ export function createIntents(
     const storage = reason instanceof Error && "status" in reason && reason.status === 503 && intent.kind === "preference_error";
     const detail = typeof reason === "string" ? reason : intent.failure?.(reason)
       ?? (reason instanceof Error ? reason.message : "The voice service refused the request.");
-    failedKey = intent.key;
-    failure.value = `${intent.label} · ${detail}`;
+    const message = `${intent.label} · ${detail}`;
+    if (!intent.inline) {
+      failedKey = intent.key;
+      failure.value = message;
+    }
     intent.onFailure?.(detail);
-    report(storage ? "settings_error" : intent.kind ?? "command_error", failure.value);
+    report(storage ? "settings_error" : intent.kind ?? "command_error", message);
   }
 
   // At most one POST per setting in flight. A newer preview immediately
@@ -172,7 +178,7 @@ export function createIntents(
     let value!: T;
     let cause: unknown;
     let detail = "The previous request is still in progress.";
-    const ok = await run({ key: label, label, policy: "refuse", timeout: 30000,
+    const ok = await run({ key: label, label, policy: "refuse", inline: true, timeout: 30000,
       send: async () => { value = await send(); },
       failure: reason => { cause = reason; return "Request failed. Check the details and retry."; },
       onFailure: reported => { detail = reported; },

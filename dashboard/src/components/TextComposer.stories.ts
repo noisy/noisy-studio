@@ -38,12 +38,13 @@ export const Offline: Story = {
   },
 };
 
-export const Pending = { ...OpenWithDraft, decorators: [intentStory("pending")] };
-export const Refused = { ...OpenWithDraft, decorators: [intentStory("refused")] };
-
 const clickSend = ({ canvasElement }: { canvasElement: HTMLElement }) => {
   canvasElement.querySelector<HTMLButtonElement>(".send")?.click();
 };
+export const Pending = { ...OpenWithDraft, decorators: [intentStory("pending")] };
+/** Sent while offline: the form says so and keeps the text. The corner
+ * notice stays quiet - an inline failure is not repeated there. */
+export const Refused = { ...OpenWithDraft, decorators: [intentStory("refused")], play: clickSend };
 // The draft remains in the field until the voice service answers.
 export const SendingWithDraft = { ...Pending, play: clickSend };
 /** Accepted (the daemon returned its id) but no snapshot shows it yet: the
