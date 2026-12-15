@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import math
 import re
 import os
 import subprocess
@@ -223,6 +224,46 @@ def notify_gender_change(
         "silently: never mention, comment on, or acknowledge the voice change or "
         "this note — just continue whatever is pending as if it did not exist."
     )
+
+
+def _seconds(body: dict, key: str, default: float) -> float | None:
+    """A duration from a request body, or None when it is not a finite
+    number of seconds (a string, null, a bool, NaN or infinity)."""
+    value = body.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def schedule_shutdown(state: ListenerState, body: dict) -> tuple[dict, int]:
+    """POST /shutdown - graceful shutdown (#35): agents call this instead of
+    kill. Default 5 min countdown; the dashboard shows a banner with CANCEL
+    and RESTART NOW. The watcher (daemon.py) refuses to die mid-recording.
+
+    The countdown exists for the HUMAN: a 2 s "graceful" restart once ate a
+    sentence mid-recording (stream day 4). Agents do not get to rush it -
+    anything under 60 s, negative included, is clamped UP, except an exact 0,
+    which is the dashboard's RESTART NOW button: an explicit human click, the
+    one caller allowed to skip the wait."""
+    delay = _seconds(body, "delay_seconds", 300)
+    if delay is None:
+        return {"error": "delay_seconds must be a number of seconds"}, 400
+    if delay != 0:
+        delay = max(delay, 60.0)
+    at = state.schedule_shutdown(delay)
+    state.add_event("agent", f"shutdown scheduled in {int(delay)}s (cancellable)")
+    return {"shutdown_at": at}, 200
+
+
+def postpone_shutdown(state: ListenerState, body: dict) -> tuple[dict, int]:
+    """POST /shutdown-postpone - push a running countdown out. Only forward:
+    a negative postpone would be a way to rush the countdown."""
+    seconds = _seconds(body, "seconds", 60)
+    if seconds is None or seconds < 0:
+        return {"error": "seconds must be a non-negative number"}, 400
+    at = state.postpone_shutdown(seconds)
+    state.add_event("agent", f"shutdown postponed by {int(seconds)}s")
+    return {"shutdown_at": at}, 200
 
 
 def list_input_devices() -> list:
@@ -1229,31 +1270,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 state.request_recording_abort()
                 self._respond({"requested": True})
             elif self.path == "/shutdown":
-                # Graceful shutdown (#35): agents call this instead of kill.
-                # Default 5 min countdown; the dashboard shows a banner with
-                # CANCEL and RESTART NOW. The watcher (daemon.py) refuses to
-                # die mid-recording.
-                body = self._read_json_body()
-                delay = float(body.get("delay_seconds", 300))
-                # The countdown exists for the HUMAN: a 2s "graceful" restart
-                # once ate a sentence mid-recording (stream day 4). Agents do
-                # not get to rush it - anything under 60s is clamped UP,
-                # except an exact 0, which is the dashboard's RESTART NOW
-                # button: an explicit human click, the one caller allowed to
-                # skip the wait.
-                if 0 < delay < 60:
-                    delay = 60.0
-                at = state.schedule_shutdown(delay)
-                state.add_event(
-                    "agent", f"shutdown scheduled in {int(delay)}s (cancellable)"
-                )
-                self._respond({"shutdown_at": at})
+                self._respond(*schedule_shutdown(state, self._read_json_body()))
             elif self.path == "/shutdown-postpone":
-                body = self._read_json_body()
-                seconds = float(body.get("seconds", 60))
-                at = state.postpone_shutdown(seconds)
-                state.add_event("agent", f"shutdown postponed by {int(seconds)}s")
-                self._respond({"shutdown_at": at})
+                self._respond(*postpone_shutdown(state, self._read_json_body()))
             elif self.path == "/shutdown-cancel":
                 state.cancel_shutdown()
                 state.add_event("agent", "shutdown cancelled")

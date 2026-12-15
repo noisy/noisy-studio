@@ -75,17 +75,41 @@ def test_shutdown_schedules_the_countdown(post, state, body, expected_delay):
     assert state.shutdown_at == answer["shutdown_at"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="A negative delay skips the 60 s clamp and schedules an immediate exit.",
-)
 def test_shutdown_with_a_negative_delay_still_gets_the_human_countdown(post, state):
     requested_at = time.time()
 
     _status, answer = post("/shutdown", {"delay_seconds": -1})
 
     assert answer == {"shutdown_at": pytest.approx(requested_at + 60, abs=2)}
+
+
+@pytest.mark.parametrize(
+    "delay",
+    [
+        pytest.param("60", id="string"),
+        pytest.param(None, id="null"),
+        pytest.param(True, id="bool"),
+        pytest.param([60], id="list"),
+    ],
+)
+def test_shutdown_with_a_malformed_delay_is_refused_and_schedules_nothing(post, state, delay):
+    status, answer = post("/shutdown", {"delay_seconds": delay})
+
+    assert (status, answer) == (400, {"error": "delay_seconds must be a number of seconds"})
+    assert state.shutdown_at == 0
+
+
+@pytest.mark.parametrize(
+    "seconds",
+    [pytest.param(-30, id="negative_would_rush_it"), pytest.param("soon", id="string")],
+)
+def test_shutdown_postpone_refuses_a_backward_or_malformed_postpone(post, state, seconds):
+    _status, scheduled = post("/shutdown", {"delay_seconds": 60})
+
+    status, answer = post("/shutdown-postpone", {"seconds": seconds})
+
+    assert (status, answer) == (400, {"error": "seconds must be a non-negative number"})
+    assert state.shutdown_at == scheduled["shutdown_at"]
 
 
 @pytest.mark.parametrize(
