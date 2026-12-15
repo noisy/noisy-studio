@@ -213,8 +213,8 @@ W tym samym kroku warto domknąć punkt z #215: testy blokujące mają padać z 
 **Wynik pomiaru, 15 grudnia 2026.** `uv run --frozen python tools/state_method_groups.py --fixes "90 days ago"`
 - Grupowanie odtworzone bez różnic: 201 metod, 74 pola używane przez metody (z `_lock`), 170 metod z `_lock`, 28 grup. Rdzeń ma 141 metod, poza nim jest 60 (klawisze 8, kolory i style głosów 6, 21 par = 42, 4 pojedyncze).
 - Jest 15 commitów `fix` w 90 dni, od `cc6018de` (25 września) do `23bf7179` (14 grudnia). Z dawną ścieżką `noisy_coding` wychodzi tyle samo. Liczą się tylko linie kodu, bez komentarzy, docstringów i pustych. Usunięte linie przypisuję do metod w wersji rodzica, dodane do metod w wersji commita. Stała modułu liczy się dla metod i pól, które jej używają.
-- Rdzeń: 13 z 15. Grupy poza rdzeniem: **1 z 15**. To `91969612`, dolna granica End silence (`MIN_END_SILENCE_MS`, para `end_silence_ms` / `set_end_silence_ms`). Ostatni z 15, `3e5c0d1c`, zmienił tylko callback `relay_to_live_session`, którego nie używa żadna metoda.
-- Same pary „odczyt + zapis”: też 1 z 15. Z komentarzami: 2 z 15, bo dochodzi komentarz przy `REALTIME_IDLE_MINUTES_DEFAULT` w `0cbeb07f`.
+- Rdzeń: 13 z 15. Grupy poza rdzeniem: **1 z 15**. To `91969612`, dolna granica End silence (`MIN_END_SILENCE_MS`, para `end_silence_ms` / `set_end_silence_ms`). Drugi commit spoza rdzenia, `3e5c0d1c`, zmienił tylko callback `relay_to_live_session`, którego nie używa żadna metoda.
+- Same pary „odczyt + zapis”: też 1 z 15. Z komentarzami: 2 z 15, bo dochodzi komentarz przy `REALTIME_IDLE_MINUTES_DEFAULT` w `0cbeb07f` (wariant liczony jednorazowo, skrypt w repo pomija komentarze).
 - **Werdykt: 1 < 4, ustawień nie wydzielamy.** Poprawki trafiają w rdzeń, więc wydzielenie nie zmniejszyłoby liczby błędów. Zostaje sama zapadka z tezy 3.
 
 ### Teza 7. Usunąć kod, który ma zero użyć, i nie ufać `knip` bez konfiguracji
