@@ -766,6 +766,42 @@ describe("AgentTabs", () => {
       expect(rows(pinned({ pinned: ["a2", "a1"], heard: ["a2", "a1"] }))).toEqual(["# Pinned", "Beta", "Alpha", "# site", "Website", "Muted one"]);
     });
 
+    it("keeps a pinned row pinned when it is dropped on a Settled row", async () => {
+      const ended = { ...meta, w1: { ...meta.w1, online: false, offline_since: 50 } };
+      const w = pinned({ meta: ended, settledOpen: true, silenced: ["m1"], queued: {} }); // nothing waits there, so the ended row sits in Settled
+
+      await row(w, "Beta").trigger("dragstart");
+      await row(w, "Website").trigger("drop");
+
+      expect([rows(w).slice(-2), w.emitted("unpin"), w.emitted("reorder")]).toEqual([["Muted one", "Website"], undefined, undefined]);
+    });
+
+    it("shrinks Pin / Unpin to the pin alone in a narrow column, also when the list appears after the mount", async () => {
+      const seen: { el: Element; report: (width: number) => void }[] = [];
+      const Real = globalThis.ResizeObserver;
+      globalThis.ResizeObserver = class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe(el: Element) { seen.push({ el, report: (width) => this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver) }); }
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof ResizeObserver;
+      try {
+        const w = mount(AgentTabs, { props: { agents: {}, active: null, viewed: null, speaking: [] } });
+        const before = [w.find("nav").exists(), seen.length];
+        await w.setProps({ agents: { a1: "Alpha" }, active: "a1", viewed: "a1" });
+        await flushPromises();
+        seen.at(-1)!.report(268);
+        await flushPromises();
+        const narrow = w.get("nav").classes("pin-icon-only");
+        seen.at(-1)!.report(320);
+        await flushPromises();
+
+        expect([before, seen.at(-1)!.el === w.get("nav").element, narrow, w.get("nav").classes("pin-icon-only")]).toEqual([[false, 0], true, true, false]);
+      } finally {
+        globalThis.ResizeObserver = Real;
+      }
+    });
+
     it("leaves an ended pinned conversation in Settled", () => {
       const ended = { ...meta, a2: { ...meta.a2, online: false, offline_since: 50 } };
 

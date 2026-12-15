@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { foldedProjectSummary, groupAgents, moveProject, moveWithinProject, rowsKeptInFoldedProject, settledRows } from "./agentOrder";
 import type { ListeningMode, SettledAgent, SettledAgents } from "../types";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { agentIndicator, agentState, agentStatus, focusNote, type AgentState } from "../agentState";
 import { conversationLabel } from "../conversationLabel";
 import { chordLabel, projectHue, waitLabel } from "./tabDetails";
@@ -85,12 +85,17 @@ const GRID = {
 const PIN_WORD_FROM_PX = 300;
 const navEl = ref<HTMLElement | null>(null);
 const navWidth = ref(Number.POSITIVE_INFINITY);
+// The list is not in the DOM before the first conversation arrives (v-if),
+// so the observer follows the element, not the mount.
 let navObserver: ResizeObserver | undefined;
-onMounted(() => {
-  if (typeof ResizeObserver === "undefined" || !navEl.value) return;
+watch(navEl, (el) => {
+  navObserver?.disconnect();
+  navObserver = undefined;
+  if (!el) { navWidth.value = Number.POSITIVE_INFINITY; return; }
+  if (typeof ResizeObserver === "undefined") return;
   navObserver = new ResizeObserver(([entry]) => { navWidth.value = entry.contentRect.width; });
-  navObserver.observe(navEl.value);
-});
+  navObserver.observe(el);
+}, { flush: "post", immediate: true });
 onBeforeUnmount(() => navObserver?.disconnect());
 const gridVars = Object.fromEntries(Object.entries(GRID).map(([key, px]) => [`--${key}`, `${px}px`]));
 // Waiting times are shown in whole minutes; a coarse clock is enough.
@@ -376,6 +381,8 @@ function onProjectDrop(target: string | null) {
 }
 function onDrop(target: Tab) {
   if (target.pinnedRow) return onPinDrop();
+  // Settled is not a project: a drop there changes nothing, pinned or not.
+  if (target.settled) { dragging.value = null; return; }
   if (unpinDragged()) return;
   const name = dragging.value;
   dragging.value = null;

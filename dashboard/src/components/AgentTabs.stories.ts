@@ -333,10 +333,10 @@ export const WaitingWhileWorking: StoryObj<typeof AgentTabs> = {
 // mic is on the dashboard thread, mobile TestFlight is muted by hand. The
 // story answers like the daemon: pin, unpin and open a row, and who is heard
 // follows (heard = pinned + the mic's; the rest wait; a hand mute stays red).
-const pinnedList = (start: { pinned?: string[]; active?: string; width?: number } = {}) => ({
+const pinnedList = (start: { pinned?: string[]; active?: string; width?: number; settledOpen?: boolean } = {}) => ({
   components: { AgentTabs },
   setup() {
-    const base = projectArgs(false);
+    const base = projectArgs(!!start.settledOpen);
     const listed = Object.keys(base.agents).filter((id) => base.meta[id].online);
     const muted = ["mobile"];
     const pinned = ref(start.pinned ?? ["bucky", "release"]);
@@ -373,8 +373,30 @@ export const PinnedEmpty: StoryObj<typeof AgentTabs> = { render: () => pinnedLis
  *  not pinned by opening it; the row's Pin does that. */
 export const PinnedOpenedUnpinned: StoryObj<typeof AgentTabs> = { render: () => pinnedList({ active: "bugs" }) };
 
-/** The narrowest column (220px) in Pinned mode, a pinned row hovered: the
- *  hover actions still end on the right edge. */
+/** What a drop does in Pinned mode (the play drops three rows): QA docs on
+ *  the section - pinned; mobile TestFlight, muted by hand, on the section -
+ *  refused, it stays in its project; Bucky, pinned, on a Settled row -
+ *  nothing: Settled is not a project, so it stays pinned. Only a drop on a
+ *  project unpins. Settled is open here. */
+export const PinnedDropRules: StoryObj<typeof AgentTabs> = {
+  render: () => pinnedList({ settledOpen: true }),
+  play: async ({ canvasElement }) => {
+    const row = (label: string) => [...canvasElement.querySelectorAll<HTMLElement>("button.tab")].find((el) => el.textContent?.includes(label))!;
+    const drag = async (from: string, onto: HTMLElement) => {
+      row(from).dispatchEvent(new Event("dragstart", { bubbles: true }));
+      onto.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    };
+    for (let i = 0; i < 50 && !canvasElement.querySelector(".pin-head"); i++) await new Promise((resolve) => setTimeout(resolve, 30));
+    await drag("QA docs", canvasElement.querySelector<HTMLElement>(".pin-head")!);
+    await drag("mobile TestFlight", canvasElement.querySelector<HTMLElement>(".pin-head")!);
+    await drag("Bucky", row("website CTA"));
+  },
+};
+
+/** The narrowest column (220px) in Pinned mode, a pinned row hovered: under
+ *  300px (the default 268px too) Pin / Unpin is the pin alone, lit when
+ *  pinned, so the title keeps its room. */
 export const PinnedNarrow: StoryObj<typeof AgentTabs> = {
   render: () => pinnedList({ width: 220 }),
   play: async ({ canvasElement }) => {
