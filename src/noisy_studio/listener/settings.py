@@ -89,7 +89,17 @@ def status_fields(state: ListenerState) -> dict:
 
 def save(state: ListenerState, path: Path) -> None:
     with _WRITE_LOCK:
-        _store(path, _snapshot(state))
+        _write(state, path, _snapshot(state))
+
+
+def retry_unsaved(state: ListenerState, path: Path) -> None:
+    """While the footer says settings cannot be saved, keep trying: the last
+    change reaches the disk and the footer clears without another one."""
+    if state.attention.is_open("settings"):
+        try:
+            save(state, path)
+        except OSError:
+            pass  # still open; the next tick tries again
 
 
 def _mode_setter(state: ListenerState, field: str, mode: object):
@@ -108,7 +118,7 @@ def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> d
     """Focus can cut an audible clip. Only switch after the write succeeds."""
     apply = _mode_setter(state, field, mode)
     with _WRITE_LOCK:
-        _store(path, {**_snapshot(state), field: mode})
+        _write(state, path, {**_snapshot(state), field: mode})
         apply(mode)
     state.add_event(field, mode if field == "listening_mode" else f"transcription mode switched to {mode}")
     return {field: mode}
@@ -140,7 +150,7 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
             patch["hotkeys"] = stored
             result.update(hotkeys=stored, hotkey_problems=problems, **_legacy_keys(stored))
 
-        _store(path, {**_snapshot(state), **patch})
+        _write(state, path, {**_snapshot(state), **patch})
         state.apply_tuning(patch)
         if patch.get("detection_mode") == "auto":
             state.release_ptt()
@@ -150,7 +160,9 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
                     state.unreadable_hotkeys.pop(action, None)
             try:
                 _rearm(state, stored, bindings)
+                state.attention.resolve("shortcuts")
             except (OSError, ValueError, RuntimeError):
+                state.attention.open("shortcuts", "shortcuts_off")
                 state.add_event("hotkey_error", "Settings saved, but keyboard shortcuts could not be activated.")
         return result
 
@@ -162,6 +174,15 @@ def _snapshot(state: ListenerState) -> dict:
     # An unreadable shortcut is stored as "" like a cleared one; this keeps
     # them apart. Restore drops a name whose action has a key again.
     return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys), "pinned_agents": state.pins.snapshot()}
+
+
+def _write(state: ListenerState, path: Path, values: dict) -> None:
+    try:
+        _store(path, values)
+    except OSError:
+        state.attention.open("settings", "settings_unsaved")
+        raise
+    state.attention.resolve("settings")
 
 
 def _store(path: Path, values: dict) -> None:

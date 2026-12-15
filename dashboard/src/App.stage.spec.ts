@@ -18,7 +18,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   resetScenario('shutdown');
   const status = await getStatus();
-  daemon = { status: ref(status), utterances: ref([]), allUtterances: ref(await getUtterances()), utterancesFor: ref('codex'), character: ref({ voice:'lux' }), characterPending: ref(false), characterError: ref(''), offline: ref(false), viewedAgent: ref('codex'), errors: ref([]), changeCharacter: vi.fn(), selectAgent: vi.fn(), dismissAgent: vi.fn(), restoreAgent: vi.fn(), snoozeAgent: vi.fn(), reorderAgents: vi.fn(), clearErrors: vi.fn() };
+  daemon = { status: ref(status), utterances: ref([]), allUtterances: ref(await getUtterances()), utterancesFor: ref('codex'), character: ref({ voice:'lux' }), characterPending: ref(false), characterError: ref(''), offline: ref(false), viewedAgent: ref('codex'), errors: ref([]), errorCount: ref(0), changeCharacter: vi.fn(), selectAgent: vi.fn(), dismissAgent: vi.fn(), restoreAgent: vi.fn(), snoozeAgent: vi.fn(), reorderAgents: vi.fn() };
   daemon.intents = createIntents(ref(status), daemon.offline as import("vue").Ref<boolean>, vi.fn(), vi.fn());
   vi.mocked(setPtt).mockClear();
   useSettingsNav().open.value = false; // one per window: each test is a fresh window

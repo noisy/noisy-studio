@@ -16,6 +16,7 @@ import { provideTaskProgress } from "./composables/useTaskProgress";
 provideTaskProgress();
 import ConversationLog from "./components/ConversationLog.vue";
 import ConversationTelemetry from "./components/ConversationTelemetry.vue";
+import DashboardFooter from "./components/DashboardFooter.vue";
 import DiagnosticChecklist from "./components/DiagnosticChecklist.vue";
 import EngineChoice from "./components/EngineChoice.vue";
 import SpeechSettings from "./components/SpeechSettings.vue";
@@ -45,9 +46,7 @@ import ShutdownBanner from "./components/ShutdownBanner.vue";
 import { agentOutput } from "./agentState";
 import { speakingAgents } from "./turn";
 import { useTabStatus } from "./composables/useTabStatus";
-import ShowWidgetButton from "./components/ShowWidgetButton.vue";
 import TextComposer from "./components/TextComposer.vue";
-import VersionBadge from "./components/VersionBadge.vue";
 import type { CueName } from "./composables/cueEvents";
 import { useAudioCues } from "./composables/useAudioCues";
 import { useDaemonState } from "./composables/useDaemonState";
@@ -56,7 +55,7 @@ import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 
 import IntentTicker from "./components/IntentTicker.vue";
 import { intentKey } from "./composables/useIntents";
-const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, pinAgent, unpinAgent } =
+const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errorCount, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, pinAgent, unpinAgent } =
   useDaemonState();
 provide(intentKey, intents);
 
@@ -70,20 +69,11 @@ const tabKeys = computed(() => {
   return Object.fromEntries([1, 2, 3, 4].map((n) => [n, chords[`tab${n}`] ?? ""]));
 });
 
-const lastError = computed(() => errors.value[errors.value.length - 1] ?? null);
-const errorCount = computed(() => errors.value.length);
-
 const { prefs: cuePrefs, enabled: cuesEnabled } = useAudioCues(utterances, status, errorCount, utterancesFor);
 const setCue = (name: CueName, value: boolean) => (cuePrefs.value.cues[name] = value);
 const setHum = (patch: { recordingHum?: boolean; humNoise?: string; humVolume?: number }) =>
   Object.assign(cuePrefs.value, patch);
 
-function eventTime(ts: number): string {
-  const d = new Date(ts * 1000);
-  return [d.getHours(), d.getMinutes(), d.getSeconds()]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
-}
 const { level } = useMicStream();
 
 // A dev instance is any daemon serving off the production port. The page
@@ -446,21 +436,7 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
 
     </div>
 
-    <footer>
-      <span>Service <b :class="offline ? 'bad' : 'ok'">{{ offline ? "OFFLINE" : "ONLINE" }}</b></span>
-      <span>Recognition <b>{{ (status?.recognition_mode ?? status?.mode)?.toUpperCase() ?? "—" }}</b></span>
-      <span>Language <b>{{ status?.language || "Auto" }}</b></span>
-      <span>Queue <b>{{ status?.queued ?? "—" }}</b></span>
-      <span v-if="lastError" class="lasterr" :title="`${lastError.detail} (${errors.length} error(s) this session)`">
-        ⚠ {{ eventTime(lastError.ts) }} {{ lastError.kind.toUpperCase() }} · {{ lastError.detail }}
-      </span>
-      <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors(); intents.failure.value = ''">Clear warnings</button>
-      <!-- Right edge order: version second-from-corner, system status in
-           the corner itself. -->
-      <ShowWidgetButton style="margin-left: auto" />
-      <VersionBadge :daemon-version="status?.version" :latest-version="status?.latest_version" :dev-instance="isDevInstance" />
-      <span>{{ offline ? "Connection lost" : lastError ? "Needs attention" : "Ready" }}</span>
-    </footer>
+    <DashboardFooter :status="status" :offline="offline" :dev-instance="isDevInstance" />
   </div>
   </template>
 </template>

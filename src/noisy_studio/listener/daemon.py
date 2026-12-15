@@ -10,7 +10,6 @@ import signal
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
 import httpx
@@ -18,14 +17,13 @@ import numpy as np
 import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
-from noisy_studio.listener import settings, speech, unfinished_parts
+from noisy_studio.listener import settings, speech, unfinished_parts, warning_log
 from noisy_studio.listener.capture import NativeCapture
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
 
 from noisy_studio.listener.http_api import (
     CHARACTER_FILE,
-    DAEMON_VERSION,
     VOICE_CLAIMS_FILE,
     DEFAULT_PORT,
     PORT_ENV_VAR,
@@ -43,6 +41,7 @@ from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.microphone_input import MicrophoneInput, OpenedInput
 from noisy_studio.listener.state_stream import start_state_stream
 from noisy_studio.listener.vad import VadConfig
+from noisy_studio.version import DAEMON_VERSION
 
 STT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_STT_LANGUAGE"
 MODE_ENV_VAR = "NOISY_STUDIO_MODE"
@@ -160,10 +159,12 @@ def _save_history(state: ListenerState, last_saved: str | None = "") -> str | No
             pending_temporary.write_text(json.dumps(snapshot["pending"]))
             pending_temporary.replace(PENDING_FILE)
         except OSError:
+            state.attention.open("history", "history_unsaved")
             if last_saved is not None:  # one warning per run of consecutive failures
                 state.add_event("history_save_error", "Could not save conversation history. Check available storage.")
                 _log("[history] could not save conversation history")
             return None
+        state.attention.resolve("history")
         return encoded
 
 
@@ -173,6 +174,7 @@ def _history_saver(state: ListenerState) -> None:
     while True:
         timer.wait(HISTORY_SAVE_SECONDS)
         last_saved = _save_history(state, last_saved)
+        settings.retry_unsaved(state, SETTINGS_FILE)
 
 
 def _snooze_waker(state: ListenerState) -> None:
@@ -276,10 +278,11 @@ def _open_selected_input_stream(
         seconds = time.monotonic() - started
         if not selected:
             _log(f"[mic] no native microphone available after {seconds:.1f} s ({error}) — will retry")
+            state.attention.open("microphone", "no_microphone")
             state.add_event("mic_error", "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
             return None, ""
         _log(f"[mic] cannot open '{selected}' after {seconds:.1f} s: {error} — using system default for now, will retry")
-        state.add_event("mic_error", f"cannot open '{selected}' — system default for now, retrying")
+        state.add_event("mic_error", f"cannot open the selected microphone '{selected}' — system default for now, retrying")
         stream, opened = _open_selected_input_stream(state, config, on_audio, wanted="")
         return stream, opened
     _log(f"[mic] listening on {selected or 'system default'} — opened after {time.monotonic() - started:.1f} s")
@@ -533,7 +536,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
     frames: StampedFrames[np.ndarray] = StampedFrames()
-    stt_executor = ThreadPoolExecutor(max_workers=1)
+    stt_executor = warning_log.WatchedExecutor(max_workers=1)
     capture = NativeCapture(
         state, config, stt_executor,
         # Capture is muted while the agent speaks, so the microphone does
@@ -566,7 +569,6 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     wanted_device = state.input_device  # the pick we last acted on
     last_pick_retry = time.monotonic()
     stall_streak = 0  # consecutive reopens that never produced a frame
-    mic_failing = False  # a mic_error was reported and the pick has not been heard since
 
     def input_changed() -> None:
         nonlocal last_pick_retry
@@ -575,6 +577,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         frames.restart()
 
     def audio_system_not_responding() -> None:
+        state.attention.open("microphone", "microphone_stuck")
         state.add_event(
             "mic_error",
             "The audio system is not responding; Noisy Studio keeps retrying. "
@@ -582,12 +585,10 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         )
 
     def open_input() -> None:
-        nonlocal wanted_device, mic_failing
+        nonlocal wanted_device
         wanted_device = state.input_device
         answered = mic.open(wanted_device)
         input_changed()
-        if mic.current is None or mic.device != wanted_device:
-            mic_failing = True
         if not answered:
             audio_system_not_responding()
 
@@ -604,7 +605,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         open_input()
         try:
             def reopen_input(reason: str, kind: str = "mic") -> None:
-                nonlocal last_pick_retry, mic_failing
+                nonlocal last_pick_retry
                 if audio_calls.wedged:
                     # Never touch PortAudio under a call still stuck in it.
                     _log(f"[mic] {reason} — still waiting for the audio system")
@@ -615,7 +616,6 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                     return  # it came back since the loop last looked
                 _log(f"[mic] {reason} — reopening input stream")
                 state.add_event(kind, f"input reopened: {reason}")
-                mic_failing = mic_failing or kind == "mic_error"
                 capture.reset_input()
                 released = mic.close()
                 # PortAudio enumerates devices ONCE per initialization, so a
@@ -665,11 +665,14 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                         # pick. Every reopen also retries the pick, so one
                         # branch covers both, backing off while nothing works.
                         stall_streak += 1
+                        if mic.current is not None and stall_streak > 1:  # one reopen often cures it
+                            state.attention.open("microphone", "microphone_stuck")
                         reason = "no audio frames (stream stalled)" if mic.current is not None else "no input stream"
                         suffix = f", attempt {stall_streak}" if stall_streak > 1 else ""
                         reopen_input(f"{reason}{suffix}", kind="mic_error")
                     continue
                 stall_streak = 0
+                state.attention.resolve("microphone")  # it delivers sound
                 now = time.monotonic()
                 if state.input_device != wanted_device:
                     reopen_input("microphone switched")
@@ -691,11 +694,6 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                 if frame_gap > AUDIO_GAP_REOPEN_SECONDS:
                     reopen_input(f"{frame_gap:.0f}s audio gap (sleep/device change?)")
                     continue
-                if mic_failing and mic.device == state.input_device:
-                    # Audio, not an open stream, is the proof: a stalled one
-                    # opens fine. A stand-in leaves the warning standing.
-                    mic_failing = False
-                    state.add_event("mic_recovered", f"listening on {mic.device or 'system default'} again")
                 capture.feed(frame, now)
         except KeyboardInterrupt:
             _log("noisy-studio-listener: stopping")
@@ -726,6 +724,7 @@ def main() -> None:
             for i, d in enumerate(devices) if d["max_input_channels"] > 0
         ]))
         return
+    warning_log.watch_unhandled_exceptions()
     try:
         run()
     except sd.PortAudioError as error:

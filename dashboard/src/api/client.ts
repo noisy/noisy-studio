@@ -43,6 +43,11 @@ export async function getEvents(sinceSeq: number): Promise<DaemonEvent[]> {
   return body.events;
 }
 
+/** A failure only this window saw, for the daemon's warnings trail. */
+export function reportWarning(kind: string, detail: string): Promise<void> {
+  return post("/warnings", { kind, detail });
+}
+
 export async function getUtterances(agent?: string): Promise<Utterance[]> {
   const query = agent ? `?agent=${encodeURIComponent(agent)}` : "";
   const body = await getJson<{ utterances: Utterance[] }>(`/utterances${query}`);

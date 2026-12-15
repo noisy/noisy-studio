@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import AppearanceSettings from "./AppearanceSettings.vue";
 import KeyTermsSettings from "./KeyTermsSettings.vue";
 import { SETTINGS_TABS as TABS, useSettingsNav, type SettingsTab } from "../composables/useSettingsNav";
 
 // The panel got crowded - a toolbar splits it into homes; it opens on the
 // first, or on the tab a shortcut asked for (the rail's cog: Audio).
-const tab = ref<SettingsTab>(useSettingsNav().takeRequestedTab() ?? TABS[0]);
+const { requested, takeRequestedTab } = useSettingsNav();
+const tab = ref<SettingsTab>(takeRequestedTab() ?? TABS[0]);
+watch(requested, () => { tab.value = takeRequestedTab() ?? tab.value; });
 
 import type { DiagnosticChecks } from "../api/client";
 import type { DictationState, InputDevice, HotkeyState } from "../types";

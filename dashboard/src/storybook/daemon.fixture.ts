@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'long-tool' | 'interrupted-turn' | 'permission-required' | 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'long-tool' | 'interrupted-turn' | 'permission-required' | 'no-microphone' | 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -32,9 +32,11 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
   if (next === 'long-tool') status.activity.codex = { text: 'Running the full test suite', at: now - 300 };
   if (next === 'interrupted-turn') status.activity.codex = { text: 'Running the full test suite', at: now - 900 };
   if (next.startsWith('settings-')) status.realtime_available = true;
+  if (next === 'no-microphone') status.attention = ['no_microphone'];
   if (next === 'permission-required') {
     status.hotkeys!.permission = 'missing';
     status.dictation!.permission = 'missing';
+    status.attention = ['input_monitoring_missing', 'accessibility_missing'];
   }
   if (next === 'handover') {
     status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
@@ -68,6 +70,7 @@ export async function requestDictationPermission() { return clone(status.dictati
 export async function getUtterances() { return clone(messages); }
 export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
+export async function reportWarning() {}
 export async function setMuted(muted:boolean) { await checkStorage(); status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { await checkStorage(); status.voice_muted=muted; }
 async function checkStorage() {

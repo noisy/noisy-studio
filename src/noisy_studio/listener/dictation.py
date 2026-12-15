@@ -22,6 +22,7 @@ from typing import Callable, Protocol
 from noisy_studio.listener import text_insertion
 from noisy_studio.listener.caret import Anchor, CaretLocator
 from noisy_studio.listener.text_insertion import InsertionError
+from noisy_studio.listener.warning_log import WatchedExecutor
 
 MUTED_HINT = "Dictation needs the microphone: it is muted"
 PERMISSION_HINT = (
@@ -68,7 +69,7 @@ class Dictation:
         self._locator = locator if locator is not None else CaretLocator()
         # One worker: segments of a session must land in the order spoken,
         # and the restore delay must not hold up the next transcription.
-        self._executor = executor or ThreadPoolExecutor(max_workers=1, thread_name_prefix="dictation")
+        self._executor = executor or WatchedExecutor(max_workers=1, thread_name_prefix="dictation")
         self._lock = threading.Lock()
         self._session = 0          # number of the running session, 0 = off
         self._last_session = 0     # sessions are numbered from 1

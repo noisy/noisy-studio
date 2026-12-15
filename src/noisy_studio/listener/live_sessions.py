@@ -322,13 +322,13 @@ class LiveSessions:
             # No microphone is open (the audio system is failing or recovering):
             # a session could not hear anything, and opening its speaker now
             # would call into PortAudio while the capture loop is resetting it.
-            state.add_event("realtime", "real-time session could not start: no microphone is open right now")
+            state.add_event("realtime_error", "real-time session could not start: no microphone is open right now")
             raise RuntimeError("no microphone is open right now")
         if existing is None:
             try:
                 existing = self._open(agent)
             except Exception as error:  # e.g. no output device while the audio system recovers
-                state.add_event("realtime", f"real-time session could not start: {error}")
+                state.add_event("realtime_error", f"real-time session could not start: {error}")
                 raise
         state.take_back_note(agent, SESSION_ENDED_NOTE_KEY)  # back before anything was said
         state.set_active_agent(agent)  # the mic follows the conversation
@@ -350,8 +350,6 @@ class LiveSessions:
             if not closing:
                 return
             state = self._require_state()
-            if failure is not None:
-                state.add_event("realtime", f"real-time session could not start: {failure}")
             for live in closing:
                 state.note_for_next_message(live.agent, SESSION_ENDED_NOTE_KEY, prompts.SESSION_ENDED_NOTE.format(
                     at=time.strftime("%H:%M"), reason=reason))
@@ -360,6 +358,8 @@ class LiveSessions:
                 audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
                 state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
+            if failure is not None:  # last: a warning is written to disk, and the mic must not wait for it
+                state.add_event("realtime_error", f"real-time session could not start: {failure}")
 
         # Only the detached objects remain to close. A new session can start
         # while its predecessor is waiting for the provider to disconnect.
@@ -617,7 +617,7 @@ class LiveSessions:
             try:
                 self.tick()
             except Exception as error:  # noqa: BLE001 - a dead ticker would leave paid sessions open
-                self._require_state().add_event("realtime", f"real-time session ticker failed: {error}")
+                self._require_state().add_event("realtime_error", f"real-time session ticker failed: {error}")
                 self.stop(reason="stopped after an internal error")
 
     def tick(self) -> None:

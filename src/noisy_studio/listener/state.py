@@ -8,6 +8,7 @@ from functools import cached_property
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
+from noisy_studio.listener.attention import Attention
 from noisy_studio.listener.identity import canonical_identity, fold_by_identity
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.external_speaking import ExternalSpeaking
@@ -19,7 +20,7 @@ from noisy_studio.harness import message_parts
 from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
-from noisy_studio.listener import tuning
+from noisy_studio.listener import tuning, warning_log
 from noisy_studio.listener.turn_machine import (
     ClipAction, MicState, agent_interrupt, mic_step, turn_state, uses_ptt,
     user_interrupt, user_turn_wait_seconds,
@@ -245,6 +246,7 @@ class ListenerState:
         self._latency_ms: dict = {"stt": None, "tts": None}  # last measured
         self._last_recording_end = float("-inf")  # monotonic time of last utterance end
         self._last_transcript_at = 0.0
+        self.attention = Attention()  # what the user has to fix, until it is fixed
         self._events: deque[dict] = deque(maxlen=EVENT_LOG_SIZE)
         self._event_seq = 0
         self._utterances = ConversationHistory()
@@ -648,6 +650,7 @@ class ListenerState:
                 if checks is not None
                 else None
             )
+        self.attention.note_checks(checks or {})
 
     @property
     def diagnostic_checks(self) -> dict | None:
@@ -924,6 +927,8 @@ class ListenerState:
     def add_event(self, kind: str, detail: str = "") -> None:
         with self._lock:
             self._add_event_locked(kind, detail)
+        if warning_log.is_warning(kind):  # outside the lock: this writes to disk
+            self.attention.note_warning(kind, warning_log.record(kind, detail))
 
     def _add_event_locked(self, kind: str, detail: str) -> None:
         self._event_seq += 1
@@ -1824,6 +1829,7 @@ class ListenerState:
     def set_latency(self, kind: str, milliseconds: float) -> None:
         with self._lock:
             self._latency_ms[kind] = int(milliseconds)
+        self.attention.note_speech_worked(kind)  # only a call that worked is timed
 
     @property
     def latency_ms(self) -> dict:

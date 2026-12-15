@@ -1,0 +1,13 @@
+{"t": 1797249600.0, "version": "3.0.0-beta.3", "kind": "stt_error", "source": "listener.capture", "detail": {"exception": "GrokSTTError", "http_status": 503, "message": "Grok STT request failed"}}
+{"t": 1797249660.0, "version": "3.0.0-beta.3", "kind": "stt_error", "source": "listener.capture", "detail": {"exception": "GrokSTTError", "http_status": 503, "message": "Grok STT request failed"}}
+{"t": 1797249720.0, "version": "3.0.0-beta.3", "kind": "stt_error", "source": "listener.capture", "detail": {"exception": "GrokStreamError", "cause": "TimeoutError", "message": "Cannot open streaming STT session"}}
+{"t": 1797249780.0, "version": "3.0.0-beta.3", "kind": "machine_violation", "source": "dashboard", "detail": {"role": "user", "from": "delivered", "to": "recording"}}
+{"t": 1797249840.0, "version": "3.0.0-beta.3", "kind": "command_error", "source": "dashboard", "detail": {"action": "Replay", "message": "No confirmation from the voice service"}}
+{"t": 1797249900.0, "version": "3.0.0-beta.3", "kind": "settings_error", "source": "listener.http_api", "detail": {"exception": "OSError", "errno": "ENOSPC", "message": "Could not save preferences"}}
+{"t": 1797249960.0, "version": "3.0.0-beta.3", "kind": "unhandled_exception", "source": "listener.capture", "detail": {"exception": "IndexError", "line": 183}}
+{"t": 1797250020.0, "version": "3.0.0-beta.3", "kind": "credentials_check", "source": "listener.http_api", "detail": {"failing": ["tts_batch", "voices"]}}
+{"t": 1797250080.0, "version": "3.0.0-beta.3", "kind": "unlisted_warning", "source": "listener.http_api", "detail": {}}
+{"t": 1797250140.0, "version": "3.0.0-beta.3", "kind": "stt_error", "source": "listener.capture", "detail": {"message": "/Users/secret/sentinel.txt"}}
+{"t": 1797250200.0, "version": "3.0.0-beta.3", "kind": "stt_error", "source": "listener.capture", "detail": {"text": "secret sentinel words"}}
+{"t": 1797250260.0, "version": "3.0.0-beta.3", "kind": "secret sentinel kind", "source": "listener.capture", "detail": {}}
+{"t": "yesterday", "kind": "stt_error"}
