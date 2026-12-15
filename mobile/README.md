@@ -36,6 +36,8 @@ Both reads and commands use exactly the supplied HTTP(S) origin; no second port
 or WebSocket proxy route is required. Each snapshot reads `/status` and
 `/utterances`; polling stops on failure, cancellation or disconnect. Reconnecting
 is explicit and never restarts push-to-talk.
+A daemon reached under a host name, not an address, must list that name in
+`NOISY_STUDIO_ALLOWED_HOSTS` (see `docs/ports.md`), or it answers 403.
 No phone microphone audio or pairing code is sent. An HTTPS proxy can provide transport encryption, but HTTPS alone is not
 authentication. Public deployment still requires the authenticated remote boundary
 tracked in #124; this app does not create a tunnel or implement proxy login.

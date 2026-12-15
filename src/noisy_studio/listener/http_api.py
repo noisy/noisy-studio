@@ -19,7 +19,7 @@ from noisy_studio.harness import delivery_log, hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import settings, stt_lab
-from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts, warning_log
+from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts, warning_log, web_guard
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.pinned import pin_agent
@@ -688,6 +688,16 @@ def state_snapshot(state: ListenerState) -> dict:
 
 def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
+        def parse_request(self) -> bool:
+            """Every request passes here, whatever its method."""
+            if not super().parse_request():
+                return False
+            reason = web_guard.refusal(self.headers, self.command, self.path)
+            if reason is not None:
+                self.close_connection = True
+                self._respond({"error": reason}, status=403)
+            return reason is None
+
         def do_GET(self) -> None:
             try:
                 self._handle_GET()

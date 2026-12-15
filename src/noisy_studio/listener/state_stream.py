@@ -35,6 +35,7 @@ from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from noisy_studio.listener import web_guard
 from noisy_studio.listener.log import log
 
 STATE_PORT_OFFSET = 1  # WS lives one port above the HTTP API
@@ -376,6 +377,12 @@ def _cut(ws) -> None:
         pass
 
 
+def _refuse_foreign_pages(connection, request):
+    """Before the handshake: browsers let any page open a WebSocket here."""
+    reason = web_guard.refusal(request.headers, "GET", request.path)
+    return None if reason is None else connection.respond(403, reason + "\n")
+
+
 class StateStream:
     def __init__(self, snapshot: Snapshot, events_since: EventsSince = lambda _seq: []):
         self.broadcaster = StateBroadcaster(snapshot, events_since)
@@ -419,7 +426,7 @@ class StateStream:
 
         # Same bind rule as the HTTP API: loopback by default, explicitly overridable.
         host = os.environ.get("NOISY_STUDIO_BIND", "127.0.0.1")
-        with serve(self._handle, host, port) as server:
+        with serve(self._handle, host, port, process_request=_refuse_foreign_pages) as server:
             server.serve_forever()
 
 
