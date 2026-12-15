@@ -1,7 +1,10 @@
 /* Main dashboard layout. Names are scoped to the product shell. */
-.hud .topbar { display:flex; align-items:center; justify-content:space-between; gap:20px; flex:none; }
-.hud .topbar-logobox { min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
-.hud .sysstate { display:flex; align-items:center; gap:10px; }
+/* The header wraps by content: the logo keeps its width and the controls drop
+   under it when they no longer fit beside it (the Pinned segment grows with
+   its pins), so nothing ever overlaps at any window width. */
+.hud .topbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 20px; flex:none; }
+.hud .topbar-logobox { flex:none; max-width:100%; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
+.hud .sysstate { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:10px; margin-left:auto; max-width:100%; min-width:0; }
 .hud .logo { display:flex; align-items:center; gap:10px; color:var(--ink); }
 .hud .logo .title { font-size:18px; font-weight:650; letter-spacing:-.5px; }
 .hud .logo .sub { color:var(--muted); font-size:12px; }
@@ -80,7 +83,6 @@
 .setup-error { color:var(--red); margin-top:12px; }
 .setup-checks, .setup-hint { margin-top:16px; }
 @media (max-width:1100px) { .hud .cols { grid-template-columns:var(--left-column-width, 268px) minmax(0,1fr); gap:16px; } .hud .convo-rail { padding-left:14px; } .hud .convo-body { gap:16px; } }
-@media (max-width:1000px) { .hud .topbar { flex-wrap:wrap; } .hud .sysstate { margin-left:auto; } }
 @media (max-width:900px), (max-height:700px) { .hud .convo-body { flex-direction:column; overflow-y:auto; } .hud .convo-main { flex:none; min-height:450px; } .hud .rail-shell { width:100%; max-width:none; } .hud .rail-resizer { display:none; } .hud .convo-rail { overflow:visible; border-left:0; border-top:1px solid var(--line); padding:20px 0 0; } }
 @media (max-width:760px) { .hud .column-resizer { display:none; } .hud .cols { display:flex; flex-direction:column; flex:none; } .hud .col-left { overflow:visible; } .hud .convo-panel { min-height:650px; } .hud .convo-body { overflow:visible; } .hud .conversation-heading { align-items:flex-start; } .hud .topbar { gap:8px; } .hud .logo svg { width:32px; } .hud .logo .title { font-size:16px; } .hud .logo .sub { display:none; } }
 @media (max-width:600px) { .hud .conversation-heading { flex-direction:column; } .hud .recipient { max-width:100%; } .hud .topbar { flex-wrap:wrap; } .hud .topbar-logobox { width:100%; justify-content:space-between; gap:8px; } .hud .sysstate { width:100%; flex-wrap:wrap; } .hud .header-action { flex:1; } }

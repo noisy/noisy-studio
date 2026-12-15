@@ -276,7 +276,9 @@ function onPointerUp() {
 </template>
 
 <style scoped>
-.voice { display:flex; align-items:center; gap:8px; }
+/* The two groups share a row while they fit; the Pinned segment can grow, so
+   in a narrow window they wrap instead of running over their neighbours. */
+.voice { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; }
 .group { display:flex; align-items:center; gap:6px; margin:0; padding:2px 6px 6px; border:1px solid var(--line); border-radius:10px; min-width:0; }
 legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
 .meter { width:var(--meter); height:30px; flex:none; }
@@ -346,8 +348,7 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .live { color:var(--cyan); border-color:var(--cyan); }
 .talk, .held { touch-action:none; user-select:none; }
 @keyframes mute-blink { 50% { opacity:.55; } }
-/* The meter goes first when the window narrows: the Pinned segment needs the room. */
-@media (max-width:1100px) { .meter { display:none; } }
+@media (max-width:760px) { .meter { display:none; } }
 /* Phone width: the groups share the row and the buttons fill them. Widths
    still never depend on state, so nothing moves on a mute. */
 @media (max-width:600px) { .voice { flex:1 1 100%; } .group { flex:1; } .slot { width:100%; } }

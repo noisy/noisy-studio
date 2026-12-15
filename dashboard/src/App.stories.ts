@@ -150,3 +150,13 @@ export const PinnedPicker = pinnedStory('conversation', {}, '.pinadd:enabled');
 export const PinPending = pinnedStory('settings-pending', {}, '.pinline-act.pin');
 /** Pin refused: the preview is taken back and the failure is shown. */
 export const PinRefused = pinnedStory('settings-failed', {}, '.pinline-act.pin');
+// The widest header: four pinned, a fifth conversation at the mic. Used to
+// sweep window widths - the logo and the controls must never overlap.
+const CROWD: [string, string, string][] = [['codex', 'Codex', 'noisy-studio'], ['claude', 'Code review', 'noisy-studio'], ['docs', 'Documentation', 'website'], ['rel', 'Release notes', 'noisy-studio'], ['lim', 'Provider limits', 'atlas-api'], ['ci', 'CI flake hunt', 'atlas-api']];
+/** Four pinned and the mic on a fifth: the header at its widest. */
+export const PinnedCrowded = pinnedStory('conversation', {
+  agents: Object.fromEntries(CROWD.map(([id], i) => [id, i + 1])), agent_labels: Object.fromEntries(CROWD.map(([id, label]) => [id, label])),
+  agents_meta: Object.fromEntries(CROWD.map(([id, label, project], i) => [id, { label, online: true, activated_at: i + 1, offline_since: null, project }])),
+  agent_voices: Object.fromEntries(CROWD.map(([id], i) => [id, ['lux', 'eve', 'rex'][i % 3]])),
+  pinned_agents: ['claude', 'docs', 'rel', 'lim'], active_agent: 'codex', silenced_agents: ['ci'],
+});
