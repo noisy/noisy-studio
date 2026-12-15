@@ -1,15 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import App from './App.vue';
 import { speechFixture } from './components/speechSettings.fixture';
+import { waits } from './storybook/waitingForUser.fixture';
+import type { DaemonStatus } from './types';
 import { getStatus, resetScenario, setSpeechSettingsFixture, type Scenario } from './storybook/daemon.fixture';
 const meta:Meta = {
   title: 'Dashboard/App', component:App, parameters:{layout:'fullscreen'},
 };
 export default meta;
-function story(scenario:Scenario):StoryObj {
-  return {render:()=>{ resetScenario(scenario); return {components:{App},template:'<App />'}; }};
+function story(scenario:Scenario, overrides:Partial<DaemonStatus> = {}):StoryObj {
+  return {render:()=>{ resetScenario(scenario, overrides); return {components:{App},template:'<App />'}; }};
 }
 export const Conversation=story('conversation');
+// The open conversation asks with options; another one needs a permission.
+export const AgentsWaitForYou=story('conversation', {waiting_for_user:{codex:waits().question,claude:waits().permission}});
 // After blur, holding Space must not restart recording until a fresh press.
 // Spaces in the message field remain text input. The play fails the story if
 // the key's auto-repeat takes the lease again before keyup.

@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import AgentTabs from "./AgentTabs.vue";
+import { waits } from "../storybook/waitingForUser.fixture";
 
 const agents = { "id-a": "noisy-studio-stabilization", "id-b": "personal" };
 
@@ -82,6 +83,62 @@ describe("AgentTabs", () => {
     expect(a.find(".dot.think").exists()).toBe(false);
     expect(b.find(".waitcount").exists()).toBe(false); // speaking still hides it
     expect(b.find(".eq").exists()).toBe(true);
+  });
+
+  describe("a row stuck until you act in the agent's own window", () => {
+    const now = 10_000;
+    const WAITS = waits(now);
+    const mountAsking = (props: Record<string, unknown> = {}) => mount(AgentTabs, {
+      props: {
+        agents, now, active: null, viewed: null, speaking: [], asks: { "id-a": WAITS.question },
+        meta: { "id-a": { label: "Retries", online: true, activated_at: 1, offline_since: null, project: "acme", branch: "main" } }, ...props,
+      },
+    });
+    const row = (wrapper: ReturnType<typeof mountAsking>) => wrapper.findAll("button.tab").find((b) => b.text().includes("Retries"))!;
+
+    it("says what it asks in place of where it runs, and since when, without growing", () => {
+      const asking = row(mountAsking());
+
+      expect(asking.get(".statusslot").text()).toBe("?");
+      expect(asking.get(".where").text()).toBe("Asks you: Where should the retry queue live? (SQLite file / Redis / In memory)");
+      expect(asking.get(".waited").text()).toBe("4m");
+      expect([asking.classes("single"), asking.attributes("style")]).toEqual([false, undefined]);
+      expect(asking.attributes("title")).toBe("Retries · Asks you: Where should the retry queue live? (SQLite file / Redis / In memory) · Waiting for you 4m");
+    });
+
+    it.each([
+      ["muted by hand", { muted: ["id-a"] }, ".mutespk"],
+      ["speaking", { speaking: ["id-a"] }, ".eq"],
+      ["in real-time", { live: "id-a" }, ".livebolt"],
+    ])("still says it while %s, when the slot shows something else", (_state, props, glyph) => {
+      const asking = row(mountAsking(props));
+
+      expect(asking.find(glyph).exists()).toBe(true);
+      expect(asking.get(".where").text()).toContain("Asks you: Where should");
+      expect(asking.attributes("title")).toContain("Asks you: Where should");
+    });
+
+    it("outranks messages waiting to be heard", () => {
+      const asking = row(mountAsking({ queued: { "id-a": 3 } }));
+
+      expect([asking.find(".askmark").exists(), asking.find(".waitcount").exists()]).toEqual([true, false]);
+    });
+
+    it("stays in sight when its project is folded", () => {
+      const wrapper = mountAsking({ foldedProjects: ["acme", null] });
+
+      expect(wrapper.findAll("button.tab").map((b) => b.get(".tab-label").text())).toEqual(["Retries"]);
+    });
+
+    it("keeps a row with one line per repository at its height", () => {
+      const repos = [{ repo: "acme", branch: "main", current: true }, { repo: "notes", branch: "main", current: false }];
+      const meta = { "id-a": { label: "Retries", online: true, activated_at: 1, offline_since: null, project: "acme", branch: "main", repos } };
+      const height = (asks: object) => row(mountAsking({ meta, asks, repoListStyle: "lines" })).attributes("style");
+
+      expect(height({ "id-a": WAITS.plan })).toBe(height({}));
+      expect(row(mountAsking({ meta, asks: { "id-a": WAITS.plan }, repoListStyle: "lines" })).findAll(".where-line").map((line) => line.text()))
+        .toEqual(["Plan to approve: Move the retry queue out of the web process", "notes · main"]);
+    });
   });
 
   it("marks the conversation in real-time as working in the background, not muted", () => {

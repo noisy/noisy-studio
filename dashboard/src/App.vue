@@ -401,7 +401,7 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
                 :speaker-labels="status?.speaker_labels ?? {}"
                 :playing-id="status?.playing_utterance_id ?? 0"
                 :playback-paused="!!status?.playback_paused"
-                :activity="activityFor(viewedAgent)"
+                :activity="activityFor(viewedAgent)" :asks="status?.waiting_for_user?.[viewedAgent ?? '']"
                 @replay="replay"
                 @cancel="cancel"
                 @pause="pausePlayback"
