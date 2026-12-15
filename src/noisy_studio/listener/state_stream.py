@@ -14,6 +14,7 @@ Protocol v2 (requested with ``/state?v=2``):
   (``{"remove": [ids], "upsert": [items]}`` or ``{"replace": [...]}``) and
   ``events`` (new log entries). A client that sees a seq gap reconnects.
   A lagging client can also receive a new snapshot to reset its baseline.
+  As on reconnect, this includes only events still in the daemon's log.
 
 Protocol v1 (no ``v``): a full snapshot on every change, as before, so a
 dashboard bundle older than the daemon keeps working.
@@ -146,13 +147,20 @@ class StateBroadcaster:
         with self._lock:
             self._clients.pop(client, None)
 
-    def resync(self, client: _Outbox) -> None:
+    def resync(self, client: _Outbox) -> bool:
         # The snapshot and the next patch must agree on their sequence.
         # Only build this once the stalled writer is ready to send again.
         with self._lock:
             version = self._clients.get(client)
-            if version is not None:
-                client.replace(json.dumps(self._full_message(version, with_events=True)))
+            if version is None:
+                return False
+            try:
+                snapshot = json.dumps(self._full_message(version, with_events=True))
+            except Exception:
+                self._refresh_errors += 1
+                return False
+            client.replace(snapshot)
+            return True
 
     def tick(self) -> None:
         with self._lock:
@@ -272,12 +280,14 @@ class _Outbox:
                     payload = None if self._resync else self._pending.popleft()
                 # Never take the broadcaster lock or do I/O under the queue lock.
                 if payload is None:
-                    broadcaster.resync(self)
+                    if not broadcaster.resync(self):
+                        break
                 else:
                     ws.send(payload)
-        except Exception:
-            broadcaster.detach(self)
-            ws.close()
+        except Exception:  # peer disconnected during a send
+            pass
+        broadcaster.detach(self)
+        ws.close()
 
 
 class StateStream:

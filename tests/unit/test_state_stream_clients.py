@@ -103,3 +103,42 @@ def test_stalled_patch_does_not_block_other_clients_and_a_short_burst_stays_orde
         finally:
             slow.release.set()
         assert [slow.next()["seq"], slow.next()["seq"]] == [1, 2]
+
+
+def test_writer_ends_when_event_log_cannot_supply_a_recovery_snapshot():
+    status = {"n": 0}
+    broken = False
+
+    def events_since(seq):
+        if broken:
+            raise OSError("event log unavailable")
+        return []
+
+    stream = StateStream(lambda: {"status": status.copy()}, events_since)
+    with connected(stream, block_at=1) as slow:
+        assert slow.blocked.wait(1)
+        for n in range(1, 21):
+            status["n"] = n
+            stream.broadcaster.tick()
+        broken = True
+        slow.release.set()
+        assert slow.closed.wait(1)
+        assert stream.broadcaster.health()["refresh_errors"] == 1
+        assert stream.broadcaster.client_count == 0
+
+
+def test_a_failed_socket_send_detaches_only_its_writer():
+    status = {"n": 0}
+    stream = StateStream(lambda: {"status": status.copy()})
+
+    def fail(_payload):
+        raise ConnectionError("broken socket")
+
+    with connected(stream) as broken, connected(stream) as healthy:
+        assert healthy.next()["seq"] == broken.next()["seq"] == 0
+        broken.send = fail
+        status["n"] = 1
+        stream.broadcaster.tick()
+        assert broken.closed.wait(1)
+        assert stream.broadcaster.client_count == 1
+        assert healthy.next()["seq"] == 1
