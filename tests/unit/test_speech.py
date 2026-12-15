@@ -179,9 +179,10 @@ def test_voice_muted_parks_speech_as_unheard(monkeypatch, batch_pipeline):
     _install_fake_play(monkeypatch, played)
 
     voice = speech.submit(state, "hello there").result(timeout=5)
+    assert state.speech.ahead.drain(5)
 
     assert voice  # resolves immediately — blocking speak must not hang
-    assert synth_calls == []  # deferred = costs nothing until played
+    assert [call["text"] for call in synth_calls] == ["hello there"]  # rendered ahead, for catch-up
     assert played == []
     assert state.utterances()[0]["status"] == "unheard — voice muted"
 

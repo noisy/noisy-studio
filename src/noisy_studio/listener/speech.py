@@ -9,6 +9,9 @@ playback order is submit order no matter how synthesis timing lands.
 
 Rendered audio also lands in a bounded cache (see audio_cache): replaying
 a card reuses the bytes instead of paying Grok for the same clip again.
+A card that parks unheard (muted, Focus elsewhere, real-time) is rendered
+into that cache in the background (see presynth), so catching up on it
+starts at once; it still never plays until asked.
 """
 
 import asyncio
@@ -20,7 +23,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass
 
 from noisy_studio import playback, providers, tts
-from noisy_studio.listener import audio_cache
+from noisy_studio.listener import audio_cache, presynth
 from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
 
 # A reasoning-model answer handed to its real-time session, until the real-time
@@ -375,21 +378,27 @@ def _prepare_audio(
     if voice_override:
         voice = voice_override  # a subagent's own persona (#22)
     if state.utterance_is_settled(utterance_id) or state.voice_muted or state.agent_muted(agent):
-        # Deferred = costs nothing until played: render nothing while the
-        # speaker is muted. _play_prepared parks the card (or renders at
-        # its turn, should the user unmute in the meantime).
+        # Not here: the playback stage waits on this future in order, so a
+        # render for a card that will not play would hold up audible speech
+        # behind it. _play_prepared parks the card and hands it to the
+        # background renderer (or renders at its turn, should the user
+        # unmute in the meantime).
         return _PreparedSpeech(voice, language, speed, provider=provider)
-    cached = state.speech.cache.get_audio(_cache_key(source_id, text, voice, language, speed, provider))
+    clip_key = _cache_key(source_id, text, voice, language, speed, provider)
+    cached = state.speech.cache.get_audio(clip_key)
     if cached is not None:
         audio = cached
         _mark_ready(state, utterance_id)
         return _PreparedSpeech(
             voice, language, speed, audio=audio, cached=True, provider=provider
         )
-    if _tts_streaming(state, provider) and state.speech.playback.is_next(seq):
+    if (_tts_streaming(state, provider) and state.speech.playback.is_next(seq)
+            and not state.speech.renders.in_flight(clip_key)):
         # Nothing plays before this one — stream it, audio starts fastest.
         # Clips queued BEHIND a playing one batch-render right here instead:
         # ready-to-play the instant the speaker frees, no dead air between.
+        # A clip already rendering in the background is waited for instead
+        # (_synthesize_now): streaming it would pay for it twice.
         return _PreparedSpeech(voice, language, speed, stream=True, provider=provider)
     audio = _synthesize_now(
         state, provider, text, voice, language, speed, utterance_id, source_id
@@ -428,17 +437,83 @@ def _synthesize_now(
     utterance_id: int,
     source_id: int,
 ) -> tts.SynthesizedAudio:
-    """One paid batch render, cached so this exact clip is never paid twice."""
+    """One paid batch render, cached so this exact clip is never paid twice:
+    a clip cached meanwhile, or being rendered in the background right now,
+    is taken from there instead (presynth.Renders)."""
     state.update_utterance(utterance_id, status=f"synthesizing ({provider.label})…", status_code="synthesizing")
-    _charge_synthesis(state, provider, text, utterance_id)
-    synth_started = time.monotonic()
-    audio = asyncio.run(
-        _synthesize_with_retry(
-            state, provider, text, voice, language, speed
+
+    def render() -> tts.SynthesizedAudio:
+        _charge_synthesis(state, provider, text, utterance_id)
+        synth_started = time.monotonic()
+        audio = asyncio.run(
+            _synthesize_with_retry(
+                state, provider, text, voice, language, speed
+            )
         )
+        state.set_latency("tts", (time.monotonic() - synth_started) * 1000)
+        return audio
+
+    return state.speech.renders.run(
+        _cache_key(source_id, text, voice, language, speed, provider), state.speech.cache, render,
     )
-    state.set_latency("tts", (time.monotonic() - synth_started) * 1000)
-    state.speech.cache.put_audio(_cache_key(source_id, text, voice, language, speed, provider), audio)
+
+
+def render_ahead(state: ListenerState, card_id: int) -> None:
+    """Render a parked card's audio in the background, so its replay plays
+    from the cache. Plays nothing and leaves the card's status alone."""
+    if card_id > 0 and not state.speech.closed:
+        state.speech.ahead.schedule(card_id, lambda: _render_ahead(state, card_id))
+
+
+def _render_ahead(state: ListenerState, card_id: int) -> None:
+    """The background job: decided when it runs, not when it was queued -
+    the card may have been dismissed or replayed meanwhile."""
+    rows = state.snapshot_utterances()
+    card = next((row for row in rows if row.get("id") == card_id), None)
+    if card is None or card.get("role") not in presynth.SPOKEN_ROLES:
+        return
+    if card.get("status_code") not in presynth.WAITING_CODES or not card.get("text"):
+        return  # dismissed, played or replayed meanwhile: nothing to prepare
+    agent = card.get("agent") or None
+    text = card["text"]
+    # The options the dashboard's replay resolves (agent only, no speaker),
+    # so the replay's cache lookup hits this exact clip.
+    voice, language, speed = resolve_options(state, agent)
+    try:
+        provider = providers.active_tts()
+        state.speech.renders.run(
+            _cache_key(card_id, text, voice, language, speed, provider), state.speech.cache,
+            lambda: _render_quietly(state, provider, text, voice, language, speed, card_id),
+        )
+    except presynth.NoLongerWaiting:
+        pass
+    except Exception as error:
+        state.add_event("speak_ahead", f"rendering ahead failed: {str(error)[:160]}")
+
+
+def _render_quietly(
+    state: ListenerState,
+    provider: providers.TTSProvider,
+    text: str,
+    voice: str,
+    language: str,
+    speed: float,
+    card_id: int,
+) -> tts.SynthesizedAudio:
+    """One batch render and nothing else: no retries (the replay can still
+    render on demand), no status change, never the streaming call, which
+    plays as it goes. Charged only once it succeeded."""
+    if not state.utterance_is_unheard(card_id):
+        # Checked again now that this render is claimed: a replay that began
+        # before the claim streams or renders the card itself, and one that
+        # begins after it waits for this render (Renders.in_flight).
+        raise presynth.NoLongerWaiting(card_id)
+    audio = asyncio.run(provider.synthesize(text, voice, language, speed))
+    cost = provider.cost_usd(len(text))
+    state.add_cost("claude", cost)
+    state.add_usage("tts_chars", len(text))
+    state.update_utterance(card_id, cost_usd=cost)
+    state.add_event("speak_ahead", f"rendered ahead ({len(text)} chars) „{text[:60]}”")
     return audio
 
 
@@ -493,6 +568,8 @@ def _play_prepared(
         _log(f"[speak] unheard ({reason}): „{text[:60]}”")
         state.add_event("speak_unheard", f"„{text}”")
         state.update_utterance(utterance_id, status=f"unheard — {reason}", status_code="unheard")
+        if prepared.audio is None:
+            render_ahead(state, source_id)
         return prepared.voice
     try:
         audio = prepared.audio
