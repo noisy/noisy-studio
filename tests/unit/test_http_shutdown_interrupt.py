@@ -187,6 +187,38 @@ def test_cancel_after_the_agent_drained_the_transcript_reports_false(post, state
     assert (status, answer) == (200, {"cancelled": False})
 
 
+def _long_message(state, *, first_delivered: bool) -> tuple[int, int]:
+    """Part 1 said "continues"; the final part 2 waits in the queue (#38)."""
+    first = state.create_utterance("user", "recording…", status_code="recording", agent="agent1")
+    state.update_utterance(first, message_id=first, part=1, final=False)
+    state.add_transcript("first half", first)
+    if first_delivered:
+        state.drain("agent1")
+    second = state.create_utterance("user", "recording…", status_code="recording", agent="agent1",
+                                    message_id=first, part=2)
+    state.update_utterance(second, final=True)
+    state.add_transcript("second half", second)
+    return first, second
+
+
+def test_recalling_a_final_part_after_part_1_went_out_closes_the_message(post, state):
+    _first, second = _long_message(state, first_delivered=True)
+
+    status, answer = post("/cancel", {"utterance_id": second})
+
+    assert (status, answer) == (200, {"cancelled": True})
+    assert [t.text for t in state.drain("agent1")] == [
+        "(part 2, final) [Noisy Studio: the user recalled this part. The message ends with the parts before it.]"]
+
+
+def test_recalling_a_whole_long_message_part_by_part_tells_the_agent_nothing(post, state):
+    first, second = _long_message(state, first_delivered=False)
+
+    answers = [post("/cancel", {"utterance_id": card}) for card in (first, second)]
+
+    assert (answers, state.drain("agent1")) == ([(200, {"cancelled": True})] * 2, [])
+
+
 def test_abort_recording_requests_a_scratch_of_the_current_utterance(post, state):
     status, answer = post("/abort-recording")
 

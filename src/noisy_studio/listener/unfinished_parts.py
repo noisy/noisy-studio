@@ -18,6 +18,7 @@ from noisy_studio.listener.utterance_status import stored_code
 # ("ready") comes back with the waiting transcripts; the others are lost.
 _IN_FLIGHT = ("recording", "transcribing", "ready")
 LOST_IN_RESTART = "this part was lost in a restart"
+RECALLED = "the user recalled this part"
 
 
 def interrupted(saved: list | dict) -> set[int]:
@@ -62,3 +63,23 @@ def close_interrupted(state: ListenerState, message_ids: set[int], now: float | 
         closed += 1
     return closed
 
+
+def close_after_recall(state: ListenerState, utterance_id: int) -> bool:
+    """The user recalled this card's transcript from the queue. When it was
+    a long message's final part and an earlier part went out (or still
+    waits) with "continues", the agent gets the closing note. Recalling a
+    whole stack part by part, first to last, sends nothing: no part of it
+    is left to tell. Returns whether a note was sent."""
+    cards = state.utterances()
+    card = next((c for c in cards if c["id"] == utterance_id), None)
+    if card is None or card.get("dictation") or card.get("final") is not True or int(card.get("part") or 0) < 2:
+        return False
+    told = any(
+        c.get("message_id") == card.get("message_id") and int(c.get("part") or 0) < card["part"]
+        and c.get("status_code") != "cancelled"
+        for c in cards
+    )
+    if told:
+        state.add_transcript(message_parts.lost_part_note(card["part"], True, RECALLED),
+                             addressee=str(card.get("agent") or ""))
+    return told
