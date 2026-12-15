@@ -71,3 +71,20 @@ def test_a_clip_that_takes_over_while_the_player_pauses_is_not_marked_paused():
         "turn": {"state": "agent_speaking", "playback_active": True, "owner": "a2"},
         "listening": False, "playing_utterance_id": second,
     }
+
+
+def test_a_late_release_from_the_old_clip_leaves_the_next_clips_pause_alone():
+    state = ListenerState()
+    first = _start(state, "a1", "First")
+    state.interrupt_playing_as_unheard("stopped by you", label="skipped")
+    second = _start(state, "a2", "Second")
+    state.set_playback_paused(lambda: True)
+
+    state.release_playback(first, "a1")
+    state.schedule_shutdown(0)
+
+    assert (_floor(state), state.claim_scheduled_shutdown()) == (
+        {"turn": {"state": "idle", "playback_active": False, "owner": None},
+         "listening": True, "playing_utterance_id": second},
+        True,
+    )
