@@ -1,10 +1,12 @@
 import json
+import re
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from noisy_studio.listener import daemon, settings
+from noisy_studio.listener.attention import CODES
 from noisy_studio.listener.hotkey import DEFAULT_HOTKEYS
 from noisy_studio.listener.state import ListenerState
 
@@ -141,6 +143,12 @@ def test_what_stops_the_microphone_comes_first(state):
 
     assert state.attention.codes({**MISSING, "stored": {"hold": "F8"}}, GRANTED, unreadable=True) == [
         "no_microphone", "settings_unsaved", "input_monitoring_missing", "shortcut_unreadable"]
+
+
+def test_the_dashboard_has_words_for_every_problem_and_no_others():
+    source = (Path(__file__).resolve().parents[2] / "dashboard" / "src" / "attention.ts").read_text()
+
+    assert tuple(re.findall(r"^  (\w+): \{ label: ", source, re.M)) == CODES
 
 
 def test_the_status_carries_what_is_open(state):

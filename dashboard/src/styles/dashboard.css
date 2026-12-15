@@ -66,8 +66,7 @@
 .hud footer { flex:none; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:14px; padding:10px 0; color:var(--muted); font-size:10px; }
 .hud footer b { font-weight:500; color:var(--ink); }
 .hud footer .ok { color:var(--green); }
-.hud footer .bad, .hud .lasterr { color:var(--red); }
-.hud .lasterr { max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hud footer .bad { color:var(--red); }
 .locked { opacity:.4; pointer-events:none; }
 .setup-overlay { position:fixed; inset:0; z-index:60; display:grid; place-items:start center; padding:8vh 16px 24px; background:color-mix(in srgb, var(--bg0) 91%, transparent); overflow-y:auto; }
 .setup-box { width:100%; max-width:520px; padding:28px; background:var(--panel); border:1px solid var(--line); border-radius:16px; }

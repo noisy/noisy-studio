@@ -137,6 +137,8 @@ export interface DaemonStatus {
   /** Global push-to-talk keys and the macOS Input Monitoring permission they need (#97). */
   hotkeys?: HotkeyState;
   dictation?: DictationState;
+  /** What only the user can fix, open until it works again (attention.ts). */
+  attention?: string[];
   /** Live per-endpoint xAI check results — partial while checks run. */
   diagnostic_checks?: Record<string, { ok?: boolean; ms?: number; detail?: string; pending?: boolean }> | null;
   activity: Record<string, { text: string; at: number }>;

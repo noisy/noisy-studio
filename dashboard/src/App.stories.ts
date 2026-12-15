@@ -37,7 +37,10 @@ export const Speaking=story('speaking');
 export const Queued=story('queued');
 export const Muted=story('muted');
 export const Offline=story('offline');
+// A failed clip is ours to look into (the warnings trail): the footer stays Ready.
 export const Error=story('error');
+// Only you can fix this one, so the footer names it until it works again.
+export const NoMicrophone=story('no-microphone');
 // Change the microphone or turn detection to see a refused preference.
 export const SettingsFailed=story('settings-failed');
 // Click another conversation to see the failed switch and confirmed recipient.
