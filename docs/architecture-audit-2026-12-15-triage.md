@@ -4,7 +4,7 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 
 „Naprawione” znaczy: jest commit na main i zachowanie widać dziś w kodzie albo w teście. Paczka D to przypadki, gdzie dowód był niepełny. Po sprawdzeniu dwa przeszły do A, osiem do K, a trzy zostają w D jako zawężone.
 
-## Paczka A · zamknąć jako naprawione (29)
+## Paczka A · zamknąć jako naprawione (32)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
@@ -37,7 +37,9 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 | #141 | Tray menu: 'Show widget' hides the widget and opening the menu re-s… | naprawione | `desktop/main.js:576-581`: na macOS klik w ikonę już nie pokazuje widgetu; etykieta zależy od `widget.isShown()` (`:439`) |  |
 | #172 | Dashboard task-progress panel: overview of all agents' tasks + deta… | naprawione | z paczki D. Zakresem issue były projekty w Storybooku. Wszystkie są w Labie: przegląd, szczegóły, wariant łączony, motywy, wąski ekran, stany i Review (`fd523ee2` … `1d885b3a`, `lab/task-progress`). Potem panel zbudowano i podłączono (`01d4fa66`, `App.vue:417` i `:502`). Globalnie pokazuje tylko „Ready for review” (`TaskProgressPanel.vue:41`); pełny przegląd postępu to ewentualnie nowe issue |  |
 | #175 | Live transcript appends a repeated chunk to long utterances (audio … | naprawione | `799cb014` (2026-12-08), sprawdzone na trzech archiwalnych nagraniach z powtórzeniem |  |
-
+| #214 | A lost external speaking update can leave the turn and graceful shu… | naprawione | zewnętrzne `/speaking` wygasa po 60 s, wstrzymany klip nie blokuje restartu, pauza pod blokadą stanu (merge `9c325c5`); testy w `test_playback_pause.py`, `test_audio_runtime.py` |  |
+| #217 | A shutdown exception can leave a running daemon that rejects every … | naprawione | jedna ścieżka wyjścia `_exit_daemon` z budżetem czasu (merge `b17ae22`); `tests/unit/test_daemon_exit.py` |  |
+| #218 | Quitting the desktop app can lose recently accepted speech before t… | naprawione | obsługa SIGTERM z zapisem, aplikacja czeka na wyjście demona (`desktop/daemon-stop.js`, merge `b17ae22`); test z prawdziwym procesem w `test_daemon_exit.py` |  |
 ## Paczka B · zamknąć jako duplikat (4)
 
 | # | Tytuł | Status | Dowód | Teza |
@@ -80,18 +82,15 @@ Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 i #172 przeszły do A, a #
 | #111 | Idle sessions go deaf after a daemon restart: the surviving Stop-ho… | zawężone | Zrobione dla Claude: po restarcie socket budzi bezczynną sesję bez nowego hooka (`3f5ca700`, `test_claude_restart_recovery.py:54`). **Zostaje:** Codex. Jego listener Stop dostaje po restarcie `stand_down` (`hook_gateway.py:193-194`), bo dzierżawa ginie przy wczytaniu (`conversations.py:496`). W `/events` jest tylko „deaf” po wygaśnięciu (`http_api.py:816`) |  |
 | #152 | Dashboard panel: agent provider usage vs plan limits per harness (C… | zawężone | Zrobione: daemon zbiera limity Claude i Codex (`eb8d79e3`, `http_api.py:580`, `docs/provider-usage.md`). Panel zbudowano, a 27 listopada zdjęto go z widoku, bo źle działał (`54252820`). **Zostaje:** decyzja, czy panel wraca; projekt czeka w `lab/provider-limits` |  |
 
-## Paczka L · wchodzi w tezy (8)
+## Paczka L · wchodzi w tezy (5)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
 | #118 | First-run gate ('Welcome to Noisy Studio') is inline in App.vue wit… | aktualne | bramka pierwszego uruchomienia nadal inline w `App.vue:283`, bez story | T3 |
 | #127 | Configure Git hooks and CI quality gates: auto-fix, formatting, lin… | aktualne | brak hooków gita. PR #130 otwarty od 2026-09-20: 7 plików w konflikcie, baseline do odtworzenia (tabela PR-ów niżej) | T2 |
 | #208 | Capture follow-up: a cancelled turn or remote PTT can affect the ne… | aktualne | kolejność `/ptt` a przypisanie klipu (`http_api.py:1372`); powody anulowania | T1 |
-| #214 | A lost external speaking update can leave the turn and graceful shu… | aktualne | wstrzymany klip trzyma `_speaking_clip_id`; zgubione `/speaking false` | T1 |
 | #215 | Close the remaining regression coverage gaps from the audit reviews | aktualne | luki w testach regresji po audycie; brak limitu czasu w testach blokujących | T2 |
-| #216 | Stream follow-up: cover resync ordering and writer cleanup, and bou… | aktualne | testy resync i sprzątania writera; bench nie modeluje writera per klient | T8 |
-| #217 | A shutdown exception can leave a running daemon that rejects every … | aktualne | watcher bez try/finally (`daemon.py:342-349`) | T1 |
-| #218 | Quitting the desktop app can lose recently accepted speech before t… | aktualne | SIGTERM z `desktop/main.js:664` bez obsługi; brak końcowego zapisu | T1 |
+| #216 | Stream follow-up: cover resync ordering and writer cleanup, and bou… | zawężone | zrobione: dwa testy priorytetowe i bench z writerem per klient (merge `aed6194`). Zostaje: termin wysyłki dla klienta, który nie czyta, log pierwszego nieudanego odświeżenia, przypadek dekodera w `stateStream.spec.ts` | T8 |
 
 ## Paczka K · aktualne, częściowo zrobione albo błąd (23)
 

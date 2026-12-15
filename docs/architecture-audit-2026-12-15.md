@@ -7,7 +7,7 @@ Badana rewizja: `f82c93d` (main). Audyt niczego nie zmienia w produkcie. To zest
 Jest jedna. Reszta dokumentu nie wymaga Twojej odpowiedzi.
 
 1. **Czy agenci mogą zamykać issues i PR-y na GitHubie, gdy mają dowód: commit na main i zachowanie widoczne w kodzie albo w teście?**
-   Na start to 39 issues z paczek A, B i C oraz trzy zbędne PR-y (#90, #103, #174). Paczka A to 29 naprawionych, B to 4 duplikaty, C to 6 nieaktualnych. Lista z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md). Ta sama zgoda obejmuje później issues, które domkną tezy 1, 2 i 8, oraz zawężenie trzech z paczki D (#45, #111, #152) do tego, co zostało.
+   Na start to 42 issues z paczek A, B i C oraz trzy zbędne PR-y (#90, #103, #174). Paczka A to 32 naprawione, B to 4 duplikaty, C to 6 nieaktualnych. Lista z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md). Ta sama zgoda obejmuje później issues, które domkną tezy 1, 2 i 8, oraz zawężenie trzech z paczki D (#45, #111, #152) do tego, co zostało.
    Rekomendacja: **tak**. Każde zamknięcie dostaje komentarz z dowodem, więc da się je cofnąć jednym kliknięciem.
    Brak odpowiedzi: nic nie zamykamy. Lista czeka w aneksie.
 
@@ -333,26 +333,26 @@ Pełna tabela z dowodem dla każdego issue jest w [aneksie](architecture-audit-2
 
 | Status | Liczba |
 |---|---:|
-| Naprawione | 29 |
+| Naprawione | 32 |
 | Duplikat | 4 |
 | Nieaktualne | 6 |
-| Aktualne (w tym 3 zawężone) | 76 |
+| Aktualne (w tym 4 zawężone) | 73 |
 | **Razem** | **115** |
 
 **Paczki do działania:**
 
 | Paczka | Ile | Co zrobić | Kto decyduje |
 |---|---:|---|---|
-| A | 29 | Zamknąć jako naprawione, z commitem w komentarzu. W tym #120 i #172 z paczki D oraz #94 (naprawione 15 grudnia) | Krzysztof, decyzja 1 |
+| A | 32 | Zamknąć jako naprawione, z commitem w komentarzu. W tym #120 i #172 z paczki D oraz #94, #214, #217 i #218 (naprawione 15 grudnia) | Krzysztof, decyzja 1 |
 | B | 4 | Zamknąć jako duplikat: #23 → #112, #71 → #79, #86 → #84, #156 → #172 | Krzysztof, decyzja 1 |
 | C | 6 | Zamknąć jako nieaktualne: #8, #13, #18, #30, #42, #75 | Krzysztof, decyzja 1 |
 | D | 3 | Zawężone: część zrobiona. Zostają otwarte. Aneks podaje dla każdego jedno zdanie „Zostaje”, czyli nowy zakres: #45, #111, #152 | bez akcji |
-| L | 8 | Wchodzą w tezy 1, 2, 3 i 8: #208, #214–#218, #118, #127 | bez pytania |
+| L | 5 | Wchodzą w tezy 1, 2, 3 i 8: #118, #127, #208, #215, #216 (#216 zawężone) | bez pytania |
 | K | 23 | Aktualne: częściowo zrobione albo błąd. Zostają. W tym 8 z paczki D | bez akcji |
 | W | 9 | Windows, zaparkowane: #161–#169. Zostają | bez akcji |
 | I | 33 | Aktualne pomysły i funkcje. Zostają | bez akcji |
 
-Paczka D jest sprawdzona: z 13 issues dwa są naprawione, trzy zawężone, a osiem aktualnych. Po zamknięciu paczek A, B i C zostaje 76 otwartych.
+Paczka D jest sprawdzona: z 13 issues dwa są naprawione, trzy zawężone, a osiem aktualnych. Po zamknięciu paczek A, B i C zostaje 73 otwartych.
 
 **Trzy PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`), #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`) i #174 (oba jego commity są już na main jako `c9cfed19` i `65905eb4`). #130 idzie do rebase i review w ramach tezy 2. #140 zostaje jako zaparkowany. Tabela z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md).
 
