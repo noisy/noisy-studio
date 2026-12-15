@@ -17,7 +17,7 @@ import numpy as np
 import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
-from noisy_studio.listener import settings, speech
+from noisy_studio.listener import settings, speech, unfinished_parts
 from noisy_studio.listener.capture import NativeCapture
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
@@ -142,6 +142,16 @@ def _load_history(state: ListenerState) -> None:
                 _log(f"[history] restored {restored} waiting message(s) from the previous run")
     except (OSError, ValueError):
         pass
+    # Last, behind the restored transcripts: a long message the exit cut off
+    # before its final part would otherwise leave its agent waiting (#38).
+    if isinstance(items, (list, dict)):
+        try:
+            closed = unfinished_parts.close_interrupted(state, unfinished_parts.interrupted(items))
+        except Exception as error:  # noqa: BLE001 - an odd saved card must not stop the boot
+            _log(f"[history] could not close long messages cut off by the restart: {error!r}")
+            closed = 0
+        if closed:
+            _log(f"[history] {closed} long message(s) lost their last part in the restart; their agents were told")
 
 
 def _save_history(state: ListenerState, last_saved: str | None = "") -> str | None:
