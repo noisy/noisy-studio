@@ -170,12 +170,20 @@ it.each([
   [{ agents: [{ name: 'a1', voice: 'lux', active: true, muted: true }] }, 'Conversation muted'],
   [{ agents: [{ name: 'a1', voice: 'lux', active: true, online: false }] }, 'Ended'],
   [{ waiting: 2 }, '2 waiting'],
-  [{ activity: 'Checking tests' }, 'Working'],
 ] satisfies [Partial<InstanceType<typeof Companion>['$props']>, string][])('keeps %j visible in the transparent window without hover', async (props, label) => {
   const wrapper = mount(Companion, { props: { draggable: true } });
   expect(wrapper.get('.companion-header').classes()).not.toContain('persistent');
   await wrapper.setProps({ ...props });
   expect(wrapper.get('.companion-header.persistent [role="status"]').text()).toBe(label);
   if ('offline' in props) expect(wrapper.text()).not.toContain('Start talking');
+  wrapper.unmount();
+});
+
+it.each([
+  [{}, 'Ready'],
+  [{ activity: 'Checking tests' }, 'Working'],
+] satisfies [Partial<InstanceType<typeof Companion>['$props']>, string][])('lets %j fade with the idle chrome in the transparent window', (props, label) => {
+  const wrapper = mount(Companion, { props: { draggable: true, ...props } });
+  expect([wrapper.get('[role="status"]').text(), wrapper.get('.companion-header').classes('persistent')]).toEqual([label, false]);
   wrapper.unmount();
 });

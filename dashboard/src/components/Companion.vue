@@ -224,7 +224,11 @@ const headerState = computed(() => {
   if (indicator === "speaking") return { label, tone: "speaking" };
   return { label, tone: agent.working ? "working" : "idle" };
 });
-const persistent = computed(() => ["warning", "ended", "queued", "working"].includes(headerState.value.tone));
+/* What stays in the transparent window at rest: warnings, an ended
+ * conversation and messages waiting. Working does not: the activity line in
+ * the thread already says it, and a bar pinned through every turn would
+ * almost never fade. */
+const persistent = computed(() => ["warning", "ended", "queued"].includes(headerState.value.tone));
 
 const emit = defineEmits<{ (e: "select", name: string): void }>();
 void emit;
@@ -552,7 +556,8 @@ body.companion-transparent, body.companion-transparent #app { background:transpa
 :is(body, div).companion-transparent .companion { background:transparent; border-color:transparent; box-shadow:none; }
 /* Reveal the fixed window boundary and drag bar only when reached for. */
 :is(body, div).companion-transparent .companion-window::after { content:""; position:absolute; inset:1px; border:1px solid #f3f4f5b3; border-radius:10px; box-shadow:inset 0 0 0 1px #151619cc; pointer-events:none; opacity:0; transition:opacity .15s; }
-/* Hide idle chrome at rest. Warnings and outstanding work stay visible.
+/* Hide idle chrome at rest. Warnings, an ended conversation and waiting
+ * messages stay visible (`persistent`).
  *
  * A bar that ignores the pointer cannot trigger the :hover that reveals it,
  * so approaching the widget from ABOVE - the natural way to reach a title

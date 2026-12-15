@@ -54,3 +54,6 @@ export const MicMutedAtRest = transparent('conversation', { muted: true });
 export const AllMutedAtRest = transparent('conversation', { voice_muted: true });
 export const ConversationMutedAtRest = transparent('conversation', { muted_agents: ['codex'] });
 export const WaitingAtRest = transparent('queued', { queued_by_agent: { codex: 2 } });
+/** Working fades with the idle chrome: the activity line in the thread says it. */
+export const WorkingAtRest = transparent('long-tool');
+export const EndedAtRest = transparent('conversation', { active_agent: 'docs' });
