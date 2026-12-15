@@ -71,17 +71,26 @@ def stall_retry_seconds(streak: int, base: float) -> float:
 
 
 class AudioCallGuard:
-    def __init__(self, log: Callable[[str], None], timeout: float = AUDIO_CALL_TIMEOUT_SECONDS):
+    def __init__(
+        self,
+        log: Callable[[str], None],
+        timeout: float = AUDIO_CALL_TIMEOUT_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self._log = log
         self._timeout = timeout
+        self._clock = clock
         self._stuck: threading.Thread | None = None
         self._stuck_label = ""
+        self._stuck_outcome: dict[str, object] = {}
 
     @property
     def wedged(self) -> bool:
         """True while an abandoned call is still blocked inside PortAudio."""
         if self._stuck is not None and not self._stuck.is_alive():
-            self._log(f"[mic] {self._stuck_label} finally returned — audio calls resume")
+            # Noticed only now, maybe long after: say how long the call took.
+            seconds = self._stuck_outcome["seconds"]
+            self._log(f"[mic] {self._stuck_label} finally returned after {seconds:.1f} s — audio calls resume")
             self._stuck = None
         return self._stuck is not None
 
@@ -103,6 +112,7 @@ class AudioCallGuard:
             return False, None
         outcome: dict[str, object] = {}
         lock = threading.Lock()
+        started = self._clock()
 
         def target() -> None:
             try:
@@ -111,6 +121,8 @@ class AudioCallGuard:
                 with lock:
                     outcome["error"] = error
                 return
+            finally:
+                outcome["seconds"] = self._clock() - started
             with lock:
                 if not outcome.get("abandoned"):
                     outcome["value"] = value
@@ -129,6 +141,7 @@ class AudioCallGuard:
                 outcome["abandoned"] = True
                 self._stuck = worker
                 self._stuck_label = label
+                self._stuck_outcome = outcome
                 self._log(
                     f"[mic] {label} did not return within {self._timeout:.0f}s — "
                     "abandoning it; the audio system is not responding"

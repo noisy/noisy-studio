@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 
 from noisy_studio.listener import daemon
 from noisy_studio.listener.state import ListenerState
@@ -37,6 +38,28 @@ def test_failed_pick_falls_back_for_now_but_keeps_the_preference(monkeypatch):
     assert state.active_input_device == ""
     rows = [u["text"] for u in state.utterances() if u["role"] == "system"]
     assert rows == ["MIC → system default (waiting for 'Jabra Link 380')"]
+
+
+def test_every_open_logs_how_long_it_took_whether_it_worked_or_not(monkeypatch, capsys):
+    now = [0.0]
+
+    class SlowStream(_Stream):
+        def start(self):
+            now[0] += 8.2
+            if self.kw.get("device"):
+                raise daemon.sd.PortAudioError("Internal PortAudio error")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(daemon.sd, "InputStream", SlowStream)
+
+    daemon._open_selected_input_stream(ListenerState(), VadConfig(), lambda *a: None, wanted="Headset")
+
+    failed, opened = capsys.readouterr().out.splitlines()
+    assert "[mic] cannot open 'Headset' after 8.2 s: Internal PortAudio error" in failed
+    assert opened.endswith("[mic] listening on system default — opened after 8.2 s")
 
 
 def test_pick_opens_when_available(monkeypatch):

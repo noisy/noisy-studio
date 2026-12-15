@@ -251,6 +251,7 @@ def _open_selected_input_stream(
     selected = state.input_device if wanted is None else wanted
     options = {"device": selected} if selected else {}
     input_stream = None
+    started = time.monotonic()
     try:
         input_stream = sd.InputStream(
             samplerate=config.sample_rate,
@@ -264,15 +265,16 @@ def _open_selected_input_stream(
     except (sd.PortAudioError, ValueError) as error:
         if input_stream is not None:
             input_stream.close()
+        seconds = time.monotonic() - started
         if not selected:
-            _log(f"[mic] no native microphone available ({error}) — will retry")
+            _log(f"[mic] no native microphone available after {seconds:.1f} s ({error}) — will retry")
             state.add_event("mic_error", "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
             return None, ""
-        _log(f"[mic] cannot open '{selected}': {error} — using system default for now, will retry")
+        _log(f"[mic] cannot open '{selected}' after {seconds:.1f} s: {error} — using system default for now, will retry")
         state.add_event("mic_error", f"cannot open '{selected}' — system default for now, retrying")
         stream, opened = _open_selected_input_stream(state, config, on_audio, wanted="")
         return stream, opened
-    _log(f"[mic] listening on {selected or 'system default'}")
+    _log(f"[mic] listening on {selected or 'system default'} — opened after {time.monotonic() - started:.1f} s")
     return input_stream, selected
 
 
