@@ -460,7 +460,8 @@ def _synthesize_now(
 
 def render_ahead(state: ListenerState, card_id: int) -> None:
     """Render a parked card's audio in the background, so its replay plays
-    from the cache. Plays nothing and leaves the card's status alone."""
+    from the cache. Plays nothing and leaves the card's status alone; skipped
+    for cards the background renderer must not pay for (see presynth)."""
     if card_id > 0 and not state.speech.closed:
         state.speech.ahead.schedule(card_id, lambda: _render_ahead(state, card_id))
 
@@ -475,6 +476,13 @@ def _render_ahead(state: ListenerState, card_id: int) -> None:
     if card.get("status_code") not in presynth.WAITING_CODES or not card.get("text"):
         return  # dismissed, played or replayed meanwhile: nothing to prepare
     agent = card.get("agent") or None
+    conversation = [row for row in rows if (row.get("agent") or None) == agent and not row.get("dictation")]
+    hold = state.speech.ahead.hold_reason(conversation, card_id, agent or "")
+    if hold is not None:
+        reason, first = hold
+        if first:
+            state.add_event("speak_ahead", f"not rendering ahead for '{agent or ''}': {reason}")
+        return
     text = card["text"]
     # The options the dashboard's replay resolves (agent only, no speaker),
     # so the replay's cache lookup hits this exact clip.

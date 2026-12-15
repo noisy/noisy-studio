@@ -13,6 +13,9 @@ from noisy_studio import tts
 from noisy_studio.listener import audio_cache, presynth, speech
 from noisy_studio.listener.state import ListenerState
 
+DAY = presynth.PRESYNTH_IDLE_CUTOFF_SECONDS
+HOUR = 3600
+
 
 class FakeTTS:
     """Renders at once, or when its gate opens, and records every paid call."""
@@ -100,6 +103,18 @@ def _replay(state, card):
 def _park(state, text, agent="a2", **options):
     speech.submit(state, text, agent=agent, **options).result(timeout=5)
     return next(card for card in state.utterances(agent) if card["text"] == text)
+
+
+def _row(row_id, role, at, status, code, agent="a2", **fields):
+    return {"id": row_id, "role": role, "status": status, "status_code": code, "status_coded_text": status,
+            "text": f"{role} {row_id}", "agent": agent, "started_at": at, "updated_at": at,
+            "committed_at": at, **fields}
+
+
+def _restore(state, rows):
+    """History as a daemon restart restores it."""
+    state.load_history({"version": 2, "sequence": max(row["id"] for row in rows),
+                        "conversations": {"a2": rows}})
 
 
 def _hand_muted(state):
@@ -195,6 +210,61 @@ def test_rendering_ahead_leaves_the_card_unheard_and_records_its_cost(state, fak
 
     assert (card["status"], card["cost_usd"], state.usage["tts_chars"]) == (
         "unheard — voice muted", 12 / 1_000_000, 12)
+
+
+@pytest.mark.parametrize(("first_unheard_hours_ago", "rendered"), [(23, True), (25, False)])
+def test_a_conversation_unheard_for_over_a_day_is_no_longer_rendered_ahead(
+        state, fake_tts, speakers, first_unheard_hours_ago, rendered):
+    now = time.time()
+    state.speech.ahead.clock = lambda: now
+    _restore(state, [
+        _row(1, "claude", now - 30 * HOUR, "played", "played"),
+        _row(2, "claude", now - first_unheard_hours_ago * HOUR, "unheard — conversation muted", "unheard"),
+    ])
+    state.set_agent_muted("a2", True)
+
+    _park(state, "Still working.")
+    _drain(state)
+
+    assert fake_tts.rendered == (["Still working."] if rendered else [])
+
+
+def _listen(state):
+    state.set_agent_muted("a2", False)
+    _park(state, "Heard aloud.")
+    state.set_agent_muted("a2", True)
+
+
+def _speak_to_it(state):
+    state.create_utterance("user", "delivered", text="How is it going?", agent="a2")
+
+
+@pytest.mark.parametrize("come_back", [
+    pytest.param(_listen, id="listening to it"), pytest.param(_speak_to_it, id="speaking to it")])
+def test_coming_back_to_a_conversation_resumes_rendering_ahead(state, fake_tts, speakers, come_back):
+    now = time.time()
+    state.speech.ahead.clock = lambda: now
+    _restore(state, [_row(1, "claude", now - 2 * DAY, "unheard — conversation muted", "unheard")])
+    state.set_agent_muted("a2", True)
+    _park(state, "Nobody listens.")
+    _drain(state)
+
+    come_back(state)
+    _park(state, "Welcome back.")
+    _drain(state)
+
+    assert [text for text in fake_tts.rendered if text != "Heard aloud."] == ["Welcome back."]
+
+
+def test_one_unheard_stretch_renders_only_its_first_waiting_messages(state, fake_tts, speakers):
+    state.set_agent_muted("a2", True)
+    texts = [f"Message {n}." for n in range(presynth.PRESYNTH_MAX_WAITING_PER_CONVERSATION + 2)]
+
+    for text in texts:
+        _park(state, text)
+    _drain(state)
+
+    assert fake_tts.rendered == texts[:presynth.PRESYNTH_MAX_WAITING_PER_CONVERSATION]
 
 
 def test_a_replay_during_its_background_render_waits_for_it_instead_of_paying_again(
