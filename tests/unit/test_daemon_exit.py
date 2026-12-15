@@ -7,6 +7,7 @@ periodic save (#218).
 
 import http.client
 import json
+import os
 import signal
 import socket
 import subprocess
@@ -40,12 +41,40 @@ def history_file(tmp_path, monkeypatch):
     return tmp_path / "history.json"
 
 
+# Threads that may reach os._exit: the steps thread and the callers a test starts.
+EXIT_THREADS = ("daemon-exit", "exit-caller")
+
+
 @pytest.fixture
 def exits(monkeypatch):
     codes = []
-    monkeypatch.setattr(daemon, "os", SimpleNamespace(_exit=codes.append))
+    real_os = daemon.os
+    daemon.os = SimpleNamespace(_exit=codes.append)
     monkeypatch.setattr(daemon, "time", SimpleNamespace(sleep=lambda _: pytest.fail("idle shutdown stalled")))
-    return codes
+    yield codes
+    # Wedges are released by now. No exit thread may outlive the fake os._exit:
+    # one that reached the real os._exit would end pytest with status 0.
+    lingering = [thread for thread in threading.enumerate() if thread.name in EXIT_THREADS]
+    for thread in lingering:
+        thread.join(timeout=5)
+    stuck = [thread.name for thread in lingering if thread.is_alive()]
+    if stuck:
+        pytest.fail(f"exit threads still running, os._exit stays faked: {stuck}")
+    daemon.os = real_os
+
+
+@pytest.fixture
+def wedge(exits):
+    """Events a wedged step waits on; all are released before exit threads are joined."""
+    events = []
+
+    def make() -> threading.Event:
+        events.append(threading.Event())
+        return events[-1]
+
+    yield make
+    for event in events:
+        event.set()
 
 
 @pytest.fixture
@@ -67,6 +96,12 @@ def audio_teardowns(monkeypatch, state):
 
     monkeypatch.setattr(state, "shutdown_speech", record_teardown)
     return calls
+
+
+def _in_exit_thread(target, *args) -> threading.Thread:
+    thread = threading.Thread(target=target, args=args, name="exit-caller", daemon=True)
+    thread.start()
+    return thread
 
 
 def _restored_cards() -> list[tuple[str, str]]:
@@ -103,22 +138,18 @@ def test_failing_audio_teardown_still_exits_after_saving(monkeypatch, history_fi
     assert (exits, _restored_cards()) == ([0], RECOVERABLE_REPLY)
 
 
-def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, state):
-    wedged = threading.Event()
-    monkeypatch.setattr(state, "shutdown_speech", wedged.wait)
+def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, wedge, state):
+    monkeypatch.setattr(state, "shutdown_speech", wedge().wait)
     monkeypatch.setattr(daemon, "EXIT_BUDGET_SECONDS", 0.2)
-    watcher = threading.Thread(target=daemon._shutdown_watcher, args=(state,), daemon=True)
 
-    watcher.start()
+    watcher = _in_exit_thread(daemon._shutdown_watcher, state)
     watcher.join(timeout=5)
-    exited_while_wedged = not watcher.is_alive()
-    wedged.set()
 
-    assert (exited_while_wedged, exits, _restored_cards()) == (True, [0], RECOVERABLE_REPLY)
+    assert (watcher.is_alive(), exits, _restored_cards()) == (False, [0], RECOVERABLE_REPLY)
 
 
-def test_stalled_history_save_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, state):
-    stalled = threading.Event()
+def test_stalled_history_save_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, wedge, state):
+    stalled = wedge()
 
     def stalled_snapshot():
         stalled.wait()
@@ -126,14 +157,11 @@ def test_stalled_history_save_cannot_hold_the_exit_past_its_budget(monkeypatch, 
 
     monkeypatch.setattr(state, "snapshot_for_restart", stalled_snapshot)
     monkeypatch.setattr(daemon, "EXIT_BUDGET_SECONDS", 0.2)
-    watcher = threading.Thread(target=daemon._shutdown_watcher, args=(state,), daemon=True)
 
-    watcher.start()
+    watcher = _in_exit_thread(daemon._shutdown_watcher, state)
     watcher.join(timeout=5)
-    exited_while_stalled = not watcher.is_alive()
-    stalled.set()
 
-    assert (exited_while_stalled, exits) == (True, [0])
+    assert (watcher.is_alive(), exits) == (False, [0])
 
 
 def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(monkeypatch, history_file, exits, state):
@@ -221,8 +249,14 @@ def child_daemon(tmp_path):
     home.mkdir()
     port = _free_port_pair()
     log_path = tmp_path / "daemon.log"
+    # Keep the platform's audio environment (XDG_RUNTIME_DIR on Linux), but
+    # none of this machine's Noisy Studio settings or keys.
+    inherited = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith("NOISY_STUDIO_") and key != "OPENAI_API_KEY"
+    }
     env = {
-        "PATH": "/usr/bin:/bin",
+        **inherited,
         "HOME": str(home),
         "NOISY_STUDIO_CONFIG_DIR": str(config),
         "NOISY_STUDIO_HOOK_LOG": str(config / "hooks.jsonl"),
