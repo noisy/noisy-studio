@@ -172,11 +172,11 @@ class ListenerState:
         self.places = PlaceTracker()
         from noisy_studio.listener.provider_usage import ProviderUsage
         self.provider_usage = ProviderUsage()
+        from noisy_studio.listener.speech_runtime import SpeechRuntime
+        self.speech = SpeechRuntime()
         # Signals every change to the recording/paused/muted flags, so
         # waiters (the playback gate) block on a condition instead of polling.
         self._turn_cond = threading.Condition(self._lock)
-        from noisy_studio.listener.speech_runtime import SpeechRuntime
-        self.speech = SpeechRuntime()
         self._transcripts: list[Transcript] = []
         # Notes for an agent that ride along at the end of the next message
         # it receives - never a message (or a wake) of their own; keyed, so the

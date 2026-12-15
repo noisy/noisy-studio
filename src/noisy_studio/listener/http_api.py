@@ -1419,12 +1419,16 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         # proof: hearing it means the whole voice path works.
                         # It also hands the user their NEXT step — the mic.
                         next_step = "Select your microphone in Settings and start talking."
-                        speech.submit(
-                            state,
-                            "New xAI key accepted — every voice check passed, "
-                            "and you are hearing the proof right now. " + next_step,
-                            role="daemon",  # Noisy Studio speaks for itself here
-                        )
+                        try:
+                            speech.submit(
+                                state,
+                                "New xAI key accepted — every voice check passed, "
+                                "and you are hearing the proof right now. " + next_step,
+                                role="daemon",  # Noisy Studio speaks for itself here
+                            )
+                        except speech.SpeechClosed:
+                            # The verified key is already saved. Only its confirmation was skipped.
+                            state.add_event("credentials", "voice confirmation skipped during shutdown")
                     self._respond(
                         {
                             "api_key_set": True,
@@ -1550,15 +1554,19 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             agent, speaker, voice_override = _resolve_speaker(state, body)
             if state.take_voice_claims_dirty():
                 save_voice_claims(state)
-            future = speech.submit(
-                state,
-                text,
-                agent=agent,
-                card=bool(body.get("card", True)),
-                source_id=source_id,
-                speaker=speaker,
-                voice_override=voice_override,
-            )
+            try:
+                future = speech.submit(
+                    state,
+                    text,
+                    agent=agent,
+                    card=bool(body.get("card", True)),
+                    source_id=source_id,
+                    speaker=speaker,
+                    voice_override=voice_override,
+                )
+            except speech.SpeechClosed:
+                self._respond({"error": "listener shutting down"}, status=503)
+                return
             if future is None:
                 self._respond({"skipped": True})  # dedup raced us — same answer
                 return
@@ -1567,6 +1575,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 return
             try:
                 voice = speech.wait_until_spoken(state, future)
+            except speech.SpeechClosed:
+                self._respond({"error": "listener shutting down"}, status=503)
+                return
             except Exception as error:  # surface synth/playback failure to caller
                 self._respond({"error": str(error)[:300]}, status=500)
                 return

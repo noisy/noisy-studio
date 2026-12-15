@@ -275,3 +275,32 @@ def test_blocking_speak_answers_held_for_user_while_the_user_is_speaking(monkeyp
         server.shutdown()
 
     assert answer == {"queued": True, "held_for_user": True}
+
+
+def test_speak_during_shutdown_returns_unavailable_without_accepting_a_card():
+    state = ListenerState()
+    state.shutdown_speech()
+    server = start_http_api(state, 0)
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=2)
+        connection.request("POST", "/speak", body=json.dumps({"text": "Late"}))
+        assert connection.getresponse().status == 503
+        connection.close()
+        assert state.utterances() == []
+    finally:
+        server.shutdown()
+
+
+def test_shutdown_skips_only_the_voice_confirmation_of_a_saved_key(monkeypatch):
+    from noisy_studio.listener import http_api
+
+    store = _fake_key_store(monkeypatch)
+    monkeypatch.setattr(http_api.diagnostics, "run_checks_sync", lambda *_a, **_k: {"api_key": {"ok": True}})
+    state = ListenerState()
+    state.shutdown_speech()
+    server = start_http_api(state, 0)
+    try:
+        status, payload = _post_credentials(server.server_address[1], "xai-new-key")
+    finally:
+        server.shutdown()
+    assert (status, payload["api_key_set"], store["key"]) == (200, True, "xai-new-key")

@@ -3,8 +3,8 @@
 Speech is a two-stage pipeline. The synth stage renders utterances to
 audio AHEAD of playback, so clip N+1 is ready the instant clip N leaves
 the speaker; the playback stage plays strictly in submit order — one voice
-at a time, still gated on the user's turn. Each stage is its own
-single-worker executor and submit() enqueues into both at once, so
+at a time, still gated on the user's turn. Each listener owns its queues.
+submit() enqueues into both stages under the same lock, so
 playback order is submit order no matter how synthesis timing lands.
 
 Rendered audio also lands in a bounded cache (see audio_cache): replaying
@@ -63,6 +63,10 @@ class _PreparedSpeech:
     # (voice was muted then); the playback stage decides at its turn.
 
 
+class SpeechClosed(RuntimeError):
+    """The listener is shutting down and no longer accepts playback."""
+
+
 def submit(
     state: ListenerState,
     text: str,
@@ -96,7 +100,7 @@ def submit(
     """
     with state.speech.admission:
         if state.speech.closed:
-            raise RuntimeError("speech runtime closed")
+            raise SpeechClosed("speech runtime closed")
         return _enqueue(state, text, agent, card, source_id, role, speaker, voice_override, automatic_resume)
 
 
@@ -168,6 +172,8 @@ def wait_until_spoken(state: ListenerState, future: Future) -> str | None:
     while True:
         try:
             return future.result(timeout=FLOOR_CHECK_SECONDS)
+        except concurrent.futures.CancelledError as error:
+            raise SpeechClosed("speech runtime closed") from error
         except concurrent.futures.TimeoutError:
             turn = state.user_turn_status()
             if turn["recording"] or turn["ptt_held"]:
@@ -434,11 +440,15 @@ def _play_prepared(
     """
     try:
         prepared = synth_future.result()
+    except concurrent.futures.CancelledError:
+        raise
     except Exception as error:
         _log(f"[speak] error: {error}")
         state.add_event("speak_error", str(error)[:200])
         state.update_utterance(utterance_id, **_error_card_fields(error))
         raise
+    if state.speech.closed:
+        raise concurrent.futures.CancelledError()
     if state.utterance_is_settled(utterance_id):
         return prepared.voice
     agent_reason = state.agent_mute_reason(agent)
