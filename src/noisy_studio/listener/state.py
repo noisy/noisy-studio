@@ -431,9 +431,6 @@ class ListenerState:
                     self._speaker_labels.pop(speaker, None)
         return True
 
-    def set_speaker_color(self, speaker: str, color: str) -> bool:
-        return self.set_speaker_style(speaker, color=color)
-
     def load_speaker_styles(self, data: dict) -> None:
         # Two formats on disk: the original flat {speaker: color} and the
         # current {"colors": {...}, "labels": {...}}.
@@ -615,11 +612,6 @@ class ListenerState:
     @property
     def max_utterance_ms(self) -> int:
         with self._lock:
-            return self._max_utterance_ms
-
-    def set_max_utterance_ms(self, value: int) -> int:
-        with self._lock:
-            self._max_utterance_ms = tuning.max_utterance_ms(value)
             return self._max_utterance_ms
 
     @property
@@ -923,12 +915,6 @@ class ListenerState:
         with self._lock:
             reason, self._recording_abort_reason = self._recording_abort_reason, ""
             return reason
-
-    def set_smart_turn_mode(self, mode: str) -> str:
-        with self._lock:
-            if mode in ("soft", "hard"):
-                self._smart_turn_mode = mode
-            return self._smart_turn_mode
 
     def add_cost(self, role: str, usd: float) -> None:
         with self._lock:
@@ -1543,11 +1529,6 @@ class ListenerState:
     @property
     def realtime_idle_minutes(self) -> int:
         with self._lock:
-            return self._realtime_idle_minutes
-
-    def set_realtime_idle_minutes(self, minutes: int) -> int:
-        with self._lock:
-            self._realtime_idle_minutes = tuning.realtime_idle_minutes(minutes)
             return self._realtime_idle_minutes
 
     @property
