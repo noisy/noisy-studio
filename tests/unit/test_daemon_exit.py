@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from noisy_studio.listener import daemon
+from noisy_studio.listener import daemon, speech
 from noisy_studio.listener.state import ListenerState
 
 
@@ -216,6 +216,74 @@ def test_parent_loss_with_a_blocked_stdout_still_saves_and_stops(monkeypatch, hi
     assert (watchdog.is_alive(), exits, _restored_cards()) == (False, [0], RECOVERABLE_REPLY)
 
 
+CLAIM_THREAD = "shutdown-claim"
+
+
+class AdmissionProbe:
+    """The speech admission lock, noting whether the claim asked for it while holding the state lock."""
+
+    def __init__(self, admission, state_lock) -> None:
+        self._admission = admission
+        self._state_lock = state_lock
+        self.claim_asked = threading.Event()
+        self.state_lock_held_when_claim_asked: bool | None = None
+
+    def __enter__(self):
+        if threading.current_thread().name == CLAIM_THREAD and not self.claim_asked.is_set():
+            # The test's ListenerState has no other threads: a held lock is the claim's own.
+            self.state_lock_held_when_claim_asked = self._state_lock.locked()
+            self.claim_asked.set()
+        self._admission.acquire()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self._admission.release()
+
+
+@pytest.fixture
+def silent_speech(monkeypatch):
+    """Speech is admitted and gets its card; nothing is synthesized or played."""
+    monkeypatch.setattr(speech, "_prepare_audio", lambda *_args: None)
+    monkeypatch.setattr(speech, "_play_prepared", lambda *_args: None)
+
+
+def test_submit_and_shutdown_claim_racing_both_take_admission_before_the_state_lock(monkeypatch, silent_speech):
+    state = ListenerState()
+    state.schedule_shutdown(0)
+    probe = AdmissionProbe(state.speech.admission, state._lock)
+    monkeypatch.setattr(state.speech, "admission", probe)
+    submit_admitted = threading.Event()
+    create_card = state.create_utterance
+
+    def create_card_once_the_claim_waits(*args, **kwargs):
+        # The submit holds admission and is about to take the state lock.
+        submit_admitted.set()
+        probe.claim_asked.wait(timeout=5)
+        return create_card(*args, **kwargs)
+
+    monkeypatch.setattr(state, "create_utterance", create_card_once_the_claim_waits)
+    claimed = []
+    submitter = threading.Thread(target=speech.submit, args=(state, "Accepted before the claim"), daemon=True)
+    claimant = threading.Thread(
+        target=lambda: claimed.append(state.claim_scheduled_shutdown()), name=CLAIM_THREAD, daemon=True,
+    )
+
+    submitter.start()
+    assert submit_admitted.wait(5)
+    claimant.start()
+    submitter.join(timeout=5)
+    claimant.join(timeout=5)
+
+    finished = not submitter.is_alive() and not claimant.is_alive()
+    cards = None
+    if finished:  # deadlocked threads hold both locks: reading or closing would wait forever
+        cards = [card["text"] for card in state.utterances()]
+        state.shutdown_speech()
+    assert (probe.state_lock_held_when_claim_asked, finished, claimed, cards) == (
+        False, True, [True], ["Accepted before the claim"],
+    )
+
+
 def test_watchdog_hard_stop_during_a_stalled_graceful_exit_exits_on_its_own_budget_without_saving_twice(
     monkeypatch, history_file, exits, wedge, state,
 ):
@@ -286,6 +354,52 @@ def load_history_slowly(_state):
 daemon._load_history = load_history_slowly
 daemon.run()
 """
+
+
+def _child_interrupted_with_a_late_submission(in_loop, outcome) -> str:
+    """The same daemon stopped by Ctrl+C. Its capture loop touches `in_loop`;
+    its final save first tries one more submission, then records whether
+    that was refused in `outcome`."""
+    return _CHILD_STUBS + f"""
+import pathlib
+import signal
+
+from noisy_studio.listener.audio_guard import StampedFrames
+
+signal.signal(signal.SIGINT, signal.default_int_handler)  # as in a terminal
+
+
+class LoopFrames(StampedFrames):
+    def get(self, timeout):
+        pathlib.Path({str(in_loop)!r}).touch()
+        return super().get(timeout)
+
+
+final_save = daemon._save_history
+
+
+def save_after_a_late_submission(state, last_saved=""):
+    try:
+        speech.submit(state, "Too late")
+        late = "accepted"
+    except speech.SpeechClosed:
+        late = "refused"
+    saved = final_save(state, last_saved)
+    pathlib.Path({str(outcome)!r}).write_text(late)
+    return saved
+
+
+daemon.StampedFrames = LoopFrames
+daemon._save_history = save_after_a_late_submission
+daemon.run()
+"""
+
+
+def _wait_for_file(path, child: SimpleNamespace) -> None:
+    deadline = time.monotonic() + 30
+    while not path.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert path.exists(), child.log_path.read_text()[-2000:]
 
 
 def _free_port_pair() -> int:
@@ -388,6 +502,26 @@ def test_sigterm_right_after_an_answer_was_accepted_saves_it_before_exiting(monk
     assert _restored_cards() == RECOVERABLE_REPLY
     assert returncode == 0
     assert time.monotonic() - signalled_at < 3.5
+
+
+def test_ctrl_c_refuses_a_late_submission_before_the_final_save_and_exits(
+    monkeypatch, tmp_path, child_config, spawn_daemon,
+):
+    in_loop, outcome = tmp_path / "in-capture-loop", tmp_path / "late-submission"
+    child = spawn_daemon(_child_interrupted_with_a_late_submission(in_loop, outcome))
+    _wait_until_serving(child.process, child.port, child.log_path)
+    assert _request(child.port, "POST", "/speak", {"text": "Keep this reply", "wait": False}) == (
+        200, {"queued": True},
+    )
+    _wait_for_file(in_loop, child)
+
+    child.process.send_signal(signal.SIGINT)
+    _wait_for_file(outcome, child)
+    returncode = child.process.wait(timeout=10)
+
+    monkeypatch.setattr(daemon, "HISTORY_FILE", child_config / "history.json")
+    monkeypatch.setattr(daemon, "PENDING_FILE", child_config / "pending.json")
+    assert (outcome.read_text(), _restored_cards(), returncode) == ("refused", RECOVERABLE_REPLY, 0)
 
 
 def test_sigterm_while_history_loads_leaves_the_saved_history_alone(
