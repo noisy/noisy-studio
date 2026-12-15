@@ -64,8 +64,11 @@ export function createIntents(
       fail(intent, OFFLINE);
       return Promise.resolve(false);
     }
-    if (pending.has(key) && intent.policy === "refuse" && !intent.replace) {
-      fail(intent, "Already pending.");
+    const busy = pending.get(key);
+    if (busy && intent.policy === "refuse" && !intent.replace) {
+      // A repeat of the same action (a double-click) is already on its way.
+      // Another action sharing the key is refused, and says what it waits on.
+      if (busy.intent.label !== intent.label) fail(intent, `${busy.intent.label} is still in progress.`);
       return Promise.resolve(false);
     }
     const previous = pending.get(key);
@@ -165,11 +168,13 @@ export function createIntents(
   async function request<T>(label: string, send: () => Promise<T>): Promise<T> {
     let value!: T;
     let cause: unknown;
+    let detail = "The previous request is still in progress.";
     const ok = await run({ key: label, label, policy: "refuse", timeout: 30000,
       send: async () => { value = await send(); },
       failure: reason => { cause = reason; return "Request failed. Check the details and retry."; },
+      onFailure: reported => { detail = reported; },
     });
-    if (!ok) throw cause ?? new Error(failure.value);
+    if (!ok) throw cause ?? new Error(detail);
     return value;
   }
 

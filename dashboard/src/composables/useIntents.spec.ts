@@ -98,6 +98,32 @@ it("never hides an unrelated refusal during an automatic renewal", async () => {
   expect(s.failure.value).toContain("Stop");
 });
 
+it("ignores a double-click silently while the first click is on its way", async () => {
+  const s = setup();
+  const send = vi.fn(() => new Promise(() => {}));
+  void s.run({ key: "stop", label: "Stop", policy: "refuse", send });
+  const again = await s.run({ key: "stop", label: "Stop", policy: "refuse", send });
+  expect([again, send.mock.calls.length, s.failure.value, s.report.mock.calls]).toEqual([false, 1, "", []]);
+});
+
+it("names the action still running when another one shares its key", async () => {
+  const s = setup();
+  void s.run({ key: "backlog", label: "Catch up", policy: "refuse", send: () => new Promise(() => {}) });
+  await s.run({ key: "backlog", label: "Skip unheard", policy: "refuse", send: vi.fn() });
+  expect(s.failure.value).toBe("Skip unheard · Catch up is still in progress.");
+});
+
+it("rejects a repeated inline request without a stale or reported error", async () => {
+  const s = setup();
+  s.offline.value = true;
+  await s.run({ key: "stop", label: "Stop", policy: "refuse", send: vi.fn() });
+  s.offline.value = false;
+  s.report.mockClear();
+  void s.request("Save", () => new Promise(() => {}));
+  await expect(s.request("Save", vi.fn())).rejects.toThrow("still in progress");
+  expect(s.report).not.toHaveBeenCalled();
+});
+
 it("accepts a changed snapshot even when the preference reply never arrives", async () => {
   const s = setup();
   s.post.mockImplementationOnce(() => new Promise(() => {}));
