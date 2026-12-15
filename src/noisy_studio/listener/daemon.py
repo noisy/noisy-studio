@@ -342,7 +342,8 @@ def run(config: VadConfig | None = None) -> None:
         state.live_sessions.bind(state)
         _run(state, config or VadConfig())
     finally:
-        if threading.current_thread() is threading.main_thread():
+        # None: a handler installed outside Python, which cannot be put back.
+        if previous_quit_handler is not None and threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, previous_quit_handler)
         _shutdown_audio(state)
 

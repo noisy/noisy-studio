@@ -212,7 +212,7 @@ def test_watchdog_hard_stop_during_a_stalled_graceful_exit_exits_on_its_own_budg
 # The real daemon in a child process, with everything that would reach the
 # microphone, the speakers, global hotkeys or the network replaced. The
 # periodic saver is slowed down so only the exit itself can save.
-_CHILD = """
+_CHILD_STUBS = """
 import threading
 
 from noisy_studio.listener import daemon, hotkey, speech
@@ -237,6 +237,22 @@ daemon._open_input_stream = lambda *_args, **_kwargs: (None, "")
 daemon._reinitialize_portaudio = lambda: None
 hotkey.HotkeyListener = NoHotkeys
 speech._prepare_audio = lambda *_args: threading.Event().wait()
+"""
+_CHILD = _CHILD_STUBS + "daemon.run()\n"
+
+
+def _child_loading_history(marker) -> str:
+    """The same daemon, held inside _load_history once it has touched `marker`."""
+    return _CHILD_STUBS + f"""
+import pathlib
+
+
+def load_history_slowly(_state):
+    pathlib.Path({str(marker)!r}).touch()
+    threading.Event().wait()
+
+
+daemon._load_history = load_history_slowly
 daemon.run()
 """
 
@@ -277,11 +293,36 @@ def _wait_until_serving(child: subprocess.Popen, port: int, log_path) -> None:
 
 
 @pytest.fixture
-def child_daemon(tmp_path):
+def child_config(tmp_path):
     config = tmp_path / "config"
-    home = tmp_path / "home"
     config.mkdir()
-    home.mkdir()
+    return config
+
+
+@pytest.fixture
+def spawn_daemon(tmp_path, child_config):
+    children = []
+
+    def spawn(script: str) -> SimpleNamespace:
+        children.append(_spawn(script, tmp_path, child_config))
+        return children[-1]
+
+    yield spawn
+    for child in children:
+        child.process.kill()
+        child.process.wait(timeout=10)
+
+
+@pytest.fixture
+def child_daemon(spawn_daemon):
+    child = spawn_daemon(_CHILD)
+    _wait_until_serving(child.process, child.port, child.log_path)
+    return child
+
+
+def _spawn(script: str, tmp_path, config) -> SimpleNamespace:
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
     port = _free_port_pair()
     log_path = tmp_path / "daemon.log"
     # Keep the platform's audio environment (XDG_RUNTIME_DIR on Linux), but
@@ -298,13 +339,8 @@ def child_daemon(tmp_path):
         "NOISY_STUDIO_LISTENER_PORT": str(port),
     }
     with log_path.open("wb") as log:
-        child = subprocess.Popen([sys.executable, "-c", _CHILD], env=env, stdout=log, stderr=subprocess.STDOUT)
-    try:
-        _wait_until_serving(child, port, log_path)
-        yield SimpleNamespace(process=child, port=port, config=config)
-    finally:
-        child.kill()
-        child.wait(timeout=10)
+        child = subprocess.Popen([sys.executable, "-c", script], env=env, stdout=log, stderr=subprocess.STDOUT)
+    return SimpleNamespace(process=child, port=port, config=config, log_path=log_path)
 
 
 def test_sigterm_right_after_an_answer_was_accepted_saves_it_before_exiting(monkeypatch, child_daemon):
@@ -321,3 +357,51 @@ def test_sigterm_right_after_an_answer_was_accepted_saves_it_before_exiting(monk
     assert _restored_cards() == RECOVERABLE_REPLY
     assert returncode == 0
     assert time.monotonic() - signalled_at < 3.5
+
+
+def test_sigterm_while_history_loads_leaves_the_saved_history_alone(
+    monkeypatch, tmp_path, child_config, spawn_daemon,
+):
+    monkeypatch.setattr(daemon, "HISTORY_FILE", child_config / "history.json")
+    monkeypatch.setattr(daemon, "PENDING_FILE", child_config / "pending.json")
+    earlier = ListenerState()
+    earlier.create_utterance("claude", "played", status_code="played", text="An earlier reply")
+    daemon._save_history(earlier)
+    marker = tmp_path / "loading-history"
+    child = spawn_daemon(_child_loading_history(marker))
+    deadline = time.monotonic() + 30
+    while not marker.exists() and child.process.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert marker.exists(), child.log_path.read_text()[-2000:]
+
+    child.process.send_signal(signal.SIGTERM)
+    child.process.wait(timeout=10)
+
+    assert _restored_cards() == [("An earlier reply", "played")]
+
+
+@pytest.fixture
+def sigterm_disposition():
+    original = signal.getsignal(signal.SIGTERM)
+    yield
+    signal.signal(signal.SIGTERM, original)
+
+
+def test_run_puts_back_the_sigterm_handler_it_found(monkeypatch, sigterm_disposition):
+    def handler_before_run(_signum, _frame):
+        pass
+
+    signal.signal(signal.SIGTERM, handler_before_run)
+    during_run = []
+
+    def run_loop(state, _config):
+        daemon._install_quit_handler(state)
+        during_run.append(signal.getsignal(signal.SIGTERM))
+
+    monkeypatch.setattr(daemon, "_run", run_loop)
+
+    daemon.run()
+
+    assert (during_run[0] is handler_before_run, signal.getsignal(signal.SIGTERM) is handler_before_run) == (
+        False, True,
+    )
