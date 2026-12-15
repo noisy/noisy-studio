@@ -91,9 +91,13 @@ the rail - see below) live INSIDE the conversation frame. Machine-global things 
 labelled groups, YOU · INPUT (mic meter + one mic slot) and AGENTS ·
 OUTPUT (who you hear: Focus | ADHD, then mute all), then Settings (option C,
 2026-11-27; Focus/ADHD 2026-12-04). Focus silences every conversation but
-the mic's - the daemon owns that rule (`silenced_agents`), its rows wear the
-ordinary mute glyph, and the picked side of the switch is cyan, not red:
-choosing a mode is not a mute. The mic slot's job
+the mic's - the daemon owns that rule (`silenced_agents`) - and the picked
+side of the switch is cyan, not red: choosing a mode is not a mute. Focus
+marks what you hear, not what you miss (2026-12-15; replaces "its rows wear
+the ordinary mute glyph" of 2026-12-04): the mic's row wears a lit cyan
+speaker (violet while it works; speaking and a waiting count beat it), the
+rows Focus leaves out stay plain - a `--muted` title and their amber count -
+and red stays for the hand mute (`muted_agents`) in both modes. The mic slot's job
 follows the turn mode - Mute mic in Auto, Hold to talk in push to talk
 (muting means nothing there) - and a mute left over from Auto shows as
 "Mic muted" in the same slot, never as a dead button. Real-time
@@ -179,7 +183,7 @@ number that reads as a count; on rows it shows on hover/focus only (the user
 knows their keys). Right-click a row to capture its OWN talk key (any chord,
 the same capture as Settings; the daemon refuses one another action uses and
 the menu says why). A conversation's own key replaces its positional Tab N. An idle row has an EMPTY status slot - a grey dot read
-as a bullet. The selected row is highlighted, NOT fused with the frame -
+as a bullet (in Focus the row you hear is the exception). The selected row is highlighted, NOT fused with the frame -
 fusing breaks as soon as the list scrolls. Grouping and order live in
 `agentOrder.ts` (the widget uses the same order); a row drags within its
 project only; a project heading drags the whole project onto another heading

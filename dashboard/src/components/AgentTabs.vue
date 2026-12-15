@@ -41,7 +41,9 @@ const props = withDefaults(
     thinking?: string[]; // agents currently working (live activity line)
     activity?: Record<string, string>; // live activity text per agent
     queued?: Record<string, number>; // waiting messages per agent
-    muted?: string[]; // per-conversation mute (future daemon feature)
+    muted?: string[]; // muted by hand (muted_agents): the red glyph, in every mode
+    silenced?: string[]; // every conversation you do not hear now (silenced_agents); not muted by hand = only quiet
+    heard?: string | null; // Focus: the one conversation you hear (the mic's); null in ADHD or with every agent muted
     live?: string; // the conversation whose real-time session hears the mic ("" none): its reasoning model works in the background
     parkedLive?: string[]; // conversations whose real-time session waits parked (the mic is elsewhere)
     closingLive?: string[]; // real-time sessions in their last minute before closing unused
@@ -57,7 +59,7 @@ const props = withDefaults(
     // How rows show their repositories; omit for the reader's setting.
     repoListStyle?: RepoListStyle;
   }>(),
-  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
+  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], silenced: () => [], heard: null, live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
 );
 
 // Geometry knobs. Every heading and row sits on ONE grid - lead | text |
@@ -265,15 +267,22 @@ function rowAction(tab: Tab) {
   if (tab.settled) emit("restore", tab.name);
   else emit("settle", tab.name);
 }
+// Focus (2026-12-15): the row you hear is marked, the rest stay plain - a
+// quiet title and their amber count, never the red of a mute. Red stays
+// for the hand mute. An ended or settled row says that instead.
+const quiet = ({ name, online, hidden }: Tab) => online && !hidden && props.silenced.includes(name) && !props.muted.includes(name);
+const heardHere = (name: string) => name === props.heard && !props.muted.includes(name);
 const statusText = ({ name, online, hidden }: Tab) =>
   hidden?.snoozed_until ? "Snoozed" : !online ? "Ended" : hidden ? "Settled" : props.muted.includes(name) ? "Muted"
     : name === props.live ? `In background · real-time answers${props.closingLive.includes(name) ? " · closes soon" : ""}`
     : props.parkedLive.includes(name) ? `Real-time parked${props.closingLive.includes(name) ? " · closes soon" : ""}`
     : props.speaking.includes(name) ? "Speaking"
     : props.thinking.includes(name) ? "Working" : "Ready";
+const focusNote = (tab: Tab) =>
+  heardHere(tab.name) ? "Focus: you hear it" : quiet(tab) ? "Focus is elsewhere: its messages wait" : "";
 // The hover actions cover the wait time, so the tooltip carries it.
 const rowTitle = (tab: Tab) => [
-  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab),
+  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab),
   props.activity[tab.name] ?? "", waited(tab.name) ? `Waiting for you ${waited(tab.name)}` : "",
 ].filter(Boolean).join(" · ");
 
@@ -394,6 +403,7 @@ const capture = useKeyCapture((name, result) => {
           mic: item.tab.name === active,
           speaking: speaking.includes(item.tab.name),
           offline: !item.tab.online,
+          quiet: quiet(item.tab),
           dragging: item.tab.name === dragging,
           single: !secondLine(item.tab),
           multi: !!repoLines(item.tab),
@@ -409,12 +419,15 @@ const capture = useKeyCapture((name, result) => {
         @contextmenu.prevent="!item.tab.settled && openKeyMenu(item.tab.name, $event)"
       >
         <!-- ONE status glyph, fixed slot, priority ladder (option B):
-             MUTE (with or without a count) > LIVE (cyan bolt: real-time answers,
+             MUTE by hand (red, with or without a count) > LIVE (cyan bolt: real-time answers,
              the reasoning model works in the background - a mode, not a
              mute; violet while it works; dim when its session is parked;
              amber in its last minute unused) > SPEAKING (green equalizer) >
              WAIT count (amber - messages waiting to be heard beat the mere
-             "working" pulse) > WORKING (violet). Idle: an empty slot (a grey
+             "working" pulse) > HEARD (Focus only: the lit speaker on the one
+             row you hear; violet while it works, as the bolt) > WORKING
+             (violet). A row Focus leaves out is no mute: it falls through to
+             its amber count, its title quiet. Idle: an empty slot (a grey
              dot read like a bullet point). The mic needs no glyph: it is
              the green edge. -->
         <span class="lead statusslot">
@@ -433,6 +446,10 @@ const capture = useKeyCapture((name, result) => {
           </svg>
           <span v-else-if="speaking.includes(item.tab.name)" class="eq" aria-label="speaking"><i /><i /><i /></span>
           <span v-else-if="(queued[item.tab.name] ?? 0) > 0" class="waitcount" :title="`${queued[item.tab.name]} waiting`">{{ queued[item.tab.name] }}</span>
+          <svg v-else-if="heardHere(item.tab.name)" class="heard" :class="{ think: thinking.includes(item.tab.name) }" viewBox="0 0 14 14" aria-label="heard">
+            <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
+            <path d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          </svg>
           <span v-else-if="thinking.includes(item.tab.name)" class="dot think" title="Working" />
         </span>
         <span class="tab-label">{{ item.tab.label }}</span>
@@ -541,6 +558,9 @@ const capture = useKeyCapture((name, result) => {
 /* The mic recipient: a short green bar in the row's inset, clear of the
    rounded corners, independent of the selection surface. */
 .tab.mic::before { content:""; position:absolute; left:2px; top:12px; bottom:12px; width:3px; border-radius:2px; background:var(--green); }
+/* Focus leaves it out: a quieter title, nothing red - nobody muted it, its
+   messages only wait. */
+.tab.quiet .tab-label { color:var(--muted); }
 .tab.offline .tab-label, .tab.offline .where { color:var(--faint); }
 /* An ended row you are looking at needs no fading: --faint would not reach
    AA on the selected surface. */
@@ -574,6 +594,9 @@ const capture = useKeyCapture((name, result) => {
 .waitcount { color:var(--waiting); }
 .mutecount, .mutespk { color:var(--red); }
 .mutespk { width:13px; height:13px; }
+/* Focus: the row you hear - cyan, a picked mode; violet while it works. */
+.heard { width:13px; height:13px; color:var(--cyan); }
+.heard.think { color:var(--violet); }
 /* Live with Grok: cyan = a picked mode, never the red of a mute. */
 .livebolt { width:13px; height:13px; color:var(--cyan); }
 .livebolt.think { color:var(--violet); }
