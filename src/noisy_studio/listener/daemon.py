@@ -16,7 +16,7 @@ import numpy as np
 import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
-from noisy_studio.listener import live_sessions, settings, speech
+from noisy_studio.listener import settings, speech
 from noisy_studio.listener.capture import NativeCapture
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
@@ -324,13 +324,36 @@ def migrate_audio_settings(state: ListenerState, saved: dict) -> None:
 
 
 def run(config: VadConfig | None = None) -> None:
-    config = config or VadConfig()
-    port = int(os.environ.get(PORT_ENV_VAR, str(DEFAULT_PORT)))
-
     state = ListenerState()
+    try:
+        state.live_sessions.bind(state)
+        _run(state, config or VadConfig())
+    finally:
+        _shutdown_audio(state)
+
+
+def _shutdown_audio(state: ListenerState) -> None:
+    state.shutdown_speech()
+    try:
+        AudioCallGuard(_log).run("closing real-time sessions", state.live_sessions.shutdown)
+    except Exception as error:
+        _log(f"[shutdown] failed to close real-time sessions: {error}")
+
+
+def _shutdown_watcher(state: ListenerState) -> None:
+    while not state.claim_scheduled_shutdown():
+        time.sleep(0.5)
+    _log("[shutdown] graceful exit (requested via /shutdown)")
+    # Admission is already closed. Persist before waiting on any audio device.
+    _save_history(state)
+    _shutdown_audio(state)  # os._exit bypasses the outer finally
+    os._exit(0)
+
+
+def _run(state: ListenerState, config: VadConfig) -> None:
+    port = int(os.environ.get(PORT_ENV_VAR, str(DEFAULT_PORT)))
     from noisy_studio import playback
     state.stop_playback = playback.stop_all_players  # Focus cuts the conversation you leave
-    live_sessions.MANAGER.bind(state)
     from noisy_studio.listener.task_progress import TaskProgressStore
     state.task_progress = TaskProgressStore(CONFIG_DIR / "task-progress.json")
     state.microphone_sample.sample_rate = config.sample_rate
@@ -405,28 +428,7 @@ def run(config: VadConfig | None = None) -> None:
 
     threading.Thread(target=_parent_watchdog, daemon=True, name="parent-watchdog").start()
 
-    def _shutdown_watcher() -> None:
-        # Graceful shutdown (#35): exit only past the deadline AND never
-        # mid-recording - an in-flight utterance gets to finish first.
-        import time as _time
-
-        while True:
-            _time.sleep(0.5)
-            at = state.shutdown_at
-            if not at or _time.time() < at:
-                continue
-            if state.recording or state.claude_speaking:
-                # Mid-sentence speech is safe in BOTH directions: the
-                # user's recording finishes, and Claude's clip on the
-                # speakers plays out (a killed clip would resurrect as a
-                # duplicate via the MCP retry).
-                continue
-            _log("[shutdown] graceful exit (requested via /shutdown)")
-            _save_history(state)
-            live_sessions.MANAGER.stop(reason="daemon shutting down")  # a paid session must not outlive us
-            os._exit(0)
-
-    threading.Thread(target=_shutdown_watcher, daemon=True).start()
+    threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
     server = start_http_api(state, port)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
@@ -480,14 +482,14 @@ def run(config: VadConfig | None = None) -> None:
                 # the newcomer. A concurrent TTS playback stream would make
                 # the reinit throw - then we keep the old instance and log.
                 # Never terminate PortAudio under a call still stuck in it.
-                if released and live_sessions.MANAGER.agents:
+                if released and state.live_sessions.agents:
                     # Reinitializing PortAudio under a real-time session's open
                     # output stream kills it (or hangs): a session would stay
                     # billed with no sound. End them first; their unvoiced
                     # answers go back to catch-up.
                     released, _ = audio_calls.run(
                         "ending real-time sessions",
-                        lambda: live_sessions.MANAGER.stop(reason="ended: the microphone was reopened"),
+                        lambda: state.live_sessions.stop(reason="ended: the microphone was reopened"),
                     )
                 if released:
                     try:
@@ -557,10 +559,10 @@ def run(config: VadConfig | None = None) -> None:
         except KeyboardInterrupt:
             _log("\nnoisy-studio-listener: stopping")
         finally:
+            state.speech.close_admission()
             _save_history(state)
             server.shutdown()
             stt_executor.shutdown(wait=False)
-            speech.shutdown()
     finally:
         if active_input is not None:
             AudioCallGuard(_log).run("closing the input stream", lambda: _close_input_stream(active_input))

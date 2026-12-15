@@ -509,13 +509,14 @@ def test_a_forwarded_question_seeds_as_the_question_and_talk_batches_are_left_ou
     assert seed == "Krzysztof: Czy testy przechodzą?\nReasoning model: Tak."
 
 
-def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_returns_when_not(monkeypatch, two_conversations):
+def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_returns_when_not(monkeypatch, two_conversations, request):
     """The real path: speech.submit -> relay -> the session -> back to the card."""
     from noisy_studio import tts
     from noisy_studio.listener import audio_cache, speech
 
     manager, state, providers, _clock = two_conversations
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+    state.speech.cache = audio_cache.AudioCache(directory=None)
+    request.addfinalizer(state.shutdown_speech)
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
 
     async def fake_synthesize(text, voice, language, speed):
@@ -815,3 +816,14 @@ def test_overlapping_starts_open_one_speaker_and_connection(daemon, monkeypatch)
     _connected(provider)
 
     assert (first.is_alive(), second.is_alive(), len(speakers), len(provider.sessions)) == (False, False, 1, 1)
+
+
+def test_shutdown_closes_paid_session_and_rejects_late_start(daemon):
+    manager, state, provider, speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+    manager.shutdown()
+    manager.shutdown()
+    with pytest.raises(RuntimeError, match="closed"):
+        manager.start("mri")
+    assert (state.realtime_agent, session.calls.count(("close",)), speakers[0].closed) == ("", 1, True)

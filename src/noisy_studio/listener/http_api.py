@@ -564,11 +564,11 @@ def status_payload(state: ListenerState) -> dict:
                             # of a conversation): which conversation owns the
                             # mic, and its meter.
                             "realtime_agent": state.realtime_agent,
-                            "realtime_available": live_sessions.MANAGER.available,
-                            "realtime_stats": live_sessions.MANAGER.stats(),
+                            "realtime_available": state.live_sessions.available,
+                            "realtime_stats": state.live_sessions.stats(),
                             # Every real-time session (the mic's and the parked
                             # ones) and the Settings that shape them.
-                            "realtime_sessions": live_sessions.MANAGER.sessions(),
+                            "realtime_sessions": state.live_sessions.sessions(),
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             # The harness-contract view of the tabs (keys,
@@ -1269,7 +1269,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 # end it - every session when no conversation is named.
                 body = self._read_json_body()
                 agent = str(body.get("agent", "")).strip()
-                manager = live_sessions.MANAGER
+                manager = state.live_sessions
                 if not body.get("on", True):
                     manager.stop(agent or None)
                     self._respond({"realtime_agent": state.realtime_agent})
@@ -1294,7 +1294,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not agent or not text:
                     self._respond({"error": "agent and text required"}, status=400)
                 else:
-                    result = live_sessions.MANAGER.brief(agent, text, large=bool(body.get("large")),
+                    result = state.live_sessions.brief(agent, text, large=bool(body.get("large")),
                                                          title=str(body.get("title", "")))
                     self._respond(dataclasses.asdict(result))
             elif self.path == "/realtime/context/forget":
@@ -1305,12 +1305,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not agent or not brief_id:
                     self._respond({"error": "agent and id required"}, status=400)
                 else:
-                    self._respond({"forgotten": live_sessions.MANAGER.forget(agent, brief_id)})
+                    self._respond({"forgotten": state.live_sessions.forget(agent, brief_id)})
             elif self.path == "/realtime/keep":
                 # "Keep open" on a session about to close for being unused.
                 agent = str(self._read_json_body().get("agent", "")).strip()
                 if agent:
-                    live_sessions.MANAGER.keep_open(agent)
+                    state.live_sessions.keep_open(agent)
                     self._respond({"ok": True})
                 else:
                     self._respond({"error": "agent required"}, status=400)
@@ -1422,12 +1422,16 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                         # proof: hearing it means the whole voice path works.
                         # It also hands the user their NEXT step — the mic.
                         next_step = "Select your microphone in Settings and start talking."
-                        speech.submit(
-                            state,
-                            "New xAI key accepted — every voice check passed, "
-                            "and you are hearing the proof right now. " + next_step,
-                            role="daemon",  # Noisy Studio speaks for itself here
-                        )
+                        try:
+                            speech.submit(
+                                state,
+                                "New xAI key accepted — every voice check passed, "
+                                "and you are hearing the proof right now. " + next_step,
+                                role="daemon",  # Noisy Studio speaks for itself here
+                            )
+                        except speech.SpeechClosed:
+                            # The verified key is already saved. Only its confirmation was skipped.
+                            state.add_event("credentials", "voice confirmation skipped during shutdown")
                     self._respond(
                         {
                             "api_key_set": True,
@@ -1537,7 +1541,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 self._respond({"error": "text required"}, status=400)
                 return
             source_id = int(body.get("source_id", 0))
-            if source_id and speech.replay_in_flight(source_id):
+            if source_id and speech.replay_in_flight(state, source_id):
                 # This bubble is already queued/playing — repeated clicks
                 # must not stack replays (nor interrupt the one in flight),
                 # so bail BEFORE the interrupt below can do any damage.
@@ -1553,15 +1557,19 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             agent, speaker, voice_override = _resolve_speaker(state, body)
             if state.take_voice_claims_dirty():
                 save_voice_claims(state)
-            future = speech.submit(
-                state,
-                text,
-                agent=agent,
-                card=bool(body.get("card", True)),
-                source_id=source_id,
-                speaker=speaker,
-                voice_override=voice_override,
-            )
+            try:
+                future = speech.submit(
+                    state,
+                    text,
+                    agent=agent,
+                    card=bool(body.get("card", True)),
+                    source_id=source_id,
+                    speaker=speaker,
+                    voice_override=voice_override,
+                )
+            except speech.SpeechClosed:
+                self._respond({"error": "listener shutting down"}, status=503)
+                return
             if future is None:
                 self._respond({"skipped": True})  # dedup raced us — same answer
                 return
@@ -1570,6 +1578,11 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 return
             try:
                 voice = speech.wait_until_spoken(state, future)
+            except speech.SpeechClosed:
+                # Admission already succeeded. The card can survive restart as
+                # unheard, so the caller must not enqueue a second copy.
+                self._respond({"unconfirmed": True})
+                return
             except Exception as error:  # surface synth/playback failure to caller
                 self._respond({"error": str(error)[:300]}, status=500)
                 return

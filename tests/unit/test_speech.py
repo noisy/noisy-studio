@@ -9,10 +9,21 @@ from noisy_studio.listener import audio_cache, speech
 from noisy_studio.listener.state import ListenerState
 
 
+@pytest.fixture(autouse=True)
+def isolated_speech(monkeypatch, request):
+    original = ListenerState.__init__
+
+    def initialize(state):
+        original(state)
+        state.speech.cache = audio_cache.AudioCache(directory=None)
+        request.addfinalizer(state.shutdown_speech)
+
+    monkeypatch.setattr(ListenerState, "__init__", initialize)
+
+
 @pytest.fixture
 def batch_pipeline(monkeypatch):
     """Batch TTS with a fresh in-memory cache — the deterministic pipeline."""
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
     monkeypatch.setattr(speech, "ECHO_TAIL_SECONDS", 0)
 
@@ -399,7 +410,6 @@ def test_errored_card_replays_through_the_normal_path(monkeypatch, batch_pipelin
 
 def test_live_mode_streams_the_head_and_prefetches_the_queue(monkeypatch):
     state = ListenerState()
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: True)
     monkeypatch.setattr(speech, "ECHO_TAIL_SECONDS", 0)
     synth_calls = []
@@ -775,8 +785,8 @@ def test_other_agents_interrupted_playback_resumes_only_if_not_dismissed(monkeyp
     original_discard = speech._discard_pending_card
     settled = threading.Event()
 
-    def discard(card_id):
-        original_discard(card_id)
+    def discard(owner, card_id):
+        original_discard(owner, card_id)
         settled.set()
 
     async def play(*args):
@@ -807,7 +817,7 @@ def test_other_agents_interrupted_playback_resumes_only_if_not_dismissed(monkeyp
         if not dismiss_before_resume:
             assert resumed.wait(3)
         # Drain both stages without relying on a sleep or a future callback race.
-        speech._playback_worker.submit(999999, lambda: None).result(timeout=3)
+        state.speech.playback.submit(999999, lambda: None).result(timeout=3)
     finally:
         state.set_recording(False)
         release.set()
@@ -901,3 +911,23 @@ def test_cardless_playback_still_uses_cancelled_generation_after_handoff(monkeyp
     player.kill.assert_called_once_with()
     assert not state.paused
     assert not state.utterances()
+
+
+def test_scheduled_exit_between_turn_hold_and_speaker_start_does_not_confirm_playback(monkeypatch, batch_pipeline):
+    from concurrent.futures import CancelledError
+
+    state = ListenerState()
+    _install_fake_synth(monkeypatch, [])
+    plays = []
+    _install_fake_play(monkeypatch, plays)
+
+    def shutdown_after_hold(_agent):
+        state.schedule_shutdown(0)
+        assert state.claim_scheduled_shutdown()
+
+    monkeypatch.setattr(state, "note_agent_spoke", shutdown_after_hold)
+    future = speech.submit(state, "reply")
+    with pytest.raises(CancelledError):
+        future.result(timeout=2)
+    assert not plays
+    assert not state.paused

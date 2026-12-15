@@ -257,13 +257,27 @@ class LiveSessions:
         self._briefs: dict[str, list[Brief]] = {}  # per conversation, newest last
         self._context_limit_tokens: int | None = None  # the window, learnt from the last session opened
         self._state: ListenerState | None = None
+        self._closed = threading.Event()
+        self._ticker: threading.Thread | None = None
 
     def bind(self, state: ListenerState, tick: bool = True) -> None:
         """Wire into the daemon's state; `tick` starts the background ticker."""
-        self._state = state
-        state.relay_to_live_session = self.relay
-        if tick:
-            threading.Thread(target=self._run_ticker, name="live-sessions", daemon=True).start()
+        with self._lifecycle:
+            if self._closed.is_set() or self._state is not None:
+                raise RuntimeError("live sessions already bound or closed")
+            self._state = state
+            state.relay_to_live_session = self.relay
+            if tick:
+                self._ticker = threading.Thread(target=self._run_ticker, name="live-sessions", daemon=True)
+                self._ticker.start()
+
+    def shutdown(self) -> None:
+        """Permanently stop accepting sessions before detaching the current ones."""
+        with self._lifecycle:
+            self._closed.set()
+        self.stop(reason="daemon shutting down")
+        if self._ticker and self._ticker is not threading.current_thread():
+            self._ticker.join(timeout=1)
 
     @property
     def available(self) -> bool:
@@ -288,6 +302,8 @@ class LiveSessions:
         """Give this conversation a real-time session (or wake its parked one) and
         the mic. Connecting happens in the background."""
         with self._lifecycle:
+            if self._closed.is_set():
+                raise RuntimeError("live sessions closed")
             self._start(agent)
 
     def _start(self, agent: str) -> None:
@@ -589,8 +605,7 @@ class LiveSessions:
             self._stop(live.agent, reason="failed", cue=False, expected=live, failure=error)
 
     def _run_ticker(self) -> None:
-        while True:
-            time.sleep(TICK_SECONDS)
+        while not self._closed.wait(TICK_SECONDS):
             try:
                 self.tick()
             except Exception as error:  # noqa: BLE001 - a dead ticker would leave paid sessions open
@@ -702,6 +717,3 @@ class LiveSessions:
         digest = prompts.LIVE_TALK_DIGEST.format(talk=talk)
         send_to_conversation(state, live.agent, digest)
         state.add_event("realtime", f"live talk sent to the reasoning model ({live.agent})")
-
-
-MANAGER = LiveSessions()

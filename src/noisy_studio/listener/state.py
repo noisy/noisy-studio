@@ -4,6 +4,7 @@ import threading
 import time
 import zlib
 from collections import deque
+from functools import cached_property
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
@@ -158,6 +159,8 @@ class ListenerState:
         self.places = PlaceTracker()
         from noisy_studio.listener.provider_usage import ProviderUsage
         self.provider_usage = ProviderUsage()
+        from noisy_studio.listener.speech_runtime import SpeechRuntime
+        self.speech = SpeechRuntime()
         # Signals every change to the recording/paused/muted flags, so
         # waiters (the playback gate) block on a condition instead of polling.
         self._turn_cond = threading.Condition(self._lock)
@@ -776,6 +779,16 @@ class ListenerState:
         with self._lock:
             self._shutdown_at = time.time() + max(0.0, delay_seconds)
             return self._shutdown_at
+
+    def claim_scheduled_shutdown(self) -> bool:
+        """Serialize the last idle check with submit and the speaker handoff."""
+        with self.speech.admission, self._lock:
+            if not self._shutdown_at or time.time() < self._shutdown_at:
+                return False
+            if self._recording or self._speaking_clip_id is not None or self._external_speaking:
+                return False
+            self.speech.close_admission()
+            return True
 
     def postpone_shutdown(self, seconds: float) -> float:
         """Push a scheduled shutdown further out; no-op when none is set."""
@@ -2007,7 +2020,7 @@ class ListenerState:
     def begin_playback(self, utterance_id: int, agent: str | None) -> bool:
         """Start only if this turn still owns the handoff and was not dismissed."""
         with self._lock:
-            if self._playing_utterance_id != utterance_id:
+            if self.speech.closed or self._playing_utterance_id != utterance_id:
                 return False
             clip = self._playing_clip_locked()
             if clip and clip.get("status_code") in ("skipped", "played"):
@@ -2105,6 +2118,19 @@ class ListenerState:
             "wait_s": wait_s,
         }
 
+    @cached_property
+    def live_sessions(self):
+        # The daemon resolves this once before accepting commands. Constructing
+        # a plain state for history/queue logic need not import PortAudio.
+        from noisy_studio.listener.live_sessions import LiveSessions
+        return LiveSessions()
+
+    def shutdown_speech(self) -> None:
+        self.speech.close()
+        with self._turn_cond:
+            self._turn_cond.notify_all()
+        self.speech.join()
+
     def wait_for_user_silence(
         self, grace_s: float = 0.0, *, on_ready: Callable[[], int] | None = None,
         playback_id: int | None = None,
@@ -2118,6 +2144,8 @@ class ListenerState:
         """
         with self._turn_cond:
             while True:
+                if playback_id is not None and self.speech.closed:
+                    return None
                 wait_s = self._user_turn_status_locked(grace_s)["wait_s"]
                 if wait_s == 0:
                     # Capture the playback cancellation token before a new

@@ -33,8 +33,8 @@ HELD_FOR_USER_MESSAGE = (
     "after they finish; do not send it again."
 )
 UNCONFIRMED_MESSAGE = (
-    "The voice daemon accepted the message but did not confirm playback in time. "
-    "It stays queued and will be spoken once; do not send it again."
+    "The voice daemon did not confirm playback. The message may already be queued "
+    "or saved for catch-up. To avoid a duplicate, do not send it again."
 )
 
 mcp = FastMCP("noisy-studio")

@@ -3,8 +3,8 @@
 Speech is a two-stage pipeline. The synth stage renders utterances to
 audio AHEAD of playback, so clip N+1 is ready the instant clip N leaves
 the speaker; the playback stage plays strictly in submit order — one voice
-at a time, still gated on the user's turn. Each stage is its own
-single-worker executor and submit() enqueues into both at once, so
+at a time, still gated on the user's turn. Each listener owns its queues.
+submit() enqueues into both stages under the same lock, so
 playback order is submit order no matter how synthesis timing lands.
 
 Rendered audio also lands in a bounded cache (see audio_cache): replaying
@@ -13,12 +13,9 @@ a card reuses the bytes instead of paying Grok for the same clip again.
 
 import asyncio
 import concurrent.futures
-import itertools
 import os
 import re
-import threading
 import time
-from collections import deque
 from concurrent.futures import Future
 from dataclasses import dataclass
 
@@ -51,103 +48,6 @@ FLOOR_CHECK_SECONDS = 0.25
 
 EMPHASIS_PATTERN = re.compile(r"\*\*(.+?)\*\*")
 
-class _SerialWorker:
-    """Daemon worker(s) starting jobs in strict submit order — with a fast
-    lane.
-
-    Fresh speech appends to the tail; a user's replay click means "play
-    this NOW", so it jumps ahead of everything still queued (but never cuts
-    into the job already running — one voice at a time stays inviolable).
-    Replays keep click order among themselves: a jump lands behind earlier
-    jumps, not in front of them, so CATCH UP replays a backlog in sequence.
-
-    `workers` > 1 keeps the START order strict but lets jobs overlap — the
-    synth stage uses this so a whole queued burst renders concurrently
-    (the clip closest to playing always starts first). is_next() is only
-    meaningful on a single-worker instance (the playback stage).
-    """
-
-    def __init__(self, name: str, workers: int = 1) -> None:
-        self._jobs: deque[tuple[int, object, tuple, Future, bool]] = deque()
-        self._cond = threading.Condition()
-        self._current: int | None = None
-        self._stopping = False
-        for index in range(workers):
-            thread_name = f"{name}-{index}" if workers > 1 else name
-            threading.Thread(target=self._run, name=thread_name, daemon=True).start()
-
-    def submit(self, seq, fn, *args, jump_queue: bool = False) -> Future:
-        future: Future = Future()
-        job = (seq, fn, args, future, jump_queue)
-        with self._cond:
-            if jump_queue:
-                behind_earlier_jumps = 0
-                for queued in self._jobs:
-                    if not queued[4]:
-                        break
-                    behind_earlier_jumps += 1
-                self._jobs.insert(behind_earlier_jumps, job)
-            else:
-                self._jobs.append(job)
-            self._cond.notify()
-        return future
-
-    def _run(self) -> None:
-        while True:
-            with self._cond:
-                while not self._jobs and not self._stopping:
-                    self._cond.wait()
-                if self._stopping:
-                    return
-                seq, fn, args, future, _ = self._jobs.popleft()
-                self._current = seq
-            try:
-                if future.set_running_or_notify_cancel():
-                    try:
-                        future.set_result(fn(*args))
-                    except BaseException as error:  # delivered via future.result()
-                        future.set_exception(error)
-            finally:
-                with self._cond:
-                    self._current = None
-
-    def is_next(self, seq: int) -> bool:
-        """Is `seq` the job this worker runs now, or the very next one?"""
-        with self._cond:
-            if self._current is not None:
-                return self._current == seq
-            return bool(self._jobs) and self._jobs[0][0] == seq
-
-    def shutdown(self) -> None:
-        with self._cond:
-            self._stopping = True
-            self._cond.notify()
-
-
-# One playback worker = one utterance at a time; every speak in the whole
-# system queues here, so two voices can never overlap. The synth workers
-# run AHEAD of it: while clip N plays, the queued clips render concurrently
-# (closest to playing starts first), so back-to-back announces play with no
-# dead air between them.
-_SYNTH_WORKERS = 2  # network-bound renders; 2 keeps a burst ahead of playback
-_synth_worker = _SerialWorker("tts-synth", workers=_SYNTH_WORKERS)
-_playback_worker = _SerialWorker("playback")
-
-# Rendered clips by card + render options — replays and catch-ups play
-# these bytes instead of paying Grok for the same audio again.
-_audio_cache = audio_cache.AudioCache()
-
-_queue_seq = itertools.count(1)
-
-# An old message either plays or it doesn't — replays of the same bubble
-# must not stack up in the queue when the user clicks repeatedly. New
-# speech (fresh cards) may queue freely; a replay source may be in flight
-# only once.
-_pending_cards: set[int] = set()
-_deferred_resumes: dict[int, tuple[ListenerState, str, str | None]] = {}
-_pending_lock = threading.Lock()
-
-
 @dataclass(frozen=True)
 class _PreparedSpeech:
     """What the synth stage hands the playback stage for one utterance."""
@@ -161,6 +61,10 @@ class _PreparedSpeech:
     provider: providers.TTSProvider | None = None  # backend picked at synth time
     # audio=None with stream=False means the synth stage skipped rendering
     # (voice was muted then); the playback stage decides at its turn.
+
+
+class SpeechClosed(RuntimeError):
+    """The listener is shutting down and no longer accepts playback."""
 
 
 def submit(
@@ -194,16 +98,23 @@ def submit(
     confirmations) — same pipeline, but the card is never attributed to
     Claude. Internal call sites only; /speak never exposes it.
     """
+    with state.speech.admission:
+        if state.speech.closed:
+            raise SpeechClosed("speech runtime closed")
+        return _enqueue(state, text, agent, card, source_id, role, speaker, voice_override, automatic_resume)
+
+
+def _enqueue(state, text, agent, card, source_id, role, speaker, voice_override, automatic_resume):
+    runtime = state.speech
     if source_id:
-        with _pending_lock:
-            if source_id in _pending_cards:
-                if automatic_resume:
-                    _deferred_resumes[source_id] = (state, text, agent)
-                return None
-            _pending_cards.add(source_id)
+        if source_id in runtime.pending_cards:
+            if automatic_resume:
+                runtime.deferred_resumes[source_id] = (text, agent)
+            return None
+        runtime.pending_cards.add(source_id)
         if automatic_resume:
             if not state.begin_automatic_resume(source_id):
-                _discard_pending_card(source_id)
+                _discard_pending_card(state, source_id)
                 return None
         else:
             state.begin_replay(source_id)
@@ -230,23 +141,22 @@ def submit(
     # UI can offer STOP on it while it plays.
     canonical_id = source_id or utterance_id
     if canonical_id:
-        with _pending_lock:
-            _pending_cards.add(canonical_id)
-    seq = next(_queue_seq)
+        runtime.pending_cards.add(canonical_id)
+    seq = next(runtime.sequence)
     # Replays and interrupted-turn resumes take the fast lane in BOTH stages
     # (synthesis too — their cache lookup must not sit behind pending renders).
     jump_queue = bool(source_id)
-    synth_future = _synth_worker.submit(
+    synth_future = runtime.synth.submit(
         seq, _prepare_audio, state, text, agent, utterance_id, canonical_id, seq,
         voice_override,
         jump_queue=jump_queue,
     )
-    future = _playback_worker.submit(
+    future = runtime.playback.submit(
         seq, _play_prepared, state, text, agent, utterance_id, canonical_id, synth_future,
         jump_queue=jump_queue,
     )
     if canonical_id:
-        future.add_done_callback(lambda _f: _discard_pending_card(canonical_id))
+        future.add_done_callback(lambda _f: _discard_pending_card(state, canonical_id))
     return future
 
 
@@ -262,32 +172,29 @@ def wait_until_spoken(state: ListenerState, future: Future) -> str | None:
     while True:
         try:
             return future.result(timeout=FLOOR_CHECK_SECONDS)
+        except concurrent.futures.CancelledError as error:
+            raise SpeechClosed("speech runtime closed") from error
         except concurrent.futures.TimeoutError:
             turn = state.user_turn_status()
             if turn["recording"] or turn["ptt_held"]:
                 return None
 
 
-def replay_in_flight(source_id: int) -> bool:
+def replay_in_flight(state: ListenerState, source_id: int) -> bool:
     """Whether this bubble already has original or replay work in flight — callers
     use it to skip BEFORE side effects like interrupt (repeated clicks must
     not stack replays, nor cut down the one already in flight)."""
-    with _pending_lock:
-        return source_id in _pending_cards
+    with state.speech.admission:
+        return source_id in state.speech.pending_cards
 
 
-def _discard_pending_card(source_id: int) -> None:
-    with _pending_lock:
-        _pending_cards.discard(source_id)
-        resume = _deferred_resumes.pop(source_id, None)
-    if resume is not None:
-        state, text, agent = resume
-        submit(state, text, agent=agent, card=False, source_id=source_id, automatic_resume=True)
-
-
-def shutdown() -> None:
-    _synth_worker.shutdown()
-    _playback_worker.shutdown()
+def _discard_pending_card(state: ListenerState, source_id: int) -> None:
+    with state.speech.admission:
+        state.speech.pending_cards.discard(source_id)
+        resume = state.speech.deferred_resumes.pop(source_id, None)
+        if resume is not None:
+            text, agent = resume
+            submit(state, text, agent=agent, card=False, source_id=source_id, automatic_resume=True)
 
 
 def _emphasis_to_speech_tags(text: str) -> str:
@@ -371,7 +278,7 @@ def _error_card_fields(error: Exception) -> dict:
     return fields | {"status_code": "error", "status": "error — likely transient, tap ↻ to retry"}
 
 
-def _hold_for_user_turn(state: ListenerState, utterance_id: int) -> int:
+def _hold_for_user_turn(state: ListenerState, utterance_id: int) -> int | None:
     """Wait for capture/PTT and log bounded, content-free turn diagnostics."""
     status = state.user_turn_status(POST_TURN_GRACE_SECONDS)
     detail = f"utterance={utterance_id} " + " ".join(
@@ -385,7 +292,7 @@ def _hold_for_user_turn(state: ListenerState, utterance_id: int) -> int:
         grace_s=POST_TURN_GRACE_SECONDS, on_ready=playback.interruption_generation,
         playback_id=utterance_id,
     )
-    if status["decision"] == "hold":
+    if generation is not None and status["decision"] == "hold":
         state.add_event("speak_turn", f"utterance={utterance_id} decision=play held_ms={round((time.monotonic() - held_since) * 1000)}")
     return generation
 
@@ -414,10 +321,6 @@ def output_status(state: ListenerState) -> dict:
         "speech_live_available": _streaming_available(state, provider),
         "speech_output_mode": "live" if _tts_streaming(state, provider) else "batch",
     }
-
-
-def _next_to_play(seq: int) -> bool:
-    return _playback_worker.is_next(seq)
 
 
 def _cache_key(
@@ -452,14 +355,14 @@ def _prepare_audio(
         # speaker is muted. _play_prepared parks the card (or renders at
         # its turn, should the user unmute in the meantime).
         return _PreparedSpeech(voice, language, speed, provider=provider)
-    cached = _audio_cache.get_audio(_cache_key(source_id, text, voice, language, speed, provider))
+    cached = state.speech.cache.get_audio(_cache_key(source_id, text, voice, language, speed, provider))
     if cached is not None:
         audio = cached
         _mark_ready(state, utterance_id)
         return _PreparedSpeech(
             voice, language, speed, audio=audio, cached=True, provider=provider
         )
-    if _tts_streaming(state, provider) and _next_to_play(seq):
+    if _tts_streaming(state, provider) and state.speech.playback.is_next(seq):
         # Nothing plays before this one — stream it, audio starts fastest.
         # Clips queued BEHIND a playing one batch-render right here instead:
         # ready-to-play the instant the speaker frees, no dead air between.
@@ -511,7 +414,7 @@ def _synthesize_now(
         )
     )
     state.set_latency("tts", (time.monotonic() - synth_started) * 1000)
-    _audio_cache.put_audio(_cache_key(source_id, text, voice, language, speed, provider), audio)
+    state.speech.cache.put_audio(_cache_key(source_id, text, voice, language, speed, provider), audio)
     return audio
 
 
@@ -537,11 +440,15 @@ def _play_prepared(
     """
     try:
         prepared = synth_future.result()
+    except concurrent.futures.CancelledError:
+        raise
     except Exception as error:
         _log(f"[speak] error: {error}")
         state.add_event("speak_error", str(error)[:200])
         state.update_utterance(utterance_id, **_error_card_fields(error))
         raise
+    if state.speech.closed:
+        raise concurrent.futures.CancelledError()
     if state.utterance_is_settled(utterance_id):
         return prepared.voice
     agent_reason = state.agent_mute_reason(agent)
@@ -582,6 +489,8 @@ def _play_prepared(
     # Cleanup must cover that entire lifetime, including a failed log write.
     try:
         generation = _hold_for_user_turn(state, source_id)
+        if generation is None:
+            raise concurrent.futures.CancelledError()
         if state.utterance_is_settled(utterance_id):
             return prepared.voice
 
@@ -599,6 +508,8 @@ def _play_prepared(
         _log(f"[speak] playing [{prepared.voice}] ({len(text)} chars) „{text[:60]}”")
         playing_since = time.monotonic()
         if not state.begin_playback(source_id, agent):
+            if state.speech.closed:
+                raise concurrent.futures.CancelledError()
             # A cut during the handoff already settled the card.
             state.consume_interrupted(source_id)
             return prepared.voice
@@ -708,7 +619,7 @@ async def _stream_and_play(
             state.add_event("speak_retry", str(error)[:160])
             if delay:
                 await asyncio.sleep(delay)
-    _audio_cache.put_audio(
+    state.speech.cache.put_audio(
         _cache_key(source_id, text, prepared.voice, prepared.language, prepared.speed, provider),
         tts.SynthesizedAudio(bytes(chunks), getattr(provider, "stream_content_type", "audio/mpeg"), 0.0),
     )

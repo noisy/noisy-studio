@@ -6,7 +6,7 @@ import json
 import pytest
 
 from noisy_studio import tts
-from noisy_studio.listener import audio_cache, http_api, live_sessions, speech, state as state_module
+from noisy_studio.listener import audio_cache, http_api, speech, state as state_module
 from noisy_studio.listener.live_sessions import BriefResult
 from noisy_studio.listener.state import HANDED_TO_REALTIME, LIVE_SESSION_ELSEWHERE, ListenerState
 
@@ -76,8 +76,9 @@ def test_the_routed_conversations_playing_clip_is_cut_and_kept_for_later(state):
     assert (state.stopped, state.utterances()[0]["status"]) == (1, f"unheard — {HANDED_TO_REALTIME}")
 
 
-def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state, monkeypatch):
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state, monkeypatch, request):
+    state.speech.cache = audio_cache.AudioCache(directory=None)
+    request.addfinalizer(state.shutdown_speech)
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
     played = []
 
@@ -103,8 +104,9 @@ def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state,
     ("role", "speaker"),
     [pytest.param("daemon", None, id="noisy studio itself"), pytest.param("claude", "researcher", id="a subagent")],
 )
-def test_only_the_agents_own_speech_goes_to_its_live_session(state, monkeypatch, role, speaker):
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+def test_only_the_agents_own_speech_goes_to_its_live_session(state, monkeypatch, role, speaker, request):
+    state.speech.cache = audio_cache.AudioCache(directory=None)
+    request.addfinalizer(state.shutdown_speech)
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
 
     async def fake_synthesize(text, voice, language, speed):
@@ -156,10 +158,11 @@ class FakeManager:
         pytest.param({"on": True}, (400, []), id="no conversation"),
     ],
 )
-def test_the_dashboard_switch_drives_the_live_sessions(monkeypatch, body, expected):
+def test_the_dashboard_switch_drives_the_live_sessions(body, expected):
     manager = FakeManager()
-    monkeypatch.setattr(live_sessions, "MANAGER", manager)
-    server = http_api.start_http_api(ListenerState(), 0)
+    state = ListenerState()
+    state.live_sessions = manager
+    server = http_api.start_http_api(state, 0)
     try:
         status, _answer = _post(server.server_address[1], "/realtime", body)
     finally:
@@ -181,7 +184,7 @@ BRIEFED = {"delivered": True, "refused": False, "tokens": 1, "context_tokens": 9
         pytest.param({"agent": "mri"}, (400, None, None), id="no text"),
     ],
 )
-def test_the_reasoning_model_briefs_its_session_over_http(monkeypatch, body, expected):
+def test_the_reasoning_model_briefs_its_session_over_http(body, expected):
     class BriefManager(FakeManager):
         large = None
 
@@ -190,8 +193,9 @@ def test_the_reasoning_model_briefs_its_session_over_http(monkeypatch, body, exp
             return BriefResult(**BRIEFED)
 
     manager = BriefManager()
-    monkeypatch.setattr(live_sessions, "MANAGER", manager)
-    server = http_api.start_http_api(ListenerState(), 0)
+    state = ListenerState()
+    state.live_sessions = manager
+    server = http_api.start_http_api(state, 0)
     try:
         status, answer = _post(server.server_address[1], "/realtime/context", body)
     finally:
@@ -208,13 +212,14 @@ def test_the_brief_tool_gets_the_conversations_identity_from_the_hook():
         "mcp__noisy-studio__shell")] == [True, True, False]
 
 
-def test_the_dashboard_forgets_a_brief_over_http(monkeypatch):
+def test_the_dashboard_forgets_a_brief_over_http():
     class ForgetManager(FakeManager):
         def forget(self, agent, brief_id):
             return (agent, brief_id) == ("mri", "brief_1")
 
-    monkeypatch.setattr(live_sessions, "MANAGER", ForgetManager())
-    server = http_api.start_http_api(ListenerState(), 0)
+    state = ListenerState()
+    state.live_sessions = ForgetManager()
+    server = http_api.start_http_api(state, 0)
     try:
         answers = [_post(server.server_address[1], "/realtime/context/forget", body)
                    for body in ({"agent": "mri", "id": "brief_1"}, {"agent": "mri"})]
