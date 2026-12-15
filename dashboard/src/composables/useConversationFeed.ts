@@ -18,7 +18,7 @@ import type { Utterance } from "../types";
 // speech that got lost.
 const NOISE_STATES = new Set(["empty", "dropped", "cancelled"]);
 function isNoise(u: Utterance): boolean {
-  return u.role === "user" && NOISE_STATES.has(statusToState("user", u.status) ?? "");
+  return u.role === "user" && NOISE_STATES.has(statusToState("user", u) ?? "");
 }
 
 // Order = when a message ENTERED the conversation (committed_at): a Claude
@@ -32,7 +32,7 @@ function commitTime(u: Utterance): number {
 // The widget receives the same cards and renders them inline.
 const LIVE_STATES = new Set(["recording", "transcribing"]);
 function isLiveUser(u: Utterance): boolean {
-  return u.role === "user" && LIVE_STATES.has(statusToState("user", u.status) ?? "");
+  return u.role === "user" && LIVE_STATES.has(statusToState("user", u) ?? "");
 }
 
 export function useConversationFeed(utterances: Ref<Utterance[]>) {
@@ -57,7 +57,7 @@ export function useConversationFeed(utterances: Ref<Utterance[]>) {
   const everDone = new Set<string>();
   function zoneOf(u: Utterance): "done" | "active" | "pending" {
     if (u.role === "system") return "done";
-    const zone = timelineZone(u.role === "user" ? "user" : "claude", u.status);
+    const zone = timelineZone(u.role === "user" ? "user" : "claude", u);
     const key = `${u.id}:${u.started_at}`;
     if (zone === "done") everDone.add(key);
     else if (everDone.has(key)) return "done";

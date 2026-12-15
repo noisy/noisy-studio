@@ -66,7 +66,7 @@ def diff_utterances(old: list[dict], new: list[dict]) -> dict | None:
     """None when nothing changed. Otherwise removals and upserts by id, as
     long as the list only lost items and grew at the end; any other reshape
     (or duplicate ids) is sent whole, so the client can never reorder wrong."""
-    if old == new:
+    if old is new or old == new:
         return None
     old_ids = [u.get("id") for u in old]
     new_ids = [u.get("id") for u in new]

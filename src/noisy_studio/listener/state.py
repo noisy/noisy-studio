@@ -6,11 +6,12 @@ import zlib
 from collections import deque
 from functools import cached_property
 from collections.abc import Callable
-from dataclasses import replace, asdict, dataclass
+from dataclasses import asdict, dataclass
 
 from noisy_studio.listener.identity import canonical_identity, fold_by_identity
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.microphone_sample import MicrophoneSample
+from noisy_studio.listener.transcript_queue import Transcript, TranscriptQueue
 from noisy_studio.listener.history import ConversationHistory
 from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
@@ -24,6 +25,7 @@ from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
+from noisy_studio.listener.utterance_status import apply_status, restore_card, set_status, status_code as decode_status
 from noisy_studio.listener.vad import DEFAULT_MIC_SENSITIVITY, DEFAULT_MAX_UTTERANCE_MS
 
 EVENT_LOG_SIZE = 300
@@ -129,21 +131,6 @@ TALKATIVE_NUDGE_ANCHORS = ((25, 600.0), (50, 300.0), (75, 120.0), (100, 75.0))
 NUDGE_ACTIVITY_FRESH_SECONDS = 30.0
 
 
-@dataclass(frozen=True)
-class Transcript:
-    text: str
-    timestamp: float
-    utterance_id: int = 0
-    # Which agent this speech was addressed TO — the agent active when the
-    # utterance STARTED (#17). Switching tabs while a sentence is finishing
-    # or transcribing must not reroute it. Empty = legacy/unstamped.
-    addressee: str = ""
-    delivery_state: str = "queued"
-
-    def speech(self) -> Speech:
-        return Speech(self.utterance_id, self.addressee, self.text, self.timestamp)
-
-
 # Statuses of a dictation utterance whose words are not in the app yet.
 DICTATION_IN_FLIGHT = ("recording", "transcribing", "dictation — inserting")
 
@@ -177,7 +164,7 @@ class ListenerState:
         # Signals every change to the recording/paused/muted flags, so
         # waiters (the playback gate) block on a condition instead of polling.
         self._turn_cond = threading.Condition(self._lock)
-        self._transcripts: list[Transcript] = []
+        self._transcripts = TranscriptQueue()
         # Notes for an agent that ride along at the end of the next message
         # it receives - never a message (or a wake) of their own; keyed, so the
         # one who left a note can take it back. Not on the user's card.
@@ -227,11 +214,13 @@ class ListenerState:
         # utterance id) -> taken. The daemon wires in its real-time sessions; until
         # then nothing is.
         self.relay_to_live_session: Callable[[str, str, int], bool] = lambda _agent, _text, _ref: False
-        self._claude_speaking = False  # any agent playing audio right now
+        self._external_speaking = False  # /speaking is independent of the native player
         # Legacy speaking flags span the echo tail. Track which native claim
         # actually started so a cut or a successor claim ends its public turn.
         self._speaking_clip_id: int | None = None
-        self._speaking_agents: set[str] = set()  # which agents are speaking now
+        self._native_agent: str | None = None
+        self._playback_paused = False
+        self._speaking_agents: set[str] = set()  # named /speaking reports
         self._recording = False
         self._mic_level = 0.0  # live mic RMS 0..1, for the dashboard oscilloscope
         self._activity: dict[str, dict] = {}  # agent -> current tool one-liner
@@ -958,6 +947,7 @@ class ListenerState:
         voice: str | None = None,
         dictation: int = 0,
         live: bool = False,
+        status_code: str | None = None,
     ) -> int:
         """`dictation`: the session number of a dictate-anywhere utterance.
         It belongs to no conversation and its transcript is never queued.
@@ -997,6 +987,7 @@ class ListenerState:
             if live:
                 row["live"] = True
                 row["committed_at"] = row["started_at"]
+            set_status(row, status, decode_status(role, status, status_code))
             self._utterances.append(row)
             return self._utterance_seq
 
@@ -1005,8 +996,8 @@ class ListenerState:
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    if str(utterance.get("status", "")).startswith(("recording", "transcribing")):
-                        self._update_utterance_locked(utterance_id, text=text, status="transcribing (live)…")
+                    if utterance.get("status_code") in ("recording", "transcribing"):
+                        self._update_utterance_locked(utterance_id, text=text, status="transcribing (live)…", status_code="transcribing")
                     return
 
     def update_utterance(self, utterance_id: int, **fields: str) -> None:
@@ -1014,50 +1005,39 @@ class ListenerState:
             self._update_utterance_locked(utterance_id, **fields)
 
     def _update_utterance_locked(self, utterance_id: int, **fields: str) -> None:
-        for utterance in self._utterances:
-            if utterance["id"] == utterance_id:
-                self._apply_speech_status(utterance, fields)
-                utterance.update(fields)
-                utterance["updated_at"] = time.time()
-                return
-
-    @staticmethod
-    def _apply_speech_status(utterance: dict, fields: dict) -> None:
-        if utterance.get("role") not in ("claude", "daemon") or "status" not in fields:
-            return
-        current = str(utterance.get("status", ""))
-        if current.startswith(("skipped", "played")):
-            fields["status"] = current
-        elif str(fields["status"]).startswith(("unheard", "error")) and utterance.get("replay_settled_status"):
-            # Replaying does not undo the user's earlier dismissal/listen.
-            fields["status"] = utterance["replay_settled_status"]
+        utterance = self._utterances.edit(utterance_id)
+        if utterance is not None:
+            apply_status(utterance, fields)
+            utterance["updated_at"] = time.time()
 
     def begin_replay(self, utterance_id: int) -> None:
         with self._lock:
-            for utterance in self._utterances:
-                if utterance["id"] == utterance_id:
-                    status = str(utterance.get("status", ""))
-                    if status.startswith(("skipped", "played")):
-                        utterance["replay_settled_status"] = status
-                    utterance.update(status="queued — replay requested", updated_at=time.time())
-                    self._interrupted.pop(utterance_id, None)
-                    return
+            utterance = self._utterances.edit(utterance_id)
+            if utterance is None:
+                return
+            if utterance.get("status_code") in ("skipped", "played"):
+                utterance["replay_settled_status"] = utterance["status"]
+                utterance["replay_settled_code"] = utterance["status_code"]
+                utterance["replay_coded_text"] = utterance["status"]
+            set_status(utterance, "queued — replay requested", "queued")
+            utterance["updated_at"] = time.time()
+            self._interrupted.pop(utterance_id, None)
 
     def begin_automatic_resume(self, utterance_id: int) -> bool:
         """Resume only an interrupted card; user dismissal always wins."""
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    if not str(utterance.get("status", "")).startswith("unheard"):
+                    if utterance.get("status_code") != "unheard":
                         return False
-                    self._update_utterance_locked(utterance_id, status="queued — resuming after your turn")
+                    self._update_utterance_locked(utterance_id, status="queued — resuming after your turn", status_code="queued")
                     self._interrupted.pop(utterance_id, None)
                     return True
             return False
 
     def utterance_is_settled(self, utterance_id: int) -> bool:
         with self._lock:
-            return any(u["id"] == utterance_id and str(u.get("status", "")).startswith(("skipped", "played"))
+            return any(u["id"] == utterance_id and u.get("status_code") in ("skipped", "played")
                        for u in self._utterances)
 
     def latest_utterance_id(self, role: str, agent: str | None = None) -> int:
@@ -1081,7 +1061,7 @@ class ListenerState:
         """Capture cards and the queue at one point, before serialization or I/O."""
         with self._lock:
             saved = self._utterances.snapshot(self._utterance_seq)
-            pending = list(self._transcripts)  # immutable Transcript instances
+            pending = self._transcripts.snapshot()
         saved["pending"] = [asdict(t) for t in pending]
         return saved
 
@@ -1107,7 +1087,8 @@ class ListenerState:
     def snapshot_transcripts(self) -> list[dict]:
         """The transcripts still waiting for an agent, for persistence (#76)."""
         with self._lock:
-            return [asdict(t) for t in self._transcripts]
+            pending = self._transcripts.snapshot()
+        return [asdict(t) for t in pending]
 
     def load_transcripts(self, items: list[dict], now: float | None = None) -> int:
         """Restore transcripts a previous daemon run had not delivered yet.
@@ -1136,13 +1117,14 @@ class ListenerState:
                     continue
                 self._transcripts.append(transcript)
                 restored += 1
-                for utterance in self._utterances:
-                    if utterance.get("id") == transcript.utterance_id and utterance.get("role") == "user":
-                        utterance["status"] = (
-                            "delivery unknown" if transcript.delivery_state == "unknown" else
-                            "delivery uncertain — not retried" if transcript.delivery_state in ("sent", "accepted", "uncertain")
-                            else "ready — awaiting pickup"
-                        )
+                utterance = self._utterances.edit(transcript.utterance_id)
+                if utterance is not None and utterance.get("role") == "user":
+                    if transcript.delivery_state == "unknown":
+                        set_status(utterance, "delivery unknown", "unknown")
+                    elif transcript.delivery_state in ("sent", "accepted", "uncertain"):
+                        set_status(utterance, "delivery uncertain — not retried", "uncertain")
+                    else:
+                        set_status(utterance, "ready — awaiting pickup", "ready")
             if restored:
                 self._add_event_locked("restored", f"{restored} waiting message(s) survived the restart")
             if stale:
@@ -1159,33 +1141,18 @@ class ListenerState:
         """
         with self._lock:
             for item in items:
-                utterance = dict(item)
-                status = str(utterance.get("status", "")).lower()
-                role = utterance.get("role")
-                # Only the prefix describes the state. Recipient labels and
-                # error details can themselves contain words like "ready".
-                if role == "user" and status.startswith(("recording", "transcribing", "ready")):
-                    # load_transcripts restores pending cards with a saved queue entry.
-                    utterance["status"] = "dropped — daemon restart"
-                if role in ("claude", "daemon") and status.startswith(
-                    ("queued", "synthesizing", "ready", "playing", "waiting")
-                ):
-                    fields = {"status": utterance.get("replay_settled_status", "unheard — daemon restarted")}
-                    self._apply_speech_status(utterance, fields)
-                    utterance.update(fields)
+                utterance = restore_card(item)
                 self._utterances.append(utterance)
                 self._utterance_seq = max(self._utterance_seq, int(utterance.get("id", 0)))
 
     def utterances(self, agent: str | None = None) -> list[dict]:
         with self._lock:
-            items = [dict(u) for u in self._utterances]
-            for item in items:
-                label = self._agent_labels.get(item.get("agent"))
-                if label:
-                    item["agent_label"] = label
-        if agent is not None:
-            items = [u for u in items if u.get("agent") == agent]
-        return items
+            return self._utterances.display_rows(self._agent_labels, agent)
+
+    def stream_utterances(self) -> list[dict]:
+        """Shared read-only history for the stream. HTTP callers use utterances()."""
+        with self._lock:
+            return self._utterances.stream_rows(self._agent_labels)
 
     def add_transcript(self, text: str, utterance_id: int = 0, addressee: str = "") -> None:
         session = self._dictation_of(utterance_id)
@@ -1241,7 +1208,7 @@ class ListenerState:
                 )
             self._update_utterance_locked(
                 utterance_id,
-                status=status,
+                status=status, status_code="ready" if addressee_online else "undelivered",
                 text=text,
                 committed_at=now,
             )
@@ -1308,22 +1275,12 @@ class ListenerState:
                 for u in self._utterances
             ):
                 return  # An acknowledgement can beat completion of the socket write.
-            self._transcripts = [replace(t, delivery_state=receipt.state) if (
-                t.utterance_id == speech.utterance_id and t.addressee == speech.conversation
-                and t.timestamp == speech.created_at
-            ) else t for t in self._transcripts]
+            self._transcripts.record(speech, receipt.state)
             if receipt.state == "queued":
                 return
-            # Only a confirmed receipt retires pending speech. Sent/accepted
-            # describe weaker observations and must remain distinguishable.
-            if receipt.state in ("confirmed", "cancelled"):
-                self._transcripts = [t for t in self._transcripts if not (
-                    t.utterance_id == speech.utterance_id and t.addressee == speech.conversation
-                    and t.timestamp == speech.created_at
-                )]
             self._update_utterance_locked(
                 speech.utterance_id, delivery_state=receipt.state,
-                delivery_detail=receipt.detail,
+                delivery_detail=receipt.detail, status_code=receipt.state,
                 status={"unknown": "delivery unknown", "sent": "sent — unconfirmed", "uncertain": "delivery uncertain — not retried",
                         "unavailable": "unavailable — action needed", "rejected": "delivery rejected",
                         "accepted": "accepted — awaiting confirmation", "confirmed": "delivery confirmed", "cancelled": "cancelled by you"}[receipt.state],
@@ -1338,19 +1295,21 @@ class ListenerState:
         if time.time() - speech.created_at > PENDING_MAX_AGE_SECONDS:
             return
         with self._lock:
-            if not any(t.utterance_id == speech.utterance_id and t.addressee == speech.conversation
-                       and t.timestamp == speech.created_at for t in self._transcripts):
-                self._transcripts.append(Transcript(speech.text, speech.created_at, speech.utterance_id,
-                                                    speech.conversation, receipt.state))
+            self._transcripts.restore(speech, receipt.state)
             if speech.utterance_id and not any(u['id'] == speech.utterance_id for u in self._utterances):
                 self._utterances.append({
                     'id': speech.utterance_id, 'role': 'user', 'status': 'ready — awaiting pickup',
+                    'status_code': 'ready', 'status_coded_text': 'ready — awaiting pickup',
                     'text': speech.text, 'detail': '', 'cost_usd': 0.0, 'agent': speech.conversation,
                     'speaker': '', 'voice': '', 'started_at': speech.created_at,
                     'updated_at': time.time(), 'committed_at': speech.created_at,
                 })
                 self._utterance_seq = max(self._utterance_seq, speech.utterance_id)
         self.record_delivery(speech, receipt)
+
+    def pending_send(self, agent: str) -> list[Speech]:
+        with self._lock:
+            return self._transcripts.pending_send(agent)
 
     def reserve_speech(self, speeches: list[Speech]) -> list[Speech]:
         """Atomically protect pending speech from cancellation once a send starts."""
@@ -1360,14 +1319,8 @@ class ListenerState:
                 conversation = self.conversations.get(speech.conversation)
                 if conversation and (conversation.hidden or conversation.ended):
                     continue
-                for i, transcript in enumerate(self._transcripts):
-                    if (transcript.utterance_id == speech.utterance_id
-                            and transcript.addressee == speech.conversation
-                            and transcript.timestamp == speech.created_at
-                            and transcript.delivery_state in ("queued", "unavailable")):
-                        self._transcripts[i] = replace(transcript, delivery_state="uncertain")
-                        reserved.append(speech)
-                        break
+                if self._transcripts.reserve(speech):
+                    reserved.append(speech)
         return reserved
 
     def cancel_transcript(self, utterance_id: int) -> bool:
@@ -1377,12 +1330,11 @@ class ListenerState:
         Claude's; we return False and the card keeps its delivered status.
         """
         with self._lock:
-            candidates = [t for t in self._transcripts if t.utterance_id == utterance_id
-                          and t.delivery_state not in ("sent", "accepted", "uncertain", "unknown")]
+            candidates = self._transcripts.cancellable(utterance_id)
         cancelled_items = []
         for transcript in candidates:
             provider = self.conversations.providers.for_conversation(transcript.addressee)
-            speech = Speech(transcript.utterance_id, transcript.addressee, transcript.text, transcript.timestamp)
+            speech = transcript.speech()
             try:
                 if provider is None or provider.cancel(speech):
                     cancelled_items.append(transcript)
@@ -1390,32 +1342,16 @@ class ListenerState:
                 self.update_utterance(utterance_id, delivery_detail="Cancellation could not be saved; speech remains pending")
                 return False  # A cancellation that could not be persisted must not claim success.
         with self._lock:
-            cancelled_items = [t for t in cancelled_items if t in self._transcripts]
-            self._transcripts = [t for t in self._transcripts if t not in cancelled_items]
-            if cancelled_items:
+            cancelled = self._transcripts.finish_cancel(cancelled_items)
+            if cancelled:
                 self._add_event_locked("cancelled", f"utterance {utterance_id} recalled")
-                self._update_utterance_locked(utterance_id, status="cancelled by you")
-        return bool(cancelled_items)
-
-    def _pickup_candidates_locked(
-        self, agent: str | None, touch: bool, claimed: set[Speech] | None = None,
-    ) -> list[Transcript]:
-        # Unstamped speech belongs to the active agent. The first caller
-        # becomes active on its first drain. A legacy unnamed poll takes all.
-        active = agent if self._active_agent is None and touch else self._active_agent
-        addressed = [
-            t for t in self._transcripts
-            if agent is None or t.addressee == agent or (not t.addressee and active == agent)
-        ]
-        if claimed is None:
-            return [t for t in addressed if t.delivery_state in ("queued", "unavailable", "rejected")]
-        # Submission can read our own durable claim as "uncertain" while
-        # we are outside the lock. Only this claimant can finish that pickup.
-        return [t for t in addressed if t.speech() in claimed]
+                self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
+        return cancelled
 
     def pending_pickup(self, agent: str | None, touch: bool) -> list[Speech]:
         with self._lock:
-            return [t.speech() for t in self._pickup_candidates_locked(agent, touch)]
+            active = agent if self._active_agent is None and touch else self._active_agent
+            return [t.speech() for t in self._transcripts.pickup(agent, active)]
 
     def drain(self, agent: str | None = None, touch: bool = True, *,
               claimed: set[Speech] | None = None) -> list[Transcript]:
@@ -1425,18 +1361,16 @@ class ListenerState:
                 self._touch_agent_locked(agent)
                 if self._active_agent is None:
                     self._active_agent = agent
-            transcripts = self._pickup_candidates_locked(agent, touch, claimed)
+            transcripts = self._transcripts.drain(agent, self._active_agent, claimed)
             if not transcripts:
                 return []
-            delivered_ids = {id(t) for t in transcripts}
-            self._transcripts = [t for t in self._transcripts if id(t) not in delivered_ids]
             self._add_event_locked(
                 "delivered", " ".join(t.text for t in transcripts)
             )
             recipient = self._agent_labels.get(agent or "", "") or "Claude"
             for transcript in transcripts:
                 self._update_utterance_locked(
-                    transcript.utterance_id, status=f"delivered to {recipient}"
+                    transcript.utterance_id, status=f"delivered to {recipient}", status_code="delivered"
                 )
             return transcripts
 
@@ -1498,19 +1432,8 @@ class ListenerState:
         the dashboard. The user→agent transcript queue is a different
         thing and deliberately not mixed in.
         """
-        waiting_markers = ("queued", "synthesizing", "waiting", "unheard")
         with self._lock:
-            counts: dict[str, int] = {}
-            for utterance in self._utterances:
-                if utterance.get("role") not in ("claude", "daemon"):
-                    continue
-                if utterance["id"] == self._playing_utterance_id:
-                    continue
-                status = str(utterance.get("status", ""))
-                if any(marker in status for marker in waiting_markers):
-                    key = str(utterance.get("agent") or "")
-                    counts[key] = counts.get(key, 0) + 1
-            return counts
+            return self._utterances.queued_by_agent(self._playing_utterance_id)
 
     @property
     def latest_version(self) -> str | None:
@@ -1867,7 +1790,7 @@ class ListenerState:
     @property
     def queued_count(self) -> int:
         with self._lock:
-            return sum(t.delivery_state in ("queued", "unavailable") for t in self._transcripts)
+            return self._transcripts.sendable_count()
 
     @property
     def last_transcript_at(self) -> float:
@@ -1999,7 +1922,7 @@ class ListenerState:
                 # label: "unheard" = may still be worth hearing (counts for
                 # catch-up); "skipped" = the user dismissed it deliberately
                 # (the stop button) - final, never counted again.
-                self._update_utterance_locked(utterance_id, status=final_status)
+                self._update_utterance_locked(utterance_id, status=final_status, status_code=label)
                 final_status = utterance["status"]
                 break
             self._interrupted[utterance_id] = final_status
@@ -2014,7 +1937,7 @@ class ListenerState:
             self._playing_utterance_id = 0
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    self._update_utterance_locked(utterance_id, status="played", duration_s=duration_s)
+                    self._update_utterance_locked(utterance_id, status="played", status_code="played", duration_s=duration_s)
                     break
             return True
 
@@ -2072,8 +1995,8 @@ class ListenerState:
             owner = utterance.get("agent") or self._active_agent
             if owner != target:
                 continue
-            if str(utterance.get("status", "")).startswith(("unheard", "queued", "synthesizing", "ready")):
-                self._update_utterance_locked(utterance["id"], status=status)
+            if utterance.get("status_code") in ("unheard", "queued", "holding", "synthesizing", "ready"):
+                self._update_utterance_locked(utterance["id"], status=status, status_code="skipped")
                 settled.append(dict(utterance))
         return settled
 
@@ -2081,7 +2004,7 @@ class ListenerState:
         with self._lock:
             for utterance in self._utterances:
                 if utterance["id"] == utterance_id:
-                    return "unheard" in str(utterance.get("status", ""))
+                    return utterance.get("status_code") == "unheard"
             return False
 
     def begin_playback(self, utterance_id: int, agent: str | None) -> bool:
@@ -2090,24 +2013,27 @@ class ListenerState:
             if self._playing_utterance_id != utterance_id:
                 return False
             clip = self._playing_clip_locked()
-            if clip and str(clip.get("status", "")).startswith(("skipped", "played")):
+            if clip and clip.get("status_code") in ("skipped", "played"):
                 return False
-            self._update_utterance_locked(utterance_id, status="playing through speakers…")
+            self._update_utterance_locked(utterance_id, status="playing through speakers…", status_code="playing")
             self._paused = True
             self._speaking_clip_id = utterance_id
-            self._set_claude_speaking_locked(True, agent)
+            self._native_agent = agent
+            self._playback_paused = False
             return True
 
     def release_playback(self, utterance_id: int, agent: str | None) -> None:
         """Release the echo guard without clearing a successor's claim."""
         with self._lock:
             if self._playing_utterance_id not in (0, utterance_id):
-                if agent and agent != self._playing_owner_locked():
-                    self._speaking_agents.discard(agent)
+                if self._speaking_clip_id == utterance_id:
+                    self._speaking_clip_id = None
+                    self._native_agent = None
                 return
             self._playing_utterance_id = 0
             self._speaking_clip_id = None
-            self._set_claude_speaking_locked(False, agent)
+            self._native_agent = None
+            self._playback_paused = False
             self._paused = False
             self._turn_cond.notify_all()
 
@@ -2150,7 +2076,7 @@ class ListenerState:
             self._recording_abort_requested = False
             if cancelled and utterance_id:
                 self._add_event_locked("cancelled", f"utterance {utterance_id} scratched")
-                self._update_utterance_locked(utterance_id, status="cancelled by you")
+                self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
             self._set_recording_locked(False)
             return cancelled
 
@@ -2227,31 +2153,27 @@ class ListenerState:
         """Sample the public turn and its legacy fields together for HTTP and WebSocket."""
         with self._lock:
             held = self._ptt_held_locked()
-            # /speaking can report audio without any native playback claim.
-            speaking = self._claude_speaking and (
-                self._speaking_clip_id is None or self._speaking_clip_id == self._playing_utterance_id
-            )
+            native = self._speaking_clip_id == self._playing_utterance_id and not self._playback_paused
+            speaking = native or self._external_speaking
             turn = turn_state(
                 echo_paused=self._paused, user_muted=self._user_muted,
                 ptt=uses_ptt(self._detection_mode, self._dictation_session), held=held,
                 recording=self._recording, agent_speaking=speaking,
             )
             owner = None
-            # Muting input or requesting a handover doesn't itself stop audio.
-            # Keep the actual speaker available to captions until the cut.
-            if speaking:
-                owner = self._playing_owner_locked() if self._speaking_clip_id is not None else None
-                if not owner and len(self._speaking_agents) == 1:
-                    owner = next(iter(self._speaking_agents))
+            if native:
+                owner = self._playing_owner_locked() or self._native_agent
+            elif self._external_speaking and len(self._speaking_agents) == 1:
+                owner = next(iter(self._speaking_agents))
             return {
                 "turn": {"state": turn.value, "playback_active": speaking, "owner": owner},
                 "listening": not (self._paused or self._user_muted),
                 "muted": self._user_muted,
                 "recording": self._recording,
                 "recording_abort_pending": self._recording_abort_requested,
-                "claude_speaking": self._claude_speaking,
+                "claude_speaking": self._speaking_clip_id is not None or self._external_speaking,
                 "playing_utterance_id": self._playing_utterance_id,
-                "speaking_agents": sorted(self._speaking_agents),
+                "speaking_agents": self._speaking_agents_locked(),
                 "detection_mode": self._detection_mode,
                 "ptt_held": held,
                 "active_agent": self._active_agent,
@@ -2277,27 +2199,34 @@ class ListenerState:
             self._paused = paused
             self._turn_cond.notify_all()
 
+    def set_playback_paused(self, paused: bool) -> None:
+        """A frozen player keeps the card, but stops claiming the microphone."""
+        with self._lock:
+            self._playback_paused = paused
+            if paused or self._speaking_clip_id is not None or self._external_speaking:
+                self._paused = not paused
+
     @property
     def claude_speaking(self) -> bool:
         with self._lock:
-            return self._claude_speaking
+            return self._speaking_clip_id is not None or self._external_speaking
+
+    def _speaking_agents_locked(self) -> list[str]:
+        return sorted(self._speaking_agents | ({self._native_agent} if self._native_agent else set()))
 
     @property
     def speaking_agents(self) -> list:
         with self._lock:
-            return sorted(self._speaking_agents)
+            return self._speaking_agents_locked()
 
     def set_claude_speaking(self, speaking: bool, agent: str | None = None) -> None:
         with self._lock:
-            self._set_claude_speaking_locked(speaking, agent)
-
-    def _set_claude_speaking_locked(self, speaking: bool, agent: str | None) -> None:
-        self._claude_speaking = speaking
-        if agent:
-            if speaking:
-                self._speaking_agents.add(agent)
-            else:
-                self._speaking_agents.discard(agent)
+            self._external_speaking = speaking
+            if agent:
+                if speaking:
+                    self._speaking_agents.add(agent)
+                else:
+                    self._speaking_agents.discard(agent)
 
     @property
     def voice_muted(self) -> bool:

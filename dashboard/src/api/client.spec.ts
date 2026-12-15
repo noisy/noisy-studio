@@ -50,6 +50,6 @@ describe("api client", () => {
   it("throws on a non-ok response", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
 
-    await expect(setMode("live")).rejects.toThrow("HTTP 500");
+    await expect(setMode("live")).rejects.toMatchObject({ status: 500, message: expect.stringContaining("HTTP 500") });
   });
 });

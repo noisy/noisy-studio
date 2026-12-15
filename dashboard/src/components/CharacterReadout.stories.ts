@@ -107,3 +107,12 @@ export const Status: StoryObj = {
     template: `<div style="max-width:330px"><StatusStrip :status="status" :offline="false" /></div>`,
   }),
 };
+
+export const RealtimeMic: StoryObj = {
+  render: () => ({
+    components: { StatusStrip },
+    setup: () => ({ status: { turn: { state: "idle", owner: null, playback_active: false },
+      detection_mode: "ptt", realtime_agent: "a1", listening: true } }),
+    template: '<StatusStrip :status="status" :offline="false" />',
+  }),
+};

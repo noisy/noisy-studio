@@ -128,6 +128,9 @@ describe("stateLabel", () => {
     [status({ turn: { state: "user_speaking", playback_active: false, owner: null }, ptt_held: true }), false, "ON AIR"],
     [status({ listening: false }), false, "SPEAKING"],
     [status({ recording: true }), false, "RECORDING"],
+    [status({ detection_mode: "ptt", realtime_agent: "a1" }), false, "LISTENING"],
+    [status({ listening: false, claude_speaking: true, turn: { state: "idle", owner: null, playback_active: false } }), false, "IDLE"],
+    [status({ listening: false, turn: { state: "future" } as unknown as DaemonStatus["turn"] }), false, "SPEAKING"],
     [status({}), false, "LISTENING"],
   ])("labels %#", (s, offline, expected) => {
     expect(stateLabel(s, offline).label).toBe(expected);

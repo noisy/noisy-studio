@@ -24,7 +24,7 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 // Stage lives in Settings > Appearance now, not in the header. HudPanel
 // renders its slot so the stubbed SettingsView inside it can be reached.
-const MOUNT = { global: { stubs: { HudPanel: { template: '<section><slot /></section>' } } } };
+const MOUNT = { global: { stubs: { ConversationRail: { template: '<aside><slot /></aside>' }, HudPanel: { template: '<section><slot /></section>' } } } };
 async function enterStage(wrapper: ReturnType<typeof shallowMount>) {
   expect(wrapper.findAll('button').some(button => button.text() === 'Stage ↗')).toBe(false);
   await wrapper.findAll('button').find(button => button.text() === 'Settings')!.trigger('click');
@@ -57,5 +57,21 @@ it('releases a Stage Space hold even when keyup lands on a select and when the w
   vi.advanceTimersByTime(1000);
   expect(vi.mocked(setPtt).mock.calls).toEqual([[true],[false],[true],[false]]);
   picker.remove();
+  wrapper.unmount();
+});
+
+it('binds both agent indicators to the actual speaker and clears them during pause', async () => {
+  const status = ref({ ...await getStatus(), speaking_agents: ['claude'],
+    turn: { state: 'agent_speaking', owner: 'codex', playback_active: true } as import('./types').Turn });
+  daemon.status = status;
+  const wrapper = shallowMount(App, MOUNT);
+  const tabs = wrapper.getComponent({ name: 'AgentTabs' });
+  const persona = wrapper.getComponent({ name: 'VoicePersona' });
+  expect(tabs.props('speaking')).toEqual(['codex']);
+  expect(persona.props('speaking')).toBe(true);
+  status.value.turn = { state: 'idle', owner: null, playback_active: false };
+  await wrapper.vm.$nextTick();
+  expect(tabs.props('speaking')).toEqual([]);
+  expect(persona.props('speaking')).toBe(false);
   wrapper.unmount();
 });

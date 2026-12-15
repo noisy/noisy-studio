@@ -1,14 +1,8 @@
 /** Chat-window lifecycles as explicit state machines.
  *
- * The daemon narrates each utterance through free-form status strings and
- * the UI used to interpret them with substring checks scattered across
- * components. These machines are the single source of truth instead: which
- * lifecycle states exist, which events are legal in each, and how the raw
- * status strings map onto them. Paste a machine's config into stately.ai
- * to see the graph.
- *
- * The daemon stays string-based — statusToState/stateToStatus bridge the
- * two worlds. statusAllows answers "is this action legal right now" for UI
+ * The daemon supplies a lifecycle code and display text. Older daemons
+ * and the debug sandbox can still supply just the display text.
+ * statusAllows answers "is this action legal right now" for UI
  * affordances (cancel, replay) and the /debug event injector; a transition
  * that no event chain explains (validStatusChange) means the daemon and
  * this model disagree — exactly the assumption bug we want surfaced.
@@ -192,6 +186,7 @@ const USER_STATUS_PREFIXES: Array<[string, UserState]> = [
 const CLAUDE_STATUS_PREFIXES: Array<[string, ClaudeState]> = [
   ["queued — waiting", "holding"], // must precede the bare "queued" prefix
   ["queued", "queued"],
+  ["waiting", "holding"],
   ["synthesizing", "synthesizing"],
   ["ready", "ready"],
   ["playing", "playing"],
@@ -201,11 +196,17 @@ const CLAUDE_STATUS_PREFIXES: Array<[string, ClaudeState]> = [
   ["error", "error"],
 ];
 
+export type CardStatus = string | { status: string; status_code?: string; status_coded_text?: string };
+
 /** Map a raw daemon status onto a machine state; null = unknown status
  * (a daemon status this model has never heard of — worth logging). */
-export function statusToState(role: Role, status: string): string | null {
+export function statusToState(role: Role, status: CardStatus): string | null {
   const table = role === "user" ? USER_STATUS_PREFIXES : CLAUDE_STATUS_PREFIXES;
-  const s = status.toLowerCase();
+  if (typeof status !== "string" && status.status_coded_text === status.status &&
+      status.status_code && table.some(([, state]) => state === status.status_code)) {
+    return status.status_code;
+  }
+  const s = (typeof status === "string" ? status : status.status).toLowerCase();
   const hit = table.find(([prefix]) => s.startsWith(prefix));
   return hit ? hit[1] : null;
 }
@@ -277,7 +278,7 @@ export function legalEvents(role: Role, state: string): string[] {
 
 /** Convenience for UI affordances: is `event` legal for a card currently
  * showing `status`? Unknown statuses allow nothing. */
-export function statusAllows(role: Role, status: string, event: string): boolean {
+export function statusAllows(role: Role, status: CardStatus, event: string): boolean {
   const state = statusToState(role, status);
   return state !== null && canFire(role, state, event);
 }
@@ -304,7 +305,7 @@ export function reachable(role: Role, fromState: string, toState: string): boole
 
 /** Whether an observed status change fits the model. Same-state rewording
  * (a longer live partial, a detail refresh) is always fine. */
-export function validStatusChange(role: Role, fromStatus: string, toStatus: string): boolean {
+export function validStatusChange(role: Role, fromStatus: CardStatus, toStatus: CardStatus): boolean {
   const from = statusToState(role, fromStatus);
   const to = statusToState(role, toStatus);
   if (from === null || to === null) return false;
@@ -343,7 +344,7 @@ export type TimelineZone = "done" | "active" | "pending";
  * WAITING their turn (transcripts awaiting pickup, replies queued behind
  * the speaker — including ones already synthesizing or rendered READY,
  * which the prefetch pipeline prepares long before their turn comes). */
-export function timelineZone(role: Role, status: string): TimelineZone {
+export function timelineZone(role: Role, status: CardStatus): TimelineZone {
   const state = statusToState(role, status);
   if (role === "user") {
     if (state === "recording" || state === "transcribing") return "active";

@@ -194,6 +194,10 @@ export interface DaemonStatus {
 }
 
 export interface Utterance {
+  /** Stable lifecycle state. Transport receipts remain independent. */
+  status_code?: string;
+  /** Older daemons can rewrite status without updating the code. */
+  status_coded_text?: string;
   delivery_state?: string;
   delivery_detail?: string;
   id: number;
@@ -264,6 +268,8 @@ export interface RealtimeContextPart {
 }
 
 export interface SettingsPatch {
+  default_speed?: number;
+  realtime_end_silence_ms?: number;
   keyterms?: string[];
   hotkeys?: Record<string, string>; // {action: chord}, "" clears (#104)
   tts_mode?: "batch" | "live";

@@ -22,11 +22,13 @@ class Message {
     this.id = 0,
     this.role = 'claude',
     this.status = '',
+    this.statusCode,
     this.voice = '',
     this.time = '',
   });
   final int id;
   final String agentId, author, text, role, status, voice, time;
+  final String? statusCode;
 }
 
 class Snapshot {
@@ -102,6 +104,9 @@ class Snapshot {
               id: (m['id'] as num?)?.toInt() ?? 0,
               role: m['role'] as String? ?? 'claude',
               status: m['status'] as String? ?? '',
+              statusCode: m['status_coded_text'] == m['status']
+                  ? m['status_code'] as String?
+                  : null,
               voice: m['voice'] as String? ?? '',
               time: messageTime(m['started_at'] as num?),
             ),

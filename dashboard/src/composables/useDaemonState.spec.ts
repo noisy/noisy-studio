@@ -89,6 +89,55 @@ describe("useDaemonState", () => {
     unmount();
   });
 
+  it.each([true, false])("shows the daemon storage failure once (local first %s)", async (localFirst) => {
+    const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Check storage" };
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.startsWith("/status")) return jsonResponse(STATUS);
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [] });
+      if (url.startsWith("/events")) return jsonResponse({ events: [event] });
+      return jsonResponse({ character: {} });
+    });
+    const { state, unmount } = mountComposable();
+    if (localFirst) state.reportError("settings_error", "Could not save");
+    await flush();
+    if (!localFirst) state.reportError("settings_error", "Could not save");
+    expect(state.errors.value).toEqual([event]);
+    unmount();
+  });
+
+  it.each([
+    { kind: "settings_error", local: 0, remote: 2, age: 0, expected: [1, 2] },
+    { kind: "settings_error", local: 1, remote: 1, age: 2, expected: [0, 1] },
+    { kind: "stt_error", local: 1, remote: 1, age: 0, expected: [0, 1] },
+    { kind: "settings_error", local: 2, remote: 2, age: 0, expected: [1, 2] },
+    { kind: "settings_error", local: 1, remote: 2, age: 0, expected: [1, 2] },
+  ])("pairs $kind once per failure ($local local, $remote remote, $age s apart)", async ({ kind, local, remote, age, expected }) => {
+    const ts = Date.now() / 1000 - age;
+    const events = Array.from({ length: remote }, (_, i) => ({ seq: i + 1, ts, kind, detail: "Failure" }));
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.startsWith("/status")) return jsonResponse(STATUS);
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [] });
+      if (url.startsWith("/events")) return jsonResponse({ events });
+      return jsonResponse({ character: {} });
+    });
+    const { state, unmount } = mountComposable();
+    for (let i = 0; i < local; i++) state.reportError(kind, "Failure");
+    await flush();
+    expect(state.errors.value.map(e => e.seq)).toEqual(expected);
+    unmount();
+  });
+
+  it("does not reuse a streamed warning for a second local failure", async () => {
+    const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event] }));
+    const { state, unmount } = mountComposable();
+    await flush();
+    state.reportError("settings_error", "First");
+    state.reportError("settings_error", "Second");
+    expect(state.errors.value.map(e => e.detail)).toEqual(["Storage", "Second"]);
+    unmount();
+  });
+
   it("collects only error events from the daemon's event stream", async () => {
     let served = false;
     vi.stubGlobal(

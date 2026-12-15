@@ -584,7 +584,7 @@ def status_payload(state: ListenerState) -> dict:
 def state_snapshot(state: ListenerState) -> dict:
     """Everything the dashboard renders, in one message: status plus every
     utterance. Pushed over the state stream whenever it changes."""
-    return {"type": "snapshot", "status": status_payload(state), "utterances": state.utterances()}
+    return {"type": "snapshot", "status": status_payload(state), "utterances": state.stream_utterances()}
 
 
 def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
@@ -1337,10 +1337,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 # dashboard showed RECORDING while nothing was captured and
                 # the user talked into a dead microphone (day 8). Pausing is
                 # usually done PRECISELY in order to say something.
-                if paused:
-                    state.set_paused(False)
-                elif state.claude_speaking:
-                    state.set_paused(True)
+                state.set_playback_paused(paused)
                 self._respond({"paused": paused})
             elif self.path == "/interrupt":
                 # Stop whatever is on the speakers; queued speech continues.
@@ -1596,7 +1593,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             state.note_agent_spoke(agent)
             if kind == "speak":
                 utterance_id = state.create_utterance(
-                    "claude", "synthesizing (Grok TTS)…", text=detail, agent=agent
+                    "claude", "synthesizing (Grok TTS)…", status_code="synthesizing", text=detail, agent=agent
                 )
                 chars = int(body.get("chars", 0))
                 if chars:
@@ -1606,12 +1603,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
             elif kind == "speak_audio":
                 state.update_utterance(
                     state.latest_utterance_id("claude", agent),
-                    status="playing through speakers…",
+                    status="playing through speakers…", status_code="playing",
                     detail=detail,
                 )
             elif kind == "speak_done":
                 state.update_utterance(
-                    state.latest_utterance_id("claude", agent), status="played"
+                    state.latest_utterance_id("claude", agent), status="played", status_code="played"
                 )
 
         def _read_json_body(self) -> dict:

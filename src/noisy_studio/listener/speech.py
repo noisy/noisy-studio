@@ -130,7 +130,7 @@ def _enqueue(state, text, agent, card, source_id, role, speaker, voice_override,
     )
     utterance_id = (
         state.create_utterance(
-            role, "queued", text=text, agent=agent,
+            role, "queued", status_code="queued", text=text, agent=agent,
             speaker=speaker, voice=card_voice,
         )
         if card
@@ -272,10 +272,10 @@ def _error_card_fields(error: Exception) -> dict:
     """
     fields = {"detail": str(error)[:160]}
     if isinstance(error, playback.PlaybackError):
-        return fields | {"status": "unheard — playback interrupted" if isinstance(error, playback.PlaybackInterrupted) else "unheard — audio player failed"}
+        return fields | {"status_code": "unheard", "status": "unheard — playback interrupted" if isinstance(error, playback.PlaybackInterrupted) else "unheard — audio player failed"}
     if any(marker in str(error) for marker in FATAL_SPEECH_MARKERS):
-        return fields | {"status": "error — retry won't help"}
-    return fields | {"status": "error — likely transient, tap ↻ to retry"}
+        return fields | {"status_code": "error", "status": "error — retry won't help"}
+    return fields | {"status_code": "error", "status": "error — likely transient, tap ↻ to retry"}
 
 
 def _hold_for_user_turn(state: ListenerState, utterance_id: int) -> int | None:
@@ -286,7 +286,7 @@ def _hold_for_user_turn(state: ListenerState, utterance_id: int) -> int | None:
     )
     state.add_event("speak_turn", detail)
     if status["decision"] == "hold":
-        state.update_utterance(utterance_id, status="queued — waiting for you to finish")
+        state.update_utterance(utterance_id, status="queued — waiting for you to finish", status_code="holding")
     held_since = time.monotonic()
     generation = state.wait_for_user_silence(
         grace_s=POST_TURN_GRACE_SECONDS, on_ready=playback.interruption_generation,
@@ -379,7 +379,7 @@ def _mark_ready(state: ListenerState, utterance_id: int) -> None:
     "synthesizing" on a clip that is merely waiting for the speaker.
     Safe from the synth stage: the playback stage touches this card's
     status only after the synth future resolves, never concurrently."""
-    state.update_utterance(utterance_id, status="ready — waiting for the speaker")
+    state.update_utterance(utterance_id, status="ready — waiting for the speaker", status_code="ready")
 
 
 def _charge_synthesis(
@@ -405,7 +405,7 @@ def _synthesize_now(
     source_id: int,
 ) -> tts.SynthesizedAudio:
     """One paid batch render, cached so this exact clip is never paid twice."""
-    state.update_utterance(utterance_id, status=f"synthesizing ({provider.label})…")
+    state.update_utterance(utterance_id, status=f"synthesizing ({provider.label})…", status_code="synthesizing")
     _charge_synthesis(state, provider, text, utterance_id)
     synth_started = time.monotonic()
     audio = asyncio.run(
@@ -458,7 +458,7 @@ def _play_prepared(
         # waits (holding) until its reply begins - then it settles as handed
         # over - or comes back as unheard if the session ends first.
         _log(f"[speak] relayed to the real-time session: „{text[:60]}”")
-        state.update_utterance(utterance_id, status=LIVE_SESSION_WAITING_STATUS)
+        state.update_utterance(utterance_id, status=LIVE_SESSION_WAITING_STATUS, status_code="holding")
         return prepared.voice
     if state.voice_muted or agent_reason:
         # Speaker muted globally, this conversation muted, or Focus is on
@@ -468,7 +468,7 @@ def _play_prepared(
         reason = "voice muted" if state.voice_muted else agent_reason
         _log(f"[speak] unheard ({reason}): „{text[:60]}”")
         state.add_event("speak_unheard", f"„{text}”")
-        state.update_utterance(utterance_id, status=f"unheard — {reason}")
+        state.update_utterance(utterance_id, status=f"unheard — {reason}", status_code="unheard")
         return prepared.voice
     try:
         audio = prepared.audio
@@ -567,7 +567,7 @@ def _play_prepared(
             state.update_utterance(utterance_id, status=final_status)
         elif not playback_completed and not state.utterance_is_unheard(utterance_id):
             state.update_utterance(
-                utterance_id, status="played", duration_s=round(played_seconds, 1)
+                utterance_id, status="played", status_code="played", duration_s=round(played_seconds, 1)
             )
         return prepared.voice
     finally:
@@ -593,7 +593,7 @@ async def _stream_and_play(
     detail = f"streaming from {provider.label}"
     state.add_event("speak_audio", detail)
     state.update_utterance(
-        utterance_id, status="playing through speakers…", detail=detail
+        utterance_id, status="playing through speakers…", status_code="playing", detail=detail
     )
     chunks = bytearray()
     for attempt, delay in enumerate((*SYNTH_RETRY_DELAYS_SECONDS, None)):
@@ -633,6 +633,6 @@ async def _play_audio(
     detail = f"{len(audio.audio) / 1024:.0f} kB audio from {origin}"
     state.add_event("speak_audio", detail)
     state.update_utterance(
-        utterance_id, status="playing through speakers…", detail=detail
+        utterance_id, status="playing through speakers…", status_code="playing", detail=detail
     )
     await playback.play(audio.audio, audio.content_type)

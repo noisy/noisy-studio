@@ -1,7 +1,7 @@
 /** Daemon state as reactive refs: pushed over the state stream (#73), polled
  * from the REST API (legacy cadence: 400 ms) only while the stream is down. */
 
-import { onMounted, onUnmounted, ref, type Ref } from "vue";
+import { onMounted, onUnmounted, ref, toRaw, type Ref } from "vue";
 import {
   getEvents, getStatus, getUtterances, setActiveAgent, dismissAgent as apiDismissAgent, restoreAgent as apiRestoreAgent, snoozeAgent as apiSnoozeAgent, reorderAgents as apiReorderAgents, type DaemonEvent,
 } from "../api/client";
@@ -31,6 +31,7 @@ export interface DaemonState {
   viewedAgent: Ref<string | null>;
   errors: Ref<DaemonEvent[]>; // newest last, errors only
   clearErrors: () => void;
+  reportError: (kind: string, detail: string) => void;
   selectAgent: (name: string) => void;
   dismissAgent: (name: string) => void;
   restoreAgent: (name: string) => void;
@@ -70,11 +71,27 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   const offline = ref(false);
   const viewedAgent = ref<string | null>(null);
   const errors = ref<DaemonEvent[]>([]);
-  const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter, (detail) => {
-    errors.value = [...errors.value, {
-      seq: 0, ts: Date.now() / 1000, kind: "character_save_error", detail,
-    }].slice(-ERROR_LOG_SIZE);
-  });
+  // One failed save can arrive over HTTP and the event stream, in either
+  // order. Pair each diagnostic only once, even during bursts of saves.
+  const pairedSettings = new WeakSet<DaemonEvent>();
+  function appendError(event: DaemonEvent) {
+    if (event.kind === "settings_error") {
+      const match = errors.value.find(other =>
+        other.kind === event.kind && (other.seq === 0) !== (event.seq === 0) &&
+        Math.abs(other.ts - event.ts) < 2 && !pairedSettings.has(toRaw(other)));
+      if (match) {
+        pairedSettings.add(event.seq ? event : toRaw(match));
+        if (!event.seq) return; // Keep the daemon's more useful diagnosis.
+        errors.value = errors.value.filter(other => other !== match);
+      }
+    }
+    errors.value = [...errors.value, event].slice(-ERROR_LOG_SIZE);
+  }
+  function reportError(kind: string, detail: string) {
+    appendError({ seq: 0, ts: Date.now() / 1000, kind, detail });
+  }
+  const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter,
+    detail => reportError("character_save_error", detail));
   const { character, pending: characterPending, error: characterError, change: changeCharacter } = characters;
   let lastEventSeq = 0;
   function clearErrors() {
@@ -104,17 +121,17 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   // explain means the daemon and the model disagree — surface it in the
   // error ticker instead of silently rendering nonsense. Keyed by
   // id:started_at because a daemon restart reuses ids from 1.
-  const lastStatuses = new Map<string, string>();
+  const lastStatuses = new Map<string, Pick<Utterance, "status" | "status_code" | "status_coded_text">>();
   let violationSeq = 0;
   function auditTransitions(all: Utterance[]) {
     for (const u of all) {
       if (u.role !== "user" && u.role !== "claude") continue;
       const key = `${u.id}:${u.started_at}`;
       const prev = lastStatuses.get(key);
-      lastStatuses.set(key, u.status);
-      if (prev === undefined || prev === u.status) continue;
-      if (validStatusChange(u.role, prev, u.status)) continue;
-      const detail = `#${u.id} ${u.role}: "${prev}" → "${u.status}"`;
+      if (prev?.status === u.status && prev.status_code === u.status_code && prev.status_coded_text === u.status_coded_text) continue;
+      lastStatuses.set(key, { status: u.status, status_code: u.status_code, status_coded_text: u.status_coded_text });
+      if (!prev || validStatusChange(u.role, prev, u)) continue;
+      const detail = `#${u.id} ${u.role}: "${prev.status}" → "${u.status}"`;
       console.warn(`[chat-machine] unexpected transition ${detail}`);
       errors.value = [
         ...errors.value,
@@ -158,9 +175,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     if (!fresh.length) return;
     lastEventSeq = fresh[fresh.length - 1].seq;
     const failures = fresh.filter((e) => e.kind.endsWith("_error"));
-    if (failures.length) {
-      errors.value = [...errors.value, ...failures].slice(-ERROR_LOG_SIZE);
-    }
+    failures.forEach(appendError);
   }
 
   /* Polling fallback: used until the state stream is open, and again
@@ -325,7 +340,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     }
   }
 
-  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, subscribe, unsubscribe };
+  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents, subscribe, unsubscribe };
 }
 
 /* ONE state per window, not one per component.

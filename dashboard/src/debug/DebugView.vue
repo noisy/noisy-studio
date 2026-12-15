@@ -53,9 +53,9 @@ function now() {
 function claudeTarget(): Utterance | undefined {
   const cards = utterances.value.filter((u) => u.role === "claude");
   const working = cards.find((u) =>
-    CLAUDE_WORKER_STATES.has(statusToState("claude", u.status) ?? ""),
+    CLAUDE_WORKER_STATES.has(statusToState("claude", u) ?? ""),
   );
-  return working ?? cards.find((u) => statusToState("claude", u.status) === "queued");
+  return working ?? cards.find((u) => statusToState("claude", u) === "queued");
 }
 
 // User events hit the newest card that accepts them (the mic guard keeps
@@ -63,12 +63,12 @@ function claudeTarget(): Utterance | undefined {
 function userTarget(event: string): Utterance | undefined {
   return [...utterances.value]
     .reverse()
-    .find((u) => u.role === "user" && statusAllows("user", u.status, event));
+    .find((u) => u.role === "user" && statusAllows("user", u, event));
 }
 
 function readyCards(): Utterance[] {
   return utterances.value.filter(
-    (u) => u.role === "user" && statusToState("user", u.status) === "ready",
+    (u) => u.role === "user" && statusToState("user", u) === "ready",
   );
 }
 
@@ -101,7 +101,7 @@ function crossGuard(role: Role, event: string): string | null {
 // Apply one event to one specific card — the shared core for injector
 // buttons and the bubbles' own ↻/✕ affordances.
 function fire(u: Utterance, role: Role, event: string) {
-  const from = statusToState(role, u.status);
+  const from = statusToState(role, u);
   const to = from === null ? null : nextState(role, from, event);
   if (to === null) {
     note(`⚠ UNEXPECTED ${role}.${event} in state "${from ?? u.status}" (id ${u.id})`);
@@ -113,7 +113,8 @@ function fire(u: Utterance, role: Role, event: string) {
     return;
   }
   const fields = EVENT_FIELDS[`${role}.${event}`]?.(u) ?? {};
-  Object.assign(u, fields, { status: stateToStatus(role, to), updated_at: now() });
+  const status = stateToStatus(role, to);
+  Object.assign(u, fields, { status, status_coded_text: status, status_code: to, updated_at: now() });
   if (role === "claude" && event === "PLAY") playingId.value = u.id;
   if (role === "claude" && event !== "PLAY" && playingId.value === u.id) playingId.value = 0;
   note(`${role}.${event}`, `(id ${u.id}: ${from} → ${to})`);
@@ -142,7 +143,7 @@ function allows(role: Role, event: string): boolean {
   if (crossGuard(role, event) !== null) return false;
   if (role === "user" && event === "DELIVER") return readyCards().length > 0;
   const u = role === "user" ? userTarget(event) : claudeTarget();
-  return !!u && statusAllows(role, u.status, event);
+  return !!u && statusAllows(role, u, event);
 }
 
 // The bubbles' own controls work in the sandbox too: ↻ re-queues that very
@@ -155,7 +156,7 @@ function onReplay(u: Utterance) {
     return;
   }
   const busy = claudeTarget();
-  if (busy && CLAUDE_WORKER_STATES.has(statusToState("claude", busy.status) ?? "")) {
+  if (busy && CLAUDE_WORKER_STATES.has(statusToState("claude", busy) ?? "")) {
     note("ui.replay_deferred", `(worker busy with id ${busy.id} — no visible change until it frees)`);
     return;
   }
@@ -199,7 +200,7 @@ const canStartRecording = computed(
   () =>
     !utterances.value.some((u) => {
       if (u.role !== "user") return false;
-      const state = statusToState("user", u.status);
+      const state = statusToState("user", u);
       return state === "recording" || state === "transcribing";
     }),
 );

@@ -1,5 +1,6 @@
 import { computed, type Ref } from "vue";
 import { setAgentMuted, setVoiceMuted, skipUnheard, speakText, summarizeUnheard } from "../api/client";
+import { statusToState } from "../machines/chat";
 import { replaySpeechText } from "../components/bubbleStatus";
 import type { DaemonStatus, Utterance } from "../types";
 
@@ -13,7 +14,7 @@ export function useUnheardBacklog(
   viewedAgent: Ref<string | null>,
 ) {
   const unheard = computed(() =>
-    utterances.value.filter((u) => u.role === "claude" && u.status.includes("unheard")),
+    utterances.value.filter((u) => u.role === "claude" && statusToState("claude", u) === "unheard"),
   );
 
   // Every exit means "from now on I listen live": lift BOTH the global

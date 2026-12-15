@@ -41,16 +41,18 @@ for role, table in [('user', 'USER'), ('agent', 'CLAUDE')]:
     status_code.extend(f'  "{state}": ({json.dumps(kind)}, {json.dumps(label, ensure_ascii=False)}),' for state, kind, label in states)
     status_code.append('};')
 status_code.append('''
-String? messageState(String role, String status) {
+String? messageState(String role, String status, [String? code]) {
+  final chips = role == 'user' ? userStatusChips : agentStatusChips;
+  if (code != null && chips.containsKey(code)) return code;
   final prefixes = role == 'user' ? userStatusPrefixes : agentStatusPrefixes;
   for (final entry in prefixes) {
     if (status.toLowerCase().startsWith(entry.$1)) return entry.$2;
   }
   return null;
 }
-(String, String) messageChip(String role, String status) {
+(String, String) messageChip(String role, String status, [String? code]) {
   final chips = role == 'user' ? userStatusChips : agentStatusChips;
-  return chips[messageState(role, status)] ?? ('work', status.toUpperCase());
+  return chips[messageState(role, status, code)] ?? ('work', status.toUpperCase());
 }
 ''')
 (target / 'lib/ui/message_status.dart').write_text('\n'.join(status_code))

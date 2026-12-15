@@ -20,7 +20,7 @@ const props = withDefaults(
 );
 defineEmits<{ replay: [utterance: Utterance]; pause: [utterance: Utterance]; skip: [utterance: Utterance] }>();
 
-const chip = computed(() => statusChip(props.utterance.status, "claude"));
+const chip = computed(() => statusChip(props.utterance, "claude"));
 const pending = computed(() => !props.utterance.text);
 // The daemon speaks for itself sometimes (setup confirmations) — same
 // pipeline, but the bubble must never attribute those words to Claude.
@@ -42,7 +42,7 @@ const accent = computed(() => (fromDaemon.value ? ("cyan" as const) : ("violet" 
 // (played or parked UNHEARD — mid-synthesis re-queues on its own, an
 // errored card has nothing worth repeating).
 const replayable = computed(
-  () => statusAllows("claude", props.utterance.status, "REPLAY") && !!props.utterance.text,
+  () => statusAllows("claude", props.utterance, "REPLAY") && !!props.utterance.text,
 );
 const now = useNow();
 // Voiced by a real-time session in its own words: folded to its first sentence.

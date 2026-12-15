@@ -29,7 +29,7 @@ export function stageModel(status: DaemonStatus | null, utterances: Utterance[],
   const open = new Set(people.map(p => p.id));
   for (const u of [...utterances].sort((a,b) => (a.updated_at || a.committed_at || a.started_at) - (b.updated_at || b.committed_at || b.started_at) || a.id - b.id)) {
     if (u.role !== 'claude' || !u.agent || !open.has(u.agent) || !u.text.trim()) continue;
-    if (u.id !== current?.id && statusToState('claude', u.status) !== 'played') continue;
+    if (u.id !== current?.id && statusToState('claude', u) !== 'played') continue;
     lines.push({ id: u.id, person: u.agent, text: u.text, label: labels === 'conversation' ? title(u.agent) : persona(u.agent, u.voice || status.agent_voices?.[u.agent] || '', u.speaker) });
   }
   const currentIndex = lines.findIndex(line => line.id === current?.id);
