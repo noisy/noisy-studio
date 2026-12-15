@@ -22,7 +22,7 @@ from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
-from noisy_studio.listener.utterance_status import apply_status, restore_card, status_code as decode_status
+from noisy_studio.listener.utterance_status import apply_status, restore_card, set_status, status_code as decode_status
 from noisy_studio.listener.vad import DEFAULT_MIC_SENSITIVITY, DEFAULT_MAX_UTTERANCE_MS
 
 EVENT_LOG_SIZE = 300
@@ -992,8 +992,7 @@ class ListenerState:
             if live:
                 row["live"] = True
                 row["committed_at"] = row["started_at"]
-            if code := decode_status(role, status, status_code):
-                row["status_code"] = code
+            set_status(row, status, decode_status(role, status, status_code))
             self._utterances.append(row)
             return self._utterance_seq
 
@@ -1024,7 +1023,9 @@ class ListenerState:
                     if utterance.get("status_code") in ("skipped", "played"):
                         utterance["replay_settled_status"] = utterance["status"]
                         utterance["replay_settled_code"] = utterance["status_code"]
-                    utterance.update(status="queued — replay requested", status_code="queued", updated_at=time.time())
+                        utterance["replay_coded_text"] = utterance["status"]
+                    set_status(utterance, "queued — replay requested", "queued")
+                    utterance["updated_at"] = time.time()
                     self._interrupted.pop(utterance_id, None)
                     return
 
@@ -1124,11 +1125,11 @@ class ListenerState:
                 for utterance in self._utterances:
                     if utterance.get("id") == transcript.utterance_id and utterance.get("role") == "user":
                         if transcript.delivery_state == "unknown":
-                            utterance.update(status="delivery unknown", status_code="unknown")
+                            set_status(utterance, "delivery unknown", "unknown")
                         elif transcript.delivery_state in ("sent", "accepted", "uncertain"):
-                            utterance.update(status="delivery uncertain — not retried", status_code="uncertain")
+                            set_status(utterance, "delivery uncertain — not retried", "uncertain")
                         else:
-                            utterance.update(status="ready — awaiting pickup", status_code="ready")
+                            set_status(utterance, "ready — awaiting pickup", "ready")
             if restored:
                 self._add_event_locked("restored", f"{restored} waiting message(s) survived the restart")
             if stale:
@@ -1317,7 +1318,8 @@ class ListenerState:
                                                     speech.conversation, receipt.state))
             if speech.utterance_id and not any(u['id'] == speech.utterance_id for u in self._utterances):
                 self._utterances.append({
-                    'id': speech.utterance_id, 'role': 'user', 'status': 'ready — awaiting pickup', 'status_code': 'ready',
+                    'id': speech.utterance_id, 'role': 'user', 'status': 'ready — awaiting pickup',
+                    'status_code': 'ready', 'status_coded_text': 'ready — awaiting pickup',
                     'text': speech.text, 'detail': '', 'cost_usd': 0.0, 'agent': speech.conversation,
                     'speaker': '', 'voice': '', 'started_at': speech.created_at,
                     'updated_at': time.time(), 'committed_at': speech.created_at,

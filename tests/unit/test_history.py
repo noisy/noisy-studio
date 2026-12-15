@@ -107,7 +107,7 @@ def test_legacy_history_migrates_without_losing_surviving_cards(tmp_path, monkey
     restored = ListenerState()
     daemon._load_history(restored)
 
-    migrated = [legacy[0] | {"status_code": "played"}, legacy[1] | {"status_code": "delivered"}]
+    migrated = [legacy[0] | {"status_coded_text": legacy[0]["status"], "status_code": "played"}, legacy[1] | {"status_coded_text": legacy[1]["status"], "status_code": "delivered"}]
     assert restored.snapshot_utterances() == migrated
     assert json.loads(history_file.read_text())['conversations'] == {'a1': [migrated[0]], 'a2': [migrated[1]]}
     assert restored.create_utterance('user', 'recording') == 43
@@ -157,7 +157,7 @@ def test_restart_ignores_status_words_in_recipient_names_and_failure_details():
     state.load_utterances(saved)
 
     assert state.utterances() == [
-        saved[0] | {"status_code": "delivered"},
-        saved[1] | {"status_code": "delivered"},
-        saved[2] | {"status_code": "error"},
+        saved[0] | {"status_coded_text": saved[0]["status"], "status_code": "delivered"},
+        saved[1] | {"status_coded_text": saved[1]["status"], "status_code": "delivered"},
+        saved[2] | {"status_coded_text": saved[2]["status"], "status_code": "error"},
     ]

@@ -30,35 +30,50 @@ def status_code(role: str, text: str, code: str | None = None) -> str | None:
     return next((value for prefix, value in prefixes.items() if legacy.startswith(prefix)), None)
 
 
+def stored_code(card: dict) -> str | None:
+    """An older daemon can change status while carrying unknown fields forward."""
+    text = card.get("status", "")
+    code = card.get("status_code") if card.get("status_coded_text") == text else None
+    return status_code(card.get("role"), text, code)
+
+
+def set_status(card: dict, text: str, code: str | None) -> None:
+    card["status"] = text
+    if code:
+        card.update(status_code=code, status_coded_text=text)
+    else:
+        card.pop("status_code", None)
+        card.pop("status_coded_text", None)
+
+
 def apply_status(card: dict, fields: dict) -> None:
     """Commit wording and code together, including late updates to settled replays."""
     if "status" not in fields:
         card.update(fields)
         return
-    role = card["role"]
-    code = status_code(role, fields["status"], fields.get("status_code"))
+    role = card.get("role")
+    text = fields["status"]
+    code = status_code(role, text, fields.get("status_code"))
     if role in ("claude", "daemon"):
         if card.get("status_code") in ("skipped", "played"):
-            fields["status"], code = card["status"], card["status_code"]
+            text, code = card["status"], card["status_code"]
         elif code in ("unheard", "error") and card.get("replay_settled_status"):
-            fields["status"] = card["replay_settled_status"]
-            code = status_code(role, fields["status"], card.get("replay_settled_code"))
+            text = card["replay_settled_status"]
+            replay_code = card.get("replay_settled_code") if card.get("replay_coded_text") == text else None
+            code = status_code(role, text, replay_code)
     card.update(fields)
-    if code:
-        card["status_code"] = code
-    else:
-        card.pop("status_code", None)
+    set_status(card, text, code)
 
 
 def restore_card(item: dict) -> dict:
-    """Old snapshots only saved the display text. A saved queue may revive a dropped card."""
+    """A saved queue may revive a dropped card."""
     card = dict(item)
     role = card.get("role")
-    code = status_code(role, card.get("status", ""), card.get("status_code"))
-    if code:
-        card["status_code"] = code
+    code = stored_code(card)
+    if "status" in card:
+        set_status(card, card["status"], code)
     if role == "user" and code in ("recording", "transcribing", "ready"):
-        card.update(status="dropped — daemon restart", status_code="dropped")
+        set_status(card, "dropped — daemon restart", "dropped")
     if role in ("claude", "daemon") and code in ("queued", "holding", "synthesizing", "ready", "playing"):
         apply_status(card, {"status": "unheard — daemon restarted", "status_code": "unheard"})
     return card
