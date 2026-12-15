@@ -348,6 +348,9 @@ def _transcribe_and_enqueue(
 ) -> None:
     provider = request.provider
     seconds = len(samples) / sample_rate
+    if _cancelled(state, utterance_id):
+        _log(f"[cancelled] {seconds:.1f}s of audio dropped before recognition")
+        return
     cost = provider.cost_usd(seconds)
     state.add_cost("user", cost)
     state.add_usage("stt_seconds", seconds)
@@ -366,7 +369,11 @@ def _transcribe_and_enqueue(
         text = provider.transcribe(wav_bytes, request.language, request.keyterms)
         state.set_latency("stt", (time.monotonic() - stt_started) * 1000)
     except Exception as error:  # noqa: BLE001 - a raw transport error (an httpx timeout) must settle the card too
-        _recognition_failed(state, utterance_id, error)
+        if not _cancelled(state, utterance_id):
+            _recognition_failed(state, utterance_id, error)
+        return
+    if _cancelled(state, utterance_id):
+        _log(f"[cancelled] {seconds:.1f}s of audio recognized after the user cancelled it")
         return
     if not text:
         _log(f"[dropped] {seconds:.1f}s of audio transcribed to nothing")
@@ -374,8 +381,16 @@ def _transcribe_and_enqueue(
         state.update_utterance(utterance_id, status="empty — no speech", status_code="empty")
         _part_without_words(state, utterance_id, "this part held no words")
         return
-    state.add_transcript(text, utterance_id)
-    _log(f"[queued] ({seconds:.1f}s) {text}")
+    # A cancel landing right now is decided under the card's lock.
+    if state.add_transcript(text, utterance_id):
+        _log(f"[queued] ({seconds:.1f}s) {text}")
+
+
+def _cancelled(state: ListenerState, utterance_id: int) -> bool:
+    """The user cancelled this card while it was recorded or recognized (#27).
+    Its words then go nowhere, and the cancel itself already told the agent
+    what a long message needs to know (unfinished_parts.after_recall)."""
+    return any(u["id"] == utterance_id and u.get("status_code") == "cancelled" for u in state.utterances())
 
 
 def _recognition_failed(state: ListenerState, utterance_id: int, error: Exception) -> None:
@@ -453,6 +468,10 @@ def _finalize_stream(
     utterance_id: int,
     request: RecognitionRequest,
 ) -> None:
+    if _cancelled(state, utterance_id):
+        session.abort()
+        _log(f"[cancelled] {seconds:.1f}s live stream dropped before recognition finished")
+        return
     cost = request.provider.streaming_cost_usd(seconds)
     state.add_cost("user", cost)
     state.add_usage("stt_seconds", seconds)
@@ -466,13 +485,18 @@ def _finalize_stream(
     try:
         text = session.finish()
     except Exception as error:  # noqa: BLE001 - same as a batch failure: settle the card
-        _recognition_failed(state, utterance_id, error)
+        if not _cancelled(state, utterance_id):
+            _recognition_failed(state, utterance_id, error)
         return
     state.set_latency("stt", (time.monotonic() - finish_started) * 1000)
+    if _cancelled(state, utterance_id):
+        _log(f"[cancelled] {seconds:.1f}s live stream recognized after the user cancelled it")
+        return
     if not text:
         _log(f"[dropped] {seconds:.1f}s live stream transcribed to nothing")
         state.update_utterance(utterance_id, status="empty — no speech", status_code="empty")
         _part_without_words(state, utterance_id, "this part held no words")
         return
-    state.add_transcript(text, utterance_id)
-    _log(f"[queued/live] ({seconds:.1f}s) {text}")
+    # A cancel landing right now is decided under the card's lock.
+    if state.add_transcript(text, utterance_id):
+        _log(f"[queued/live] ({seconds:.1f}s) {text}")

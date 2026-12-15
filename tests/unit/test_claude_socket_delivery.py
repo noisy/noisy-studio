@@ -44,6 +44,44 @@ def test_continuations_are_grouped_in_order_without_crossing_recipients(delivery
     ]
 
 
+def _addressed_delivery(tmp_path, addressee):
+    journal = Journal(tmp_path / 'addressed.sqlite3')
+    sender = Mock(return_value=WriteResult('sent', 'unconfirmed'))
+    delivery = SocketDelivery(journal, sender=sender, clock=lambda: 200.0, addressee=addressee)
+    endpoint = tmp_path / 'inbox'
+    endpoint.touch()
+    for session in (SESSION_1, SESSION_2):
+        delivery.attach(Registration(session, session, {'socket': str(endpoint)}))
+    return delivery, sender
+
+
+def test_each_recipient_reads_the_tab_it_was_spoken_to(tmp_path):
+    delivery, sender = _addressed_delivery(tmp_path, {SESSION_1: 'Fix the login bug', SESSION_2: ''}.get)
+    delivery.submit(Speech(1, SESSION_1, 'ship it', 100))
+    delivery.submit(Speech(2, SESSION_2, 'wait for me', 100))
+
+    delivery.flush(lambda *_: None)
+
+    assert [call.args[1].split('\n')[0] for call in sender.call_args_list] == [
+        '[VOICE · Noisy Studio transcript · to Fix the login bug]',
+        '[VOICE · Noisy Studio transcript]',
+    ]
+
+
+def test_a_failing_tab_name_lookup_still_sends_the_claimed_speech(tmp_path):
+    def broken(_conversation):
+        raise RuntimeError('registry unavailable')
+
+    delivery, sender = _addressed_delivery(tmp_path, broken)
+    delivery.submit(Speech(1, SESSION_1, 'ship it', 100))
+
+    delivery.flush(lambda *_: None)
+
+    assert [call.args[1].split('\n')[:2] for call in sender.call_args_list] == [
+        ['[VOICE · Noisy Studio transcript]', 'ship it'],
+    ]
+
+
 def test_recording_extends_grace_but_not_past_twenty_seconds(delivery_world):
     delivery, _journal, sender, now, record, _receipts = delivery_world
     delivery.submit(Speech(1, SESSION_1, 'long thought', 100))

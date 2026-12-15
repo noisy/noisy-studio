@@ -75,6 +75,11 @@ class Conversation:
     def label(self) -> str:
         return conversation_label(self.title, self.key, self.short_id, *self.aliases)
 
+    def addressee(self) -> str:
+        """The label a delivered message names as its addressee (#40); "" while unnamed."""
+        label = self.label()
+        return "" if label == self.UNNAMED else label
+
 
 def _locked(method):
     """Run a registry method under the registry lock (see ConversationRegistry)."""

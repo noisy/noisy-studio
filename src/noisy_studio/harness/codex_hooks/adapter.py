@@ -151,5 +151,5 @@ class CodexHooks:
             participant=participant,
         )
 
-    def deliver(self, messages: list[str], moment: Moment) -> Delivery:
-        return hook_delivery(messages, moment)
+    def deliver(self, messages: list[str], moment: Moment, addressee: str = "") -> Delivery:
+        return hook_delivery(messages, moment, addressee)

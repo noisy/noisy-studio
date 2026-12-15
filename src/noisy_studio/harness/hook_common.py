@@ -13,6 +13,7 @@ import re
 
 from noisy_studio.harness import message_parts
 from noisy_studio.harness.base import Delivery, Moment
+from noisy_studio.harness.voice_tag import voice_tag
 
 # Canonical Studio tools, including dev and plugin-namespaced registrations.
 IDENTITY_TOOLS = re.compile(
@@ -69,21 +70,24 @@ def activity_line(payload: dict) -> str:
     return tool
 
 
-def hook_delivery(messages: list[str], moment: Moment) -> Delivery:
-    """The hook output contract shared by Claude Code and Codex."""
+def hook_delivery(messages: list[str], moment: Moment, addressee: str = "") -> Delivery:
+    """The hook output contract shared by Claude Code and Codex.
+
+    ``addressee`` is the label of the conversation the user spoke to (#40)."""
     spoken = " ".join(m.strip() for m in messages if m and m.strip())
     system_message = f"🎙️ Voice: „{spoken}”"
     continues = message_parts.awaits_final(messages)
+    tag = voice_tag(addressee)
     if moment == "wake":
         instruction = PART_WAKE_INSTRUCTION if continues else WAKE_INSTRUCTION
         return Delivery(
-            context=f"[VOICE] The user said (spoken): {spoken}\n{instruction}",
+            context=f"{tag} The user said (spoken): {spoken}\n{instruction}",
             system_message=system_message,
             exit_code=2,
         )
     return Delivery(
         context=(
-            f"[VOICE] The user just said (spoken, while you work): {spoken}\n"
+            f"{tag} The user just said (spoken, while you work): {spoken}\n"
             f"{PART_MID_TURN_INSTRUCTION if continues else MID_TURN_INSTRUCTION}"
         ),
         system_message=system_message,

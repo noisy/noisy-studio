@@ -24,6 +24,7 @@ from noisy_studio.listener import live_sessions, pricing, speech, unfinished_par
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import ListenerState, voice_gender
+from noisy_studio.listener.scratch import scratch
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
 
@@ -1315,7 +1316,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 self._handle_speak()
             elif self.path == "/abort-recording":
                 # Scratch-my-words: kill the utterance in progress (any mode).
-                state.request_recording_abort("discard request")
+                scratch(state, "discard request")
                 self._respond({"requested": True})
             elif self.path == "/shutdown":
                 self._respond(*schedule_shutdown(state, self._read_json_body()))

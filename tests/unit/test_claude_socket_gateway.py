@@ -75,6 +75,22 @@ def test_daemon_restart_requires_registration_and_never_replays_written_speech(t
     assert (len(restored.snapshot_transcripts()), restored.cancel_transcript(utterance)) == (1, False)
 
 
+def test_the_inbox_message_names_the_titled_conversation_it_was_spoken_to(tmp_path):
+    state = ListenerState()
+    state.conversations = ConversationRegistry(path=tmp_path / 'conversations.json')
+    register(state, tmp_path / 'inbox', session_title='Fix the login bug')
+    implementation = state.conversations.providers.get('claude')._implementation
+    implementation._send = Mock(return_value=WriteResult('sent', 'unconfirmed'))
+    implementation._clock = lambda: 10**12
+    state.add_transcript('ship it', state.create_utterance('user', 'transcribing', agent=SESSION))
+
+    implementation.flush(state.record_delivery, state.reserve_speech)
+
+    assert implementation._send.call_args.args[1].split('\n')[:2] == [
+        '[VOICE · Noisy Studio transcript · to Fix the login bug]', 'ship it',
+    ]
+
+
 @pytest.mark.parametrize('expire', [False, True], ids=['sent', 'unknown'])
 def test_deliberate_hook_rollback_preserves_identity_and_holds_unconfirmed_speech(tmp_path, monkeypatch, expire):
     state = ListenerState()

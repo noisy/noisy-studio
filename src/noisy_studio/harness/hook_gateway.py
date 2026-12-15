@@ -163,7 +163,7 @@ def _render_for(state: ListenerState, key: str, messages: list[str], moment: str
         adapter = _adapter(conversation.harness)
     except KeyError:
         return None
-    delivery = adapter.deliver(messages, moment)  # type: ignore[arg-type]
+    delivery = adapter.deliver(messages, moment, conversation.addressee())  # type: ignore[arg-type]
     return {
         "context": delivery.context,
         "system_message": delivery.system_message,

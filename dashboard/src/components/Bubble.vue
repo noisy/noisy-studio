@@ -62,6 +62,15 @@ const props = withDefaults(
 
 defineEmits<{ replay: []; cancel: []; pause: []; skip: [] }>();
 
+/* The ✕ has one fixed slot, just left of the time (#27): it never slides
+   while the status label changes under it (RECORDING → TRANSCRIBING →
+   AWAITING), the time stays flush right with or without it, and its hit
+   area overlaps the header row instead of growing it. Nothing is reserved
+   at rest: a delivered card has no slot. */
+const CANCEL_SLOT_PX = 28;
+const HEADER_ROW_PX = 18;
+const geometry = { "--cancel-slot": `${CANCEL_SLOT_PX}px`, "--head-row": `${HEADER_ROW_PX}px` };
+
 /* Markup is parsed into tokens and rendered as text nodes - never v-html.
    Bubbles carry chat messages from strangers. */
 const blocks = computed(() => parseBlocks(props.text ?? ""));
@@ -73,7 +82,7 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
 </script>
 
 <template>
-  <div class="msg" :class="[`side-${side}`, `accent-${accent}`, `variant-${variant}`, `tint-${tint}`, { withportrait: !!voice, compact }]">
+  <div class="msg" :class="[`side-${side}`, `accent-${accent}`, `variant-${variant}`, `tint-${tint}`, { withportrait: !!voice, compact }]" :style="geometry">
     <VoiceAvatar v-if="voice" class="portrait" :voice="voice" />
     <div class="mbody">
     <div v-if="!compact" class="mhead">
@@ -102,13 +111,15 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
           @click="$emit('skip')"
         >⏭</button>
       </template>
-      <button
-        v-if="cancelable"
-        class="cancel"
-        title="Recall this message before the agent reads it"
-        @click="$emit('cancel')"
-      >✕</button>
       <span v-if="live" class="livebars"><i /><i /><i /><i /><i /></span>
+      <span v-if="cancelable" class="cancelslot">
+        <button
+          class="cancel"
+          title="Cancel this message: the agent never gets it"
+          aria-label="Cancel this message"
+          @click="$emit('cancel')"
+        >✕</button>
+      </span>
       <span class="tm" :title="timeTitle || undefined">{{ time }}</span>
     </div>
     <div v-if="compact" class="compact-label"><span>{{ who || (side === 'left' ? 'You' : 'Agent') }}</span><span v-if="statusLabel && statusKind !== 'done'" class="st" :class="statusKind">{{ statusLabel }}</span></div>
@@ -189,6 +200,10 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
 .replay:hover, .cancel:hover { color:var(--ink); background:var(--surface-hover); border-color:var(--line-strong); }
 .replay.playing { color:var(--amber); }
 .replay.skip:hover, .cancel:hover { color:var(--red); }
+/* The slot takes the free space, so the time after it keeps its flush-right place. */
+.cancelslot { flex:none; margin-left:auto; display:inline-flex; align-items:center; justify-content:center; width:var(--cancel-slot); height:var(--head-row); }
+.cancelslot + .tm { margin-left:0; }
+.cancel { width:var(--cancel-slot); height:var(--cancel-slot); min-height:0; padding:0; margin-block:calc((var(--head-row) - var(--cancel-slot)) / 2); }
 .tm { margin-left:auto; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .delivery-notice { border:1px solid color-mix(in srgb, var(--warning) 65%, transparent); border-left:3px solid var(--warning); background:color-mix(in srgb, var(--warning) 6%, transparent); border-radius:6px; padding:10px 12px; margin:8px 0 12px; color:var(--ink); font:13px/1.5 var(--sans); overflow-wrap:anywhere; }
 .txt { font:14px/1.65 var(--sans); color:var(--ink); overflow-wrap:anywhere; }
