@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from noisy_studio.listener import daemon
-from noisy_studio.listener.http_api import DAEMON_VERSION
+from noisy_studio.version import DAEMON_VERSION, display_version
 
 
 def test_version_flag_prints_the_version_and_never_opens_audio(monkeypatch, capsys):
@@ -15,8 +15,6 @@ def test_version_flag_prints_the_version_and_never_opens_audio(monkeypatch, caps
 
 
 def test_display_version_speaks_the_tag_dialect():
-    from noisy_studio.listener.http_api import display_version
-
     assert display_version("3.0.0a4") == "3.0.0-alpha.4"
     assert display_version("3.1.0b2") == "3.1.0-beta.2"
     assert display_version("3.1.0rc1") == "3.1.0-rc.1"

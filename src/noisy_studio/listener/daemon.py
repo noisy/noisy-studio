@@ -24,7 +24,6 @@ import json
 
 from noisy_studio.listener.http_api import (
     CHARACTER_FILE,
-    DAEMON_VERSION,
     VOICE_CLAIMS_FILE,
     DEFAULT_PORT,
     PORT_ENV_VAR,
@@ -40,6 +39,7 @@ from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.state_stream import start_state_stream
 from noisy_studio.listener.vad import VadConfig
+from noisy_studio.version import DAEMON_VERSION
 
 STT_LANGUAGE_ENV_VAR = "NOISY_STUDIO_STT_LANGUAGE"
 MODE_ENV_VAR = "NOISY_STUDIO_MODE"

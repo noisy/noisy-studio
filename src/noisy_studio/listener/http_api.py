@@ -3,7 +3,6 @@
 import dataclasses
 import json
 import math
-import re
 import os
 import subprocess
 import sys
@@ -26,27 +25,7 @@ from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import ListenerState, voice_gender
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
-
-_PRERELEASE_WORDS = {"a": "alpha", "b": "beta", "rc": "rc"}
-
-
-def display_version(metadata_version: str) -> str:
-    """Package metadata is PEP 440-normalised ("3.0.0a4"); the tag, the
-    plugin manifest and the UI build all say "3.0.0-alpha.4". The badge
-    compares strings, so the daemon must speak the same dialect (#100)."""
-    match = re.fullmatch(r"(\d+\.\d+\.\d+)(a|b|rc)(\d+)", metadata_version)
-    if not match:
-        return metadata_version
-    base, word, number = match.groups()
-    return f"{base}-{_PRERELEASE_WORDS[word]}.{number}"
-
-
-try:
-    from importlib.metadata import version as _pkg_version
-
-    DAEMON_VERSION = display_version(_pkg_version("noisy-studio"))
-except Exception:  # editable installs before metadata exists
-    DAEMON_VERSION = "dev"
+from noisy_studio.version import DAEMON_VERSION
 
 # Where releases are announced: the version field of the plugin manifest on
 # main — updated by scripts/bump_version.py the moment a release lands.
