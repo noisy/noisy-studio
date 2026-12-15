@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 import httpx
 import numpy as np
@@ -36,8 +37,10 @@ from noisy_studio.listener.http_api import (
     wake_snoozed,
 )
 from noisy_studio.listener.identity import canonical_identity, is_transcript_path
+from noisy_studio.listener.log import log as _log
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
+from noisy_studio.listener.microphone_input import MicrophoneInput, OpenedInput
 from noisy_studio.listener.state_stream import start_state_stream
 from noisy_studio.listener.vad import VadConfig
 
@@ -200,10 +203,6 @@ def _poll_credits(state: ListenerState) -> None:
         threading.Event().wait(CREDITS_POLL_SECONDS)
 
 
-def _log(message: str) -> None:
-    print(message, flush=True)
-
-
 UTTERANCE_AUDIO_DIR = CONFIG_DIR / "utterance_audio"
 UTTERANCE_AUDIO_KEEP = 200
 
@@ -221,19 +220,25 @@ def _archive_utterance_audio(utterance_id: int, wav_bytes: bytes) -> None:
         pass  # archiving is best-effort; transcription must not suffer
 
 
-def _open_input_stream(state, config, on_audio, *, history: MicrophoneHistory):
-    wanted = state.input_device
-    stream, opened = _open_selected_input_stream(state, config, on_audio, wanted=wanted)
-    state.set_active_input_device(opened)
-    effective = opened or 'system default'
+def _open_input_stream(state, config, on_audio, wanted: str) -> OpenedInput:
+    """Open the wanted microphone or its stand-in. This runs on a guard's
+    worker thread, maybe after the capture loop stopped waiting for it, so it
+    does not say which microphone is in use; _use_input does."""
+    stream, device = _open_selected_input_stream(state, config, on_audio, wanted=wanted)
+    hardware = device or 'system default'
     if stream is not None:
         try:
-            effective = str(sd.query_devices(stream.device, 'input')['name'])
+            hardware = str(sd.query_devices(stream.device, 'input')['name'])
         except (AttributeError, KeyError, TypeError, ValueError, sd.PortAudioError):
             pass  # Keep the known selection if device metadata is unavailable.
-    if stream is not None:
-        history.record(effective, opened, wanted)
-    return stream, opened
+    return OpenedInput(stream, device, wanted, hardware)
+
+
+def _use_input(state: ListenerState, history: MicrophoneHistory, current: OpenedInput | None) -> None:
+    """Publish what the capture loop listens to now; None is no microphone."""
+    state.set_active_input_device(current.device if current is not None else "")
+    if current is not None:
+        history.record(current.hardware, current.device, current.wanted)
 
 
 def _open_selected_input_stream(
@@ -254,6 +259,7 @@ def _open_selected_input_stream(
     selected = state.input_device if wanted is None else wanted
     options = {"device": selected} if selected else {}
     input_stream = None
+    started = time.monotonic()
     try:
         input_stream = sd.InputStream(
             samplerate=config.sample_rate,
@@ -267,15 +273,16 @@ def _open_selected_input_stream(
     except (sd.PortAudioError, ValueError) as error:
         if input_stream is not None:
             input_stream.close()
+        seconds = time.monotonic() - started
         if not selected:
-            _log(f"[mic] no native microphone available ({error}) — will retry")
+            _log(f"[mic] no native microphone available after {seconds:.1f} s ({error}) — will retry")
             state.add_event("mic_error", "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
             return None, ""
-        _log(f"[mic] cannot open '{selected}': {error} — using system default for now, will retry")
+        _log(f"[mic] cannot open '{selected}' after {seconds:.1f} s: {error} — using system default for now, will retry")
         state.add_event("mic_error", f"cannot open '{selected}' — system default for now, retrying")
         stream, opened = _open_selected_input_stream(state, config, on_audio, wanted="")
         return stream, opened
-    _log(f"[mic] listening on {selected or 'system default'}")
+    _log(f"[mic] listening on {selected or 'system default'} — opened after {time.monotonic() - started:.1f} s")
     return input_stream, selected
 
 
@@ -550,24 +557,67 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     _log("Endpoints: GET /drain /status, POST /speak /pause /resume. Ctrl+C to stop.")
 
     microphone_history = MicrophoneHistory(state, CONFIG_DIR / "microphone-state.json")
-    active_input, active_device = _open_input_stream(state, config, on_audio, history=microphone_history)
+    audio_calls = AudioCallGuard(_log)
+    mic = MicrophoneInput(
+        audio_calls, _log,
+        open_input=lambda wanted: _open_input_stream(state, config, on_audio, wanted),
+        close_stream=_close_input_stream,
+    )
     wanted_device = state.input_device  # the pick we last acted on
     last_pick_retry = time.monotonic()
-    audio_calls = AudioCallGuard(_log)
     stall_streak = 0  # consecutive reopens that never produced a frame
+    mic_failing = False  # a mic_error was reported and the pick has not been heard since
+
+    def input_changed() -> None:
+        nonlocal last_pick_retry
+        _use_input(state, microphone_history, mic.current)
+        last_pick_retry = time.monotonic()
+        frames.restart()
+
+    def audio_system_not_responding() -> None:
+        state.add_event(
+            "mic_error",
+            "The audio system is not responding; Noisy Studio keeps retrying. "
+            "Restart the app if the microphone does not come back.",
+        )
+
+    def open_input() -> None:
+        nonlocal wanted_device, mic_failing
+        wanted_device = state.input_device
+        answered = mic.open(wanted_device)
+        input_changed()
+        if mic.current is None or mic.device != wanted_device:
+            mic_failing = True
+        if not answered:
+            audio_system_not_responding()
+
+    def adopt_late_input() -> bool:
+        nonlocal wanted_device
+        if not mic.adopt_late(state.input_device):
+            return False
+        wanted_device = mic.current.wanted
+        input_changed()
+        state.add_event("mic", "input opened late")
+        return True
+
     try:
+        open_input()
         try:
             def reopen_input(reason: str, kind: str = "mic") -> None:
-                nonlocal active_input, active_device, wanted_device, last_pick_retry
+                nonlocal last_pick_retry, mic_failing
+                if audio_calls.wedged:
+                    # Never touch PortAudio under a call still stuck in it.
+                    _log(f"[mic] {reason} — still waiting for the audio system")
+                    audio_system_not_responding()
+                    last_pick_retry = time.monotonic()
+                    return
+                if adopt_late_input():
+                    return  # it came back since the loop last looked
                 _log(f"[mic] {reason} — reopening input stream")
                 state.add_event(kind, f"input reopened: {reason}")
+                mic_failing = mic_failing or kind == "mic_error"
                 capture.reset_input()
-                released = True
-                if active_input is not None:  # No stream while native hardware is unavailable
-                    old_input, active_input = active_input, None
-                    released, _ = audio_calls.run(
-                        "closing the old input stream", lambda: _close_input_stream(old_input)
-                    )
+                released = mic.close()
                 # PortAudio enumerates devices ONCE per initialization, so a
                 # microphone plugged in after daemon start is invisible to
                 # this process even though /devices (a fresh subprocess)
@@ -592,39 +642,30 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                             _log("[mic] PortAudio reinitialized - device table refreshed")
                     except Exception as error:  # noqa: BLE001 - keep the old instance
                         _log(f"[mic] PortAudio reinit skipped: {error}")
-                opened, result = audio_calls.run(
-                    "opening the input stream",
-                    lambda: _open_input_stream(state, config, on_audio, history=microphone_history),
-                    on_late_result=lambda late: _close_input_stream(late[0]),
-                )
-                if opened and result is not None:
-                    active_input, active_device = result
-                else:
-                    active_input, active_device = None, ""
-                    state.add_event(
-                        "mic_error",
-                        "The audio system is not responding; Noisy Studio keeps retrying. "
-                        "Restart the app if the microphone does not come back.",
-                    )
-                wanted_device = state.input_device
-                last_pick_retry = time.monotonic()
-                frames.restart()
+                open_input()
 
             while True:
+                frame, frame_gap = None, 0.0
                 try:
                     frame, frame_gap = frames.get(timeout=FRAME_WAIT_SECONDS)
                 except queue.Empty:
-                    if state.input_device != wanted_device:
+                    pass
+                if adopt_late_input():
+                    continue  # this frame's gap spans the whole wait for the stream
+                if frame is None or mic.current is None:
+                    # Nothing to listen to; a frame can still come from a
+                    # stream that is opening late or being closed.
+                    if state.input_device != wanted_device and not audio_calls.wedged:
                         stall_streak = 0
                         reopen_input("input device switched")
                     elif time.monotonic() - last_pick_retry >= stall_retry_seconds(
-                        stall_streak, FRAME_WAIT_SECONDS if active_input is not None else PICK_RETRY_SECONDS
+                        stall_streak, FRAME_WAIT_SECONDS if mic.current is not None else PICK_RETRY_SECONDS
                     ):
                         # No frames at all - the fallback is as dead as the
                         # pick. Every reopen also retries the pick, so one
                         # branch covers both, backing off while nothing works.
                         stall_streak += 1
-                        reason = "no audio frames (stream stalled)" if active_input is not None else "no input stream"
+                        reason = "no audio frames (stream stalled)" if mic.current is not None else "no input stream"
                         suffix = f", attempt {stall_streak}" if stall_streak > 1 else ""
                         reopen_input(f"{reason}{suffix}", kind="mic_error")
                     continue
@@ -634,7 +675,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                     reopen_input("microphone switched")
                     continue  # this frame may still be the old stream's
                 if (
-                    active_device != state.input_device
+                    mic.device != state.input_device
                     and now - last_pick_retry >= PICK_RETRY_SECONDS
                     and not capture.is_recording
                 ):
@@ -650,17 +691,22 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                 if frame_gap > AUDIO_GAP_REOPEN_SECONDS:
                     reopen_input(f"{frame_gap:.0f}s audio gap (sleep/device change?)")
                     continue
+                if mic_failing and mic.device == state.input_device:
+                    # Audio, not an open stream, is the proof: a stalled one
+                    # opens fine. A stand-in leaves the warning standing.
+                    mic_failing = False
+                    state.add_event("mic_recovered", f"listening on {mic.device or 'system default'} again")
                 capture.feed(frame, now)
         except KeyboardInterrupt:
-            _log("\nnoisy-studio-listener: stopping")
+            _log("noisy-studio-listener: stopping")
         finally:
             state.speech.close_admission()
             _save_history(state)
             server.shutdown()
             stt_executor.shutdown(wait=False)
     finally:
-        if active_input is not None:
-            AudioCallGuard(_log).run("closing the input stream", lambda: _close_input_stream(active_input))
+        for stream in mic.retire():
+            AudioCallGuard(_log).run("closing the input stream", partial(_close_input_stream, stream))
 
 
 def main() -> None:

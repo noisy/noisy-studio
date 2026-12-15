@@ -385,7 +385,7 @@ class NoHotkeys:
 
 
 daemon.HISTORY_SAVE_SECONDS = 3600
-daemon._open_input_stream = lambda *_args, **_kwargs: (None, "")
+daemon._open_input_stream = lambda _state, _config, _on_audio, wanted: daemon.OpenedInput(None, "", wanted, "")
 daemon._reinitialize_portaudio = lambda: None
 hotkey.HotkeyListener = NoHotkeys
 speech._prepare_audio = lambda *_args: threading.Event().wait()

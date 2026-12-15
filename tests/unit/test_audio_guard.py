@@ -48,6 +48,27 @@ def test_a_stuck_call_is_abandoned_and_blocks_further_calls_until_it_returns():
     assert any('finally returned' in m for m in logs)
 
 
+def test_an_abandoned_call_reports_how_long_it_really_took_even_when_noticed_much_later():
+    logs = []
+    release = threading.Event()
+    clock = FakeClock()
+    guard = AudioCallGuard(logs.append, timeout=0.05, clock=clock)
+
+    def slow_open():
+        release.wait(5)
+        clock.now += 8.2
+
+    guard.run('opening the input stream', slow_open)
+    release.set()
+    for worker in threading.enumerate():
+        if worker.name.startswith('audio-call'):
+            worker.join(5)
+    clock.now += 60.0
+
+    assert not guard.wedged
+    assert logs[-1] == '[mic] opening the input stream finally returned after 8.2 s — audio calls resume'
+
+
 def test_silent_reopens_back_off_instead_of_spinning():
     waits = [stall_retry_seconds(streak, base=2.0) for streak in range(8)]
     assert waits[0] == 2.0  # a fresh stall is still caught quickly

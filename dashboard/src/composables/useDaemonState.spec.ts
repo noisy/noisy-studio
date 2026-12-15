@@ -189,6 +189,33 @@ describe("useDaemonState", () => {
     unmount();
   });
 
+  it("withdraws the microphone's warnings, and only those, once it is heard again", async () => {
+    const events = [
+      { seq: 1, ts: 1, kind: "mic_error", detail: "No audio frames" },
+      { seq: 2, ts: 2, kind: "stt_error", detail: "HTTP 500" },
+      { seq: 3, ts: 3, kind: "mic_error", detail: "The audio system is not responding" },
+      { seq: 4, ts: 4, kind: "mic_recovered", detail: "listening on Headset again" },
+    ];
+    const later = { seq: 5, ts: 5, kind: "mic_error", detail: "No audio frames" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.startsWith("/status")) return jsonResponse(STATUS);
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [] });
+      if (url.startsWith("/events")) {
+        const since = Number(new URL(url, "http://localhost").searchParams.get("since"));
+        return jsonResponse({ events: events.filter(event => event.seq > since) });
+      }
+      return jsonResponse({ character: {} });
+    }));
+    const { state, unmount } = mountComposable();
+    await flush();
+    expect(state.errors.value.map(e => e.seq)).toEqual([2]);
+    events.push(later);
+    await vi.advanceTimersByTimeAsync(400);
+    await flush();
+    expect(state.errors.value.map(e => e.seq)).toEqual([2, 5]);
+    unmount();
+  });
+
   it("clears displayed warnings without replaying them and displays new failures", async () => {
     const first = { seq: 1, ts: 1, kind: "voice_identity_error", detail: "Missing session" };
     const second = { seq: 2, ts: 2, kind: "voice_identity_error", detail: "Missing session again" };

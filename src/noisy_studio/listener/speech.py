@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from noisy_studio import playback, providers, tts
 from noisy_studio.listener import audio_cache
+from noisy_studio.listener.log import log as _log
 from noisy_studio.listener.state import HANDED_TO_REALTIME, ListenerState
 
 # A reasoning-model answer handed to its real-time session, until the real-time
@@ -242,10 +243,6 @@ def resolve_options(
     language = state.language or os.environ.get(DEFAULT_LANGUAGE_ENV_VAR) or "auto"
     speed = float(character.get("speed") or 1.0)
     return voice, language, speed
-
-
-def _log(message: str) -> None:
-    print(message, flush=True)
 
 
 # Failures deterministic for this text/config — the same retry WILL fail.

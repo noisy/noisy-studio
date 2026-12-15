@@ -10,6 +10,7 @@ import numpy as np
 from noisy_studio import providers
 from noisy_studio.harness import message_parts
 from noisy_studio.listener import stt
+from noisy_studio.listener.log import log as _log
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.turn_machine import FrameRoute, MicState, TurnAction, frame_route, turn_step, uses_ptt
 from noisy_studio.listener.vad import UtteranceSegmenter, VadConfig
@@ -25,10 +26,6 @@ PTT_NEVER_CLOSE_MS = 10**9
 RECOGNITION_READY_CHECK_SECONDS = 2.0
 # A live STT send that blocks this long is logged: the network is stalling.
 SLOW_SEND_LOG_SECONDS = 1.0
-
-
-def _log(message: str) -> None:
-    print(message, flush=True)
 
 
 class NativeCapture:
