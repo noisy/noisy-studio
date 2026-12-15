@@ -45,7 +45,7 @@ Siedem obszarów z 14 grudnia wdrożono w 20 PR-ach (#178–#213, +5606 / −182
 | 4. Statusy | #184, #200 | `statusContract.spec.ts`, `tests/fixtures/utterance-status.json`, `test_history.py:152` | #215: sprzeczny `replay_coded_text` |
 | 5. Ustawienia i zapis | #186, #188, #202 | `test_settings_update.py:39`, `test_history_recovery.py` | #215, #217, #218 |
 | 6. Usługi i UI | #190–#197, #204, #209 | `test_audio_runtime.py:14` i `:71`, `usePushToTalk.spec.ts` | #208, #214; `state.py` urósł |
-| 7. Strumień | #211, #213 | `test_state_stream.py:243`, `test_state_stream_clients.py:58` i `:87` | #216; bench jest nieaktualny |
+| 7. Strumień | #211, #213 | `test_state_stream.py:243`, `test_state_stream_clients.py:58` i `:87` | #216; bench i dwa testy poprawione 15 grudnia (teza 8) |
 
 Rozmiary przed audytem (`c7a2796`) i dziś:
 
@@ -144,7 +144,7 @@ W tym samym kroku warto domknąć punkt z #215: testy blokujące mają padać z 
 | `/diagnose` | test każdego wywołania providera na żądanie | nie mierzy opóźnień w rozmowie |
 | Audyt przejść (`useDaemonState.ts:126-141`) | niedozwolona zmiana statusu trafia na pasek błędów | żyje tylko w pamięci okna; nie jest liczona ani zapisywana |
 | `tools/bench_voice.py` | czasy STT i TTS, zimne i ciepłe | uruchamiany ręcznie |
-| `tools/bench_state_stream.py` | czas budowy stanu i blokady | nie modeluje writera per klient (#216) |
+| `tools/bench_state_stream.py` | czas taktu i dostarczenia przez writer per klient, także przy zablokowanym kliencie (od 15 grudnia) | uruchamiany ręcznie |
 | Powtórka offline (#190, `tests/unit/capture/replay.py`) | deterministyczne tury z nagrań | sprawdza poprawność, nie czas ani jakość dźwięku |
 
 **Czego brakuje.**
