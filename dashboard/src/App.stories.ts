@@ -10,6 +10,18 @@ function story(scenario:Scenario):StoryObj {
   return {render:()=>{ resetScenario(scenario); return {components:{App},template:'<App />'}; }};
 }
 export const Conversation=story('conversation');
+// After blur, holding Space must not restart recording until a fresh press.
+// Spaces in the message field remain text input.
+export const PushToTalkAfterBlur: StoryObj = {
+  ...story('conversation'),
+  play: ({ canvasElement }) => {
+    const view = canvasElement.ownerDocument.defaultView!;
+    view.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    view.dispatchEvent(new Event('blur'));
+    view.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', repeat: true }));
+    view.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+  },
+};
 export const LocalSpeech=story('local-speech');
 export const Handover = story('handover');
 export const Recording=story('recording');

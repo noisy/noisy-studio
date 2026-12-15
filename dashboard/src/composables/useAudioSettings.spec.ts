@@ -8,14 +8,30 @@ vi.mock("../api/client", () => ({
 }));
 beforeEach(() => vi.clearAllMocks());
 
-it("preserves zero live silence and distinguishes playback speed from recognition mode", async () => {
+it.each([
+  ["microphone", "Mic 1", { input_device: "Mic 1" }],
+  ["language", "pl", { language: "pl" }],
+  ["turn", "ptt", { detection_mode: "ptt" }],
+  ["agent", "batch", { tts_mode: "batch" }],
+  ["speed", "1.25", { default_speed: 1.25 }],
+  ["length", "60000", { max_utterance_ms: 60000 }],
+  ["silence", "1200", { end_silence_ms: 1200 }],
+  ["liveSilence", "0", { realtime_end_silence_ms: 0 }],
+  ["sensitivity", "65", { mic_sensitivity: 65 }],
+  ["smart", "0.7", { smart_turn: 0.7 }],
+  ["liveIdle", "10", { realtime_idle_minutes: 10 }],
+  ["liveDelivery", "pauses", { realtime_delivery: "pauses" }],
+] as const)("maps %s to its typed setting", async (id, value, patch) => {
+  await useAudioSettings(ref(false), vi.fn()).changeAudio({ id, value });
+  expect(vi.mocked(setSettings).mock.calls).toEqual([[patch]]);
+});
+
+it("routes recognition and local cues outside the settings patch", async () => {
   const cues = ref(false);
   const { changeAudio } = useAudioSettings(cues, vi.fn());
-  await changeAudio({ id: "liveSilence", value: "0" });
-  await changeAudio({ id: "speed", value: "1.25" });
   await changeAudio({ id: "recognition", value: "live" });
   await changeAudio({ id: "cues", value: "on" });
-  expect(vi.mocked(setSettings).mock.calls).toEqual([[{ realtime_end_silence_ms: 0 }], [{ default_speed: 1.25 }]]);
+  expect(setSettings).not.toHaveBeenCalled();
   expect(setMode).toHaveBeenCalledWith("live");
   expect(cues.value).toBe(true);
 });
