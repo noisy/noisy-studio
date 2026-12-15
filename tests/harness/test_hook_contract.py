@@ -126,6 +126,18 @@ def test_6b_a_message_still_in_parts_holds_the_agent_until_its_final_part(named,
     assert ("wait for the final part" in holding, "wait for the final part" in answering) == (True, False)
 
 
+@pytest.mark.parametrize(("batch", "holds"), [
+    (["(part 1 of a longer message, continues) first half", "[PERSONA] Your voice is now female."], True),
+    (["(part 1 of a longer message, continues) first half", "(part 2, final) second half",
+      "[CHARACTER] Keep it short."], False),
+], ids=["a note after a continuing part", "a note after the final part"])
+def test_6c_a_daemon_note_in_the_batch_does_not_decide_whether_to_wait(named, batch, holds):
+    _, adapter = named
+
+    assert all(("wait for the final part" in adapter.deliver(batch, moment).context) == holds
+               for moment in ("wake", "mid_turn"))
+
+
 def test_7_speech_identity_comes_from_the_session_not_the_environment(named, monkeypatch):
     name, adapter = named
     monkeypatch.setenv("NOISY_STUDIO_AGENT_NAME", "forged")

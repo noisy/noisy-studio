@@ -73,7 +73,7 @@ def hook_delivery(messages: list[str], moment: Moment) -> Delivery:
     """The hook output contract shared by Claude Code and Codex."""
     spoken = " ".join(m.strip() for m in messages if m and m.strip())
     system_message = f"🎙️ Voice: „{spoken}”"
-    continues = bool(messages) and message_parts.continues(messages[-1].strip())
+    continues = message_parts.awaits_final(messages)
     if moment == "wake":
         instruction = PART_WAKE_INSTRUCTION if continues else WAKE_INSTRUCTION
         return Delivery(

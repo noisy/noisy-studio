@@ -10,6 +10,7 @@ A message in one part carries no marker: it reads exactly as before.
 import re
 
 _CONTINUES = re.compile(r"\(part \d+ of a longer message, continues\)")
+_MARKED = re.compile(r"\(part \d+(?: of a longer message, continues|, final)\)")
 
 
 def marker(part: int, final: bool) -> str:
@@ -30,6 +31,16 @@ def delivered_text(text: str, card: dict | None) -> str:
 def continues(text: str) -> bool:
     """Does this delivered text promise more of the same message?"""
     return bool(_CONTINUES.match(text))
+
+
+def awaits_final(texts: list[str]) -> bool:
+    """Does this batch leave a long message unfinished? The last text that
+    is a part decides: a daemon note queued between two parts ([PERSONA],
+    a summary request) carries no marker and changes nothing."""
+    for text in reversed(texts):
+        if _MARKED.match(text.strip()):
+            return continues(text.strip())
+    return False
 
 
 def closing_note(part: int, why: str) -> str:
