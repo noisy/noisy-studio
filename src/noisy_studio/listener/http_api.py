@@ -1534,7 +1534,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 self._respond({"error": "text required"}, status=400)
                 return
             source_id = int(body.get("source_id", 0))
-            if source_id and speech.replay_in_flight(source_id):
+            if source_id and speech.replay_in_flight(state, source_id):
                 # This bubble is already queued/playing — repeated clicks
                 # must not stack replays (nor interrupt the one in flight),
                 # so bail BEFORE the interrupt below can do any damage.

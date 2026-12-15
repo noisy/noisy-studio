@@ -76,8 +76,9 @@ def test_the_routed_conversations_playing_clip_is_cut_and_kept_for_later(state):
     assert (state.stopped, state.utterances()[0]["status"]) == (1, f"unheard — {HANDED_TO_REALTIME}")
 
 
-def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state, monkeypatch):
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state, monkeypatch, request):
+    state.speech.cache = audio_cache.AudioCache(directory=None)
+    request.addfinalizer(state.shutdown_speech)
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
     played = []
 
@@ -103,8 +104,9 @@ def test_speech_relayed_to_a_live_session_waits_for_it_instead_of_playing(state,
     ("role", "speaker"),
     [pytest.param("daemon", None, id="noisy studio itself"), pytest.param("claude", "researcher", id="a subagent")],
 )
-def test_only_the_agents_own_speech_goes_to_its_live_session(state, monkeypatch, role, speaker):
-    monkeypatch.setattr(speech, "_audio_cache", audio_cache.AudioCache(directory=None))
+def test_only_the_agents_own_speech_goes_to_its_live_session(state, monkeypatch, role, speaker, request):
+    state.speech.cache = audio_cache.AudioCache(directory=None)
+    request.addfinalizer(state.shutdown_speech)
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
 
     async def fake_synthesize(text, voice, language, speed):

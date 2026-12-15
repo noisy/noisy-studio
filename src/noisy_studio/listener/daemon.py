@@ -558,7 +558,7 @@ def run(config: VadConfig | None = None) -> None:
             _save_history(state)
             server.shutdown()
             stt_executor.shutdown(wait=False)
-            speech.shutdown()
+            state.shutdown_speech()
     finally:
         if active_input is not None:
             AudioCallGuard(_log).run("closing the input stream", lambda: _close_input_stream(active_input))

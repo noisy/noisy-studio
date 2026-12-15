@@ -174,6 +174,8 @@ class ListenerState:
         # Signals every change to the recording/paused/muted flags, so
         # waiters (the playback gate) block on a condition instead of polling.
         self._turn_cond = threading.Condition(self._lock)
+        from noisy_studio.listener.speech_runtime import SpeechRuntime
+        self.speech = SpeechRuntime()
         self._transcripts: list[Transcript] = []
         # Notes for an agent that ride along at the end of the next message
         # it receives - never a message (or a wake) of their own; keyed, so the
@@ -2179,6 +2181,12 @@ class ListenerState:
             "wait_s": wait_s,
         }
 
+    def shutdown_speech(self) -> None:
+        self.speech.close()
+        with self._turn_cond:
+            self._turn_cond.notify_all()
+        self.speech.join()
+
     def wait_for_user_silence(
         self, grace_s: float = 0.0, *, on_ready: Callable[[], int] | None = None,
         playback_id: int | None = None,
@@ -2192,6 +2200,8 @@ class ListenerState:
         """
         with self._turn_cond:
             while True:
+                if playback_id is not None and self.speech.closed:
+                    return None
                 wait_s = self._user_turn_status_locked(grace_s)["wait_s"]
                 if wait_s == 0:
                     # Capture the playback cancellation token before a new

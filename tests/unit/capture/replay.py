@@ -126,7 +126,6 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(dictation, "Dictation", Mock(return_value=replay.dictation))
     monkeypatch.setattr(daemon.live_sessions, "MANAGER", replay.realtime)
     monkeypatch.setattr(playback, "prepare_stop_all_players", lambda: replay.stop_playback)
-    monkeypatch.setattr(daemon.speech, "shutdown", Mock())  # shared across tests
     monkeypatch.setattr(daemon.speech, "submit", replay.submit_speech)
     monkeypatch.setattr(daemon, "_reinitialize_portaudio", Mock())
     guard = Mock()
