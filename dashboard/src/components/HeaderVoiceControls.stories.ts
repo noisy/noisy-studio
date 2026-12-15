@@ -99,13 +99,15 @@ export const PinnedNarrow: StoryObj = {
 };
 
 const MODE_ROWS: { caption: string; patch: Partial<DaemonStatus> }[] = [
-  { caption: "Focus · the pins are kept, dimmed and inert", patch: { listening_mode: "focus", active_agent: "ci" } },
+  { caption: "Focus · nothing pinned: a plain segment, as wide as its neighbours", patch: { listening_mode: "focus", pinned_agents: [], active_agent: "ci" } },
+  { caption: "Focus · the pins are kept, dimmed and inert (no +, no dashed badge)", patch: { listening_mode: "focus", active_agent: "ci" } },
   { caption: "Pinned · two pinned, the mic on one of them", patch: {} },
   { caption: "Pinned · the mic on a conversation that is not pinned", patch: { active_agent: "ci" } },
   { caption: "Pinned · nothing pinned", patch: { pinned_agents: [], active_agent: "ci" } },
   { caption: "Pinned · a pinned conversation muted by hand (red, silent in every mode)", patch: { muted_agents: ["limits"] } },
   { caption: "Pinned · more pins than slots", patch: { pinned_agents: ["limits", "docs", "export", "ci", "release"] } },
-  { caption: "ADHD · the pins are kept, dimmed and inert", patch: { listening_mode: "adhd", active_agent: "ci" } },
+  { caption: "ADHD · the pins are kept, dimmed and inert (no +, no dashed badge)", patch: { listening_mode: "adhd", active_agent: "ci" } },
+  { caption: "ADHD · nothing pinned: a plain segment", patch: { listening_mode: "adhd", pinned_agents: [], active_agent: "ci" } },
 ];
 
 /** The three modes on one set of pins. The middle segment hugs its content,

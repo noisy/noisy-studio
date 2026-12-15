@@ -25,11 +25,12 @@ export function pinnedAgents(status: DaemonStatus | null): string[] {
 }
 
 /** The conversation heard only because the mic is on it - the header's
- *  dashed badge. null when the mic's conversation is pinned, muted by hand
- *  or absent. Mode-blind: in Focus and ADHD the badge stays, dimmed. */
+ *  dashed badge. Pinned mode only: in Focus and ADHD it would say nothing
+ *  (and cost the header its width). null when the mic's conversation is
+ *  pinned, muted by hand or absent. */
 export function heardViaMicOnly(status: DaemonStatus | null): string | null {
   const mic = status?.active_agent;
-  if (!mic || !(mic in (status.agents ?? {}))) return null;
+  if (status?.listening_mode !== "pinned" || !mic || !(mic in (status.agents ?? {}))) return null;
   if (status.pinned_agents?.includes(mic) || status.muted_agents?.includes(mic)) return null;
   return mic;
 }

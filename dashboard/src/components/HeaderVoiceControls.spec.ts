@@ -194,14 +194,20 @@ describe("HeaderVoiceControls", () => {
       w.unmount();
     });
 
-    it.each(["focus", "adhd"] as const)("keeps the badges in %s, dimmed and inert, and a click on the segment picks Pinned", async (mode) => {
+    it.each(["focus", "adhd"] as const)("keeps only the pins in %s, dimmed and inert, and a click on the segment picks Pinned", async (mode) => {
       const w = header({ listening_mode: mode, active_agent: "ci" });
-      const look = [w.get(".pintrack").classes("off"), badges(w).length, w.find(".pinbadge.guest").exists(), w.find(".unpin").exists(), w.get(".pinadd").attributes("disabled") !== undefined];
+      const look = [w.get(".pintrack").classes("off"), badges(w).length, w.find(".pinbadge.guest").exists(), w.find(".unpin").exists(), w.find(".pinadd").exists()];
 
-      await w.get(".pinadd").trigger("click");
       await w.get(".pinseg").trigger("click");
 
-      expect([look, w.find(".pinpicker").exists(), w.emitted("listeningMode")]).toEqual([[true, 2, true, false, true], false, [["pinned"]]]);
+      expect([look, w.emitted("listeningMode")]).toEqual([[true, 2, false, false, false], [["pinned"]]]);
+      w.unmount();
+    });
+
+    it.each(["focus", "adhd"] as const)("with nothing pinned is a plain segment in %s, as wide as its neighbours", (mode) => {
+      const w = header({ listening_mode: mode, pinned_agents: [], active_agent: "ci" });
+
+      expect([segmentWidth(w), w.get(".pinseg").classes("bare"), w.findAll(".pinbadge, .pinadd").length]).toEqual([62, true, 0]);
       w.unmount();
     });
 

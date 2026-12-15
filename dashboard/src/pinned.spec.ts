@@ -28,7 +28,9 @@ describe("pinned", () => {
       heardViaMicOnly(status({ pinned_agents: ["a"] })),
       heardViaMicOnly(status({ muted_agents: ["a"] })),
       heardViaMicOnly(status({ active_agent: null })),
-    ]).toEqual(["a", null, null, null]);
+      heardViaMicOnly(status({ pinned_agents: ["b"], listening_mode: "focus" })),
+      heardViaMicOnly(status({ pinned_agents: ["b"], listening_mode: "adhd" })),
+    ]).toEqual(["a", null, null, null, null, null]);
   });
 
   it("caps the badges and never hides the mic's", () => {

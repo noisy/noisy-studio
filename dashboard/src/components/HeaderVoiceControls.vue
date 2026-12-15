@@ -26,8 +26,10 @@
 // The pinned conversations live INSIDE the middle segment (Lab/WhoYouHear,
 // E1), never right of ADHD: a badge each (✕ unpins), "+" (a picker of the
 // rest), and a dashed badge for the mic's conversation when it is not pinned
-// - heard via the mic, not pinned. In Focus and ADHD they stay, dimmed and
-// inert: the pins are kept, not heard.
+// - heard via the mic, not pinned. In Focus and ADHD only the pins stay,
+// dimmed and inert (kept, not heard); "+" and the dashed badge belong to
+// Pinned mode. With nothing to show the segment is a plain one, as wide as
+// Focus and ADHD, so a header without pins costs one segment and no more.
 //
 // The middle segment is as wide as its content (the owner's choice, an
 // explicit exception to the fixed-slot rule): its width is computed from the
@@ -123,10 +125,12 @@ const isMic = (name: string) => name === props.status?.active_agent;
 const isMuted = (name: string) => !!props.status?.muted_agents?.includes(name);
 // The track's width, from the geometry: animatable, and one place to tune.
 const pinTrackPx = computed(() => {
-  const cells = pins.value.shown.length + (pins.value.more.length ? 1 : 0) + 1; // + the "+"
-  return cells * PIN_BADGE_PX + (cells - 1) * PIN_GAP_PX + (guest.value ? PIN_DIVIDER_PX + PIN_BADGE_PX : 0);
+  const cells = pins.value.shown.length + (pins.value.more.length ? 1 : 0) + (pinLive.value ? 1 : 0); // "+" in Pinned mode
+  return cells * PIN_BADGE_PX + Math.max(0, cells - 1) * PIN_GAP_PX + (guest.value ? PIN_DIVIDER_PX + PIN_BADGE_PX : 0);
 });
-const pinSegmentPx = computed(() => PIN_NAME_PX + pinTrackPx.value + PIN_END_PX);
+// Nothing beside the name (Focus or ADHD, nothing pinned): a plain segment.
+const pinBare = computed(() => pinTrackPx.value === 0);
+const pinSegmentPx = computed(() => (pinBare.value ? MODE_SEGMENT_PX : PIN_NAME_PX + pinTrackPx.value + PIN_END_PX));
 const kept = computed(() => (listeningMode.value === "focus" ? "Focus" : "ADHD"));
 function badgeTitle(name: string) {
   const { label } = face(name);
@@ -134,8 +138,7 @@ function badgeTitle(name: string) {
   if (!pinLive.value) return `${label} - pinned, kept while ${kept.value} is on`;
   return isMic(name) ? `${label} - pinned, the mic is here` : `${label} - pinned`;
 }
-const guestTitle = (name: string) =>
-  pinLive.value ? `${face(name).label} - not pinned · heard via the mic` : `${face(name).label} - not pinned; the mic is here`;
+const guestTitle = (name: string) => `${face(name).label} - not pinned · heard via the mic`;
 
 // The "+" picker: an overlay of the conversations that are not pinned,
 // closed by a pick, Escape or a click anywhere else.
@@ -217,7 +220,7 @@ function onPointerUp() {
         <!-- The middle segment: its name is the mode button; the pinned
              conversations sit beside it. Off, a click anywhere on it picks
              the mode and the badges are inert. -->
-        <span class="pinseg" :class="{ on: pinLive, disabled: !status }" :style="{ width: pinSegmentPx + 'px' }" @click="status && pickListeningMode('pinned')">
+        <span class="pinseg" :class="{ on: pinLive, disabled: !status, bare: pinBare }" :style="{ width: pinSegmentPx + 'px' }" @click="status && pickListeningMode('pinned')">
           <button
             type="button" class="pinname" data-mode="pinned" :disabled="!status"
             :aria-pressed="pinLive" :title="MODE_HINTS.pinned" @click.stop="pickListeningMode('pinned')"
@@ -229,7 +232,7 @@ function onPointerUp() {
             </span>
             <span v-if="pins.more.length" class="pinbadge more" :title="pins.more.map((name) => face(name).label).join(', ')">+{{ pins.more.length }}</span>
             <button
-              type="button" class="pinadd" :disabled="!pinLive || !status" title="Pin a conversation" aria-label="Pin a conversation…"
+              v-if="pinLive" type="button" class="pinadd" :disabled="!status" title="Pin a conversation" aria-label="Pin a conversation…"
               aria-haspopup="menu" :aria-expanded="pickerOpen" @click.stop="togglePicker"
             >+</button>
             <template v-if="guest">
@@ -304,6 +307,7 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .pinseg { display:flex; align-items:center; overflow:hidden; cursor:pointer; transition:width var(--pin-resize) ease; }
 .pinseg.on, .pinseg.disabled { cursor:default; }
 .pinname { flex:none; align-self:stretch; width:var(--pin-name); padding:0 0 0 12px; box-sizing:border-box; font:inherit; color:inherit; text-align:left; background:none; border:0; cursor:inherit; }
+.pinseg.bare .pinname { width:100%; padding:0; text-align:center; }
 .pintrack { flex:none; display:flex; align-items:center; gap:var(--pin-gap); transition:width var(--pin-resize) ease; }
 /* Focus or ADHD: the pins are kept, not heard - dimmed and inert. */
 .pintrack.off { opacity:.35; pointer-events:none; }
