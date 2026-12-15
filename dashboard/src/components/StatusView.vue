@@ -23,12 +23,16 @@ interface RunResult {
   diff?: string;
   ms?: number;
 }
-type CellState = { running: boolean; result: RunResult | null };
+type CellState = { running: boolean; queued?: boolean; result: RunResult | null };
 
 const engine = ref("");
 const tests = ref<SpeechTest[]>([]);
 const cells = ref<Record<string, CellState>>({});
 const PIPELINES = ["batch", "live"] as const;
+// RUN ALL sends this many at once. Each run's time limit starts when it is
+// sent, and the browser holds only about six requests per host - firing
+// every run at once timed out the ones it held back, and starved /status.
+const RUN_ALL_AT_ONCE = 3;
 
 const key = (file: string, path: string) => `${file}|${path}`;
 
@@ -76,7 +80,6 @@ async function refresh() {
 onMounted(refresh);
 
 async function runOne(file: string, path: string) {
-  if (cell(file, path)?.running) return;
   cells.value[key(file, path)] = { running: true, result: null };
   let result: RunResult;
   try {
@@ -94,10 +97,16 @@ async function runOne(file: string, path: string) {
   cells.value[key(file, path)] = { running: false, result };
 }
 
-/** All recordings, both pipelines, at once - parallelism is the point. */
-function runAll() {
-  for (const t of tests.value)
-    for (const p of PIPELINES) void runOne(t.file, p);
+/** All recordings, both pipelines, a few at a time. Every cell is claimed
+ *  (queued) at the click, so a second RUN ALL cannot enqueue it twice. */
+async function runAll() {
+  const queue = tests.value.flatMap(t => PIPELINES.map(p => [t.file, p] as const))
+    .filter(([file, p]) => !cell(file, p)?.running);
+  for (const [file, p] of queue) cells.value[key(file, p)] = { running: true, queued: true, result: null };
+  async function worker() {
+    for (let next = queue.shift(); next; next = queue.shift()) await runOne(...next);
+  }
+  await Promise.all(Array.from({ length: RUN_ALL_AT_ONCE }, worker));
 }
 
 /** A row needs its detail block only when something on it went wrong. */
@@ -137,7 +146,8 @@ function failures(file: string) {
                 <span class="meta"> · {{ t.seconds }}s</span>
               </td>
               <td v-for="p in PIPELINES" :key="p" class="pipe-col">
-                <span v-if="cell(t.file, p)?.running" class="running">…</span>
+                <span v-if="cell(t.file, p)?.queued" class="meta">queued</span>
+                <span v-else-if="cell(t.file, p)?.running" class="running">…</span>
                 <template v-else-if="cell(t.file, p)?.result">
                   <span v-if="cell(t.file, p)!.result!.error" class="chip bad">✗ ERR</span>
                   <span v-else-if="cell(t.file, p)!.result!.ok === false" class="chip bad">
