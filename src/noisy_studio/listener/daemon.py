@@ -36,6 +36,7 @@ from noisy_studio.listener.http_api import (
     wake_snoozed,
 )
 from noisy_studio.listener.identity import canonical_identity, is_transcript_path
+from noisy_studio.listener.log import log as _log
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.microphone_history import MicrophoneHistory
 from noisy_studio.listener.state_stream import start_state_stream
@@ -198,10 +199,6 @@ def _poll_credits(state: ListenerState) -> None:
         except (httpx.HTTPError, ValueError):
             pass
         threading.Event().wait(CREDITS_POLL_SECONDS)
-
-
-def _log(message: str) -> None:
-    print(message, flush=True)
 
 
 UTTERANCE_AUDIO_DIR = CONFIG_DIR / "utterance_audio"
@@ -652,7 +649,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                     continue
                 capture.feed(frame, now)
         except KeyboardInterrupt:
-            _log("\nnoisy-studio-listener: stopping")
+            _log("noisy-studio-listener: stopping")
         finally:
             state.speech.close_admission()
             _save_history(state)
