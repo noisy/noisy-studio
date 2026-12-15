@@ -144,6 +144,12 @@ export function stageBadges(world: World, cap: number): { shown: string[]; more:
   return { shown, more: world.stage.filter((id) => !shown.includes(id)) };
 }
 
+/** D and E: the conversation heard only because the mic is on it, while
+ *  the middle mode is on - the header's dashed badge. null when the mic's
+ *  conversation is in the set, hand-muted, or another mode is on. */
+export const heardViaMicOnly = (world: World): string | null =>
+  world.mode === "stage" && heardBecause(world, world.mic) === "mic" ? world.mic : null;
+
 /** The clip playing now ends; the next heard one starts. */
 export function nextClip(world: World): World {
   const [playing = null, ...queue] = world.queue;

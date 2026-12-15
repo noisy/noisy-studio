@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialWorld, stageWorld } from "./fixtures";
-import { bringOnStage, heardBecause, hears, leaveStage, moveMic, newMessage, nextClip, offStage, openConversation, pick, seatOn, setMode, stageBadges, unpick } from "./model";
+import { bringOnStage, heardBecause, heardViaMicOnly, hears, leaveStage, moveMic, newMessage, nextClip, offStage, openConversation, pick, seatOn, setMode, stageBadges, unpick } from "./model";
 
 const heard = (world: ReturnType<typeof initialWorld>) =>
   ["release", "uploads", "limits", "docs", "ci", "copy", "export"].filter((id) => hears(world, id));
@@ -91,5 +91,10 @@ describe("D: Focus | Stage | ADHD", () => {
 
   it("offers every conversation not on stage, in list order", () => {
     expect(offStage(stageWorld(), ["release", "uploads", "limits", "docs"])).toEqual(["uploads", "docs"]);
+  });
+
+  it("names the conversation heard only via the mic, and only while the middle mode is on", () => {
+    const opened = stageWorld({ open: "ci" });
+    expect([heardViaMicOnly(opened), heardViaMicOnly(stageWorld()), heardViaMicOnly(setMode(opened, "focus"))]).toEqual(["ci", null, null]);
   });
 });
