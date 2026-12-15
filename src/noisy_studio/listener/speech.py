@@ -683,6 +683,11 @@ def _play_prepared(
         return prepared.voice
     finally:
         state.release_playback(source_id, agent)
+        if state.utterance_is_unheard(source_id):
+            # Cut short (mute, Focus, a newer message, push-to-talk): a stream
+            # cut mid-clip cached nothing, so prepare the catch-up now. A clip
+            # that was rendered whole is cached already and costs nothing here.
+            render_ahead(state, source_id)
 
 
 async def _stream_and_play(

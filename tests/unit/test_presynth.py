@@ -138,7 +138,9 @@ def _realtime_has_the_speaker(state):
 
 
 def _parked_realtime_session(state):
-    # Its session is parked and takes nothing now: the answer parks unheard.
+    # Handed to a real-time session that does not take the answer (closed,
+    # or not the agent's own words): it parks unheard. One that takes it is
+    # covered in test_an_answer_its_real_time_session_never_voiced_...
     state.set_live_agents(frozenset({"a2"}))
     return lambda: state.set_live_agents(frozenset())
 
@@ -148,7 +150,7 @@ SILENCED = [
     pytest.param(_focus_elsewhere, id="focus on another conversation"),
     pytest.param(_all_muted, id="mute all agents"),
     pytest.param(_realtime_has_the_speaker, id="a real-time session has the speaker"),
-    pytest.param(_parked_realtime_session, id="parked real-time session"),
+    pytest.param(_parked_realtime_session, id="real-time session that does not take it"),
 ]
 
 
@@ -177,6 +179,33 @@ def test_live_tts_mode_renders_ahead_in_batch_and_never_streams(state, fake_tts,
     _drain(state)
 
     assert (fake_tts.rendered, fake_tts.streamed, speakers) == (["Parked in live mode."], [], [])
+
+
+@pytest.mark.parametrize("cut", [
+    pytest.param(lambda state: state.set_voice_muted(True), id="mute all agents"),
+    pytest.param(lambda state: state.set_listening_mode("focus"), id="focus moves to another conversation"),
+])
+def test_a_streamed_clip_cut_short_is_rendered_for_catch_up(state, fake_tts, speakers, monkeypatch, cut):
+    """Live TTS caches only a stream that finished: the cut card needs a clip."""
+    fake_tts.supports_streaming = True
+    monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: True)
+
+    async def cut_mid_stream(text, *_args, on_audio_chunk=None, **_kwargs):
+        fake_tts.streamed.append(text)
+        on_audio_chunk(b"half a clip")
+        cut(state)
+        state.interrupt_playing_as_unheard("silenced mid-clip")
+        raise speech.playback.PlaybackInterrupted("player stopped")
+
+    monkeypatch.setattr(fake_tts, "speak_streaming", cut_mid_stream)
+    card = _park(state, "Cut in the middle.")  # a2 speaks aloud: ADHD, the mic on a1
+    _drain(state)
+    state.set_voice_muted(False)
+    state.set_listening_mode("adhd")
+    _replay(state, card)
+
+    assert (fake_tts.streamed, fake_tts.rendered, speakers) == (
+        ["Cut in the middle."], ["Cut in the middle."], [b"audio:Cut in the middle."])
 
 
 def test_a_subagents_message_is_rendered_in_the_voice_its_replay_uses(state, fake_tts, speakers):
