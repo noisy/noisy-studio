@@ -251,6 +251,28 @@ describe("useDaemonState", () => {
     unmount();
   });
 
+  it("leaves dictated words out: they are pasted into an app, not delivered", async () => {
+    const card = { id: 8, role: "user", agent: "", started_at: 100, dictation: 1 };
+    const steps = ["transcribing…", "dictation — inserting…", "dictation — inserted into Notes"];
+    let poll = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.startsWith("/status")) return jsonResponse(STATUS);
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [{ ...card, status: steps[Math.min(poll++, 2)] }] });
+      if (url.startsWith("/events")) return jsonResponse({ events: [] });
+      return jsonResponse({ character: {} });
+    }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const { unmount } = mountComposable();
+    await flush();
+    await vi.advanceTimersByTimeAsync(800);
+    await flush();
+
+    expect([poll > 2, warn.mock.calls]).toEqual([true, []]);
+    warn.mockRestore();
+    unmount();
+  });
+
   it("flips offline when the daemon is unreachable and back when it answers", async () => {
     let failing = true;
     vi.stubGlobal(

@@ -133,6 +133,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   function auditTransitions(all: Utterance[]) {
     for (const u of all) {
       if (u.role !== "user" && u.role !== "claude") continue;
+      if (u.dictation) continue; // pasted into an app, never delivered: a lifecycle of its own
       const key = `${u.id}:${u.started_at}`;
       const prev = lastStatuses.get(key);
       if (prev?.status === u.status && prev.status_code === u.status_code && prev.status_coded_text === u.status_coded_text) continue;
