@@ -13,6 +13,7 @@ Protocol v2 (requested with ``/state?v=2``):
   diffed key by key, anything else is replaced whole), ``utterances``
   (``{"remove": [ids], "upsert": [items]}`` or ``{"replace": [...]}``) and
   ``events`` (new log entries). A client that sees a seq gap reconnects.
+  A lagging client can also receive a new snapshot to reset its baseline.
 
 Protocol v1 (no ``v``): a full snapshot on every change, as before, so a
 dashboard bundle older than the daemon keeps working.
@@ -114,14 +115,28 @@ class StateBroadcaster:
         self._event_seq = 0
         self._seq = 0
         self._volatile_sent_at = 0.0
+        self._refresh_errors = 0
+        self._last_success_at: float | None = None
+
+    def health(self) -> dict:
+        """Reader diagnostics stay out of /status to avoid triggering their own patches."""
+        with self._lock:
+            return {"clients": len(self._clients), "refresh_errors": self._refresh_errors,
+                    "last_success_at": self._last_success_at}
 
     def attach(self, client, version: int) -> bool:
         """Bring the shared state up to date, then hand the newcomer all of
         it. Clients must accept messages without waiting for network I/O."""
         with self._lock:
-            self._refresh()
             try:
-                client.offer(json.dumps(self._full_message(version, with_events=True)))
+                self._refresh()
+                initial = json.dumps(self._full_message(version, with_events=True))
+            except Exception:
+                self._refresh_errors += 1
+                return False
+            self._last_success_at = time.time()
+            try:
+                client.offer(initial)
             except Exception:
                 return False
             self._clients[client] = version
@@ -141,8 +156,14 @@ class StateBroadcaster:
 
     def tick(self) -> None:
         with self._lock:
-            if self._clients:
+            if not self._clients:
+                return
+            try:
                 self._refresh()
+            except Exception:  # retry on the next tick without advancing the baseline
+                self._refresh_errors += 1
+            else:
+                self._last_success_at = time.time()
 
     @property
     def client_count(self) -> int:
@@ -163,17 +184,24 @@ class StateBroadcaster:
         volatile_due = now - self._volatile_sent_at >= STATE_VOLATILE_INTERVAL_SECONDS
         if not (meaningful or utterance_patch or events or (ops and volatile_due)):
             return  # nothing worth a message; the base keeps the old clocks
-        self._adopt(status, utterances, events)
-        self._volatile_sent_at = now
-        self._seq += 1
-        patch: dict[str, Any] = {"type": "patch", "v": STATE_PROTOCOL_VERSION, "seq": self._seq}
+        patch: dict[str, Any] = {"type": "patch", "v": STATE_PROTOCOL_VERSION, "seq": self._seq + 1}
         if ops:
             patch["status"] = ops
         if utterance_patch:
             patch["utterances"] = utterance_patch
         if events:
             patch["events"] = events
-        self._broadcast(patch)
+        # Encode every required version before committing. A serialization
+        # failure must not consume events, advance seq or update half the clients.
+        encoded = {
+            version: json.dumps(patch if version >= STATE_PROTOCOL_VERSION else
+                                {"type": "snapshot", "status": status, "utterances": utterances})
+            for version in set(self._clients.values())
+        }
+        self._adopt(status, utterances, events)
+        self._volatile_sent_at = now
+        self._seq += 1
+        self._broadcast(encoded)
 
     def _adopt(self, status: dict, utterances: list[dict], events: list[dict]) -> None:
         self._status, self._utterances = status, utterances
@@ -192,12 +220,8 @@ class StateBroadcaster:
                                      if e.get("seq", 0) <= self._event_seq]
         return message
 
-    def _broadcast(self, patch: dict) -> None:
-        encoded: dict[int, str] = {}  # serialize once per protocol version
+    def _broadcast(self, encoded: dict[int, str]) -> None:
         for client, version in list(self._clients.items()):
-            if version not in encoded:
-                message = patch if version >= STATE_PROTOCOL_VERSION else self._full_message(version)
-                encoded[version] = json.dumps(message)
             try:
                 client.offer(encoded[version])
             except Exception:  # the dashboard went away mid-send
@@ -284,10 +308,7 @@ class StateStream:
     def run_ticker(self) -> None:  # pragma: no cover — thread shell
         while True:
             time.sleep(STATE_PUSH_INTERVAL_SECONDS)
-            try:
-                self.broadcaster.tick()
-            except Exception:  # a broken builder must not kill the stream
-                continue
+            self.broadcaster.tick()
 
     def serve_forever(self, port: int) -> None:  # pragma: no cover — thread shell
         from websockets.sync.server import serve

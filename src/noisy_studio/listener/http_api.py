@@ -658,6 +658,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if state.active_agent != active_before:
                     save_settings(state)
                 self._respond(response)
+            elif url.path == "/state-stream/health":
+                stream = self.server.state_stream
+                if stream is None:
+                    self._respond({"error": "state stream unavailable"}, status=503)
+                else:
+                    self._respond(stream.broadcaster.health())
             elif url.path == "/events":
                 since = int(parse_qs(url.query).get("since", ["0"])[0])
                 self._respond({"events": state.events_since(since)})
@@ -1669,6 +1675,8 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
 
 
 class _HTTPServer(ThreadingHTTPServer):
+    state_stream = None  # attached by daemon once the stream starts
+
     def handle_error(self, request, client_address) -> None:
         # A hook or dashboard that gives up on a long poll closes its socket
         # before we answer. That is routine, not a daemon failure: printing a
@@ -1678,7 +1686,7 @@ class _HTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def start_http_api(state: ListenerState, port: int) -> ThreadingHTTPServer:
+def start_http_api(state: ListenerState, port: int) -> _HTTPServer:
     host = os.environ.get(BIND_ENV_VAR, "127.0.0.1")
     server = _HTTPServer((host, port), _handler_class(state))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

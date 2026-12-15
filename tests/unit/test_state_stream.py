@@ -327,3 +327,54 @@ def test_warm_status_and_stream_do_not_scan_history_again(monkeypatch):
     assert state.queued_by_agent == {}
     state.create_utterance("claude", "queued", agent="agent-2")
     assert state.queued_by_agent == {"agent-2": 1}
+
+
+def test_refresh_failure_does_not_consume_a_sequence_or_advance_the_event_cursor(daemon, monkeypatch):
+    from noisy_studio.listener import state_stream
+
+    now = [10.0]
+    monkeypatch.setattr(state_stream.time, "time", lambda: now[0])
+    broadcaster = daemon.broadcaster()
+    client = FakeSocket()
+    assert broadcaster.attach(client, 2)
+    daemon.events.append({"seq": 1, "kind": "ready"})
+    now[0] = 11.0
+    daemon.events[0]["bad"] = object()  # cannot be encoded on the wire
+    broadcaster.tick()
+    assert broadcaster.health() == {"clients": 1, "last_success_at": 10.0, "refresh_errors": 1}
+    del daemon.events[0]["bad"]
+    broadcaster.tick()
+    assert client.sent[1] == {"type": "patch", "v": 2, "seq": 1, "events": daemon.events}
+    assert broadcaster.health()["last_success_at"] == 11.0
+    now[0] = 12.0
+    broadcaster.tick()  # healthy but no visible change
+    assert len(client.sent) == 2
+    assert broadcaster.health() == {"clients": 1, "last_success_at": 12.0, "refresh_errors": 1}
+
+
+def test_health_is_available_over_http_even_if_the_snapshot_builder_fails():
+    import http.client
+
+    from noisy_studio.listener.http_api import start_http_api
+    from noisy_studio.listener.state import ListenerState
+    from noisy_studio.listener.state_stream import StateStream
+
+    def broken():
+        raise ValueError("private diagnostic")
+
+    server = start_http_api(ListenerState(), 0)
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=2)
+        connection.request("GET", "/state-stream/health")
+        response = connection.getresponse()
+        response.read()
+        assert response.status == 503
+        server.state_stream = StateStream(broken)
+        assert not server.state_stream.broadcaster.attach(FakeSocket(), 2)
+        connection.request("GET", "/state-stream/health")
+        response = connection.getresponse()
+        assert response.status == 200
+        assert json.loads(response.read()) == {"clients": 0, "last_success_at": None, "refresh_errors": 1}
+        connection.close()
+    finally:
+        server.shutdown()
