@@ -346,7 +346,8 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .live { color:var(--cyan); border-color:var(--cyan); }
 .talk, .held { touch-action:none; user-select:none; }
 @keyframes mute-blink { 50% { opacity:.55; } }
-@media (max-width:760px) { .meter { display:none; } }
+/* The meter goes first when the window narrows: the Pinned segment needs the room. */
+@media (max-width:1100px) { .meter { display:none; } }
 /* Phone width: the groups share the row and the buttons fill them. Widths
    still never depend on state, so nothing moves on a mute. */
 @media (max-width:600px) { .voice { flex:1 1 100%; } .group { flex:1; } .slot { width:100%; } }
