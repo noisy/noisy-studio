@@ -66,3 +66,41 @@ def test_mute_ends_a_long_message_on_its_last_part(replay):
     state = replay.run(signal(30), lambda s: s.set_user_muted(True), silence(1), config=SHORT_PARTS)
 
     assert (parts(state), state.recording) == ([(1, 1, False, "agent1"), (1, 2, True, "agent1")], False)
+
+
+def scratch(state):
+    state.request_recording_abort()
+
+
+@pytest.mark.parametrize("mode", ["batch", "live"])
+def test_scratch_on_a_later_part_keeps_the_parts_before_it(replay, mode):
+    state = replay.run(signal(30), scratch, silence(75), mode=mode, config=SHORT_PARTS)
+
+    assert [(u["part"], u["final"], u["status"]) for u in state.utterances()] == [
+        (1, False, "ready — awaiting pickup"), (2, True, "cancelled by you")]
+    # The agent gets part 1, then word that the message ends there.
+    assert [t.text for t in state.drain("agent1")] == [
+        "(part 1 of a longer message, continues) heard",
+        "(part 2, final) [Noisy Studio: the user scratched this part. The message ends with the parts before it.]",
+    ]
+    if mode == "live":
+        assert (replay.stream.finish.call_count, replay.stream.abort.call_count) == (1, 1)
+    else:
+        assert len(replay.batches) == 1
+
+
+def test_a_last_part_without_words_still_ends_the_message_for_the_agent(replay):
+    replay.provider.transcribe.side_effect = ["first half", ""]
+
+    state = replay.run(signal(30), silence(75), config=SHORT_PARTS)
+
+    assert [t.text for t in state.drain("agent1")] == [
+        "(part 1 of a longer message, continues) first half",
+        "(part 2, final) [Noisy Studio: this part held no words. The message ends with the parts before it.]",
+    ]
+
+
+def test_scratching_a_message_in_one_part_sends_nothing(replay):
+    state = replay.run(signal(20), scratch, silence(75), config=SHORT_PARTS)
+
+    assert state.drain("agent1") == []

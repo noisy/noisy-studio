@@ -30,3 +30,9 @@ def delivered_text(text: str, card: dict | None) -> str:
 def continues(text: str) -> bool:
     """Does this delivered text promise more of the same message?"""
     return bool(_CONTINUES.match(text))
+
+
+def closing_note(part: int, why: str) -> str:
+    """What the agent gets when a message's last part brought no words, so
+    it never waits for a final part that will not come."""
+    return f"{marker(part, True)} [Noisy Studio: {why}. The message ends with the parts before it.]"

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from noisy_studio import providers
+from noisy_studio.harness import message_parts
 from noisy_studio.listener import stt
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.turn_machine import FrameRoute, MicState, TurnAction, frame_route, turn_step, uses_ptt
@@ -279,6 +280,11 @@ class NativeCapture:
         _log("[recording] scratched by the cancel hotkey")
         self._state.add_event("recording_done", "scratched — cancel hotkey")
         self._end_message()
+        # Only the part in progress goes; the parts before it stay delivered.
+        # Queued behind their recognition, so the agent reads them first.
+        self._stt_executor.submit(
+            _end_without_words, self._state, self._current_utterance_id, "the user scratched this part"
+        )
         return True
 
     def _finalize_open_segment(self, reason: str) -> None:
@@ -345,14 +351,26 @@ def _transcribe_and_enqueue(
         _log(f"[stt-error] {error}")
         state.add_event("stt_error", str(error)[:200])
         state.update_utterance(utterance_id, status="transcription error", status_code="error")
+        _end_without_words(state, utterance_id, "this part could not be transcribed")
         return
     if not text:
         _log(f"[dropped] {seconds:.1f}s of audio transcribed to nothing")
         state.add_event("dropped", f"{seconds:.1f}s of audio, no speech")
         state.update_utterance(utterance_id, status="empty — no speech", status_code="empty")
+        _end_without_words(state, utterance_id, "this part held no words")
         return
     state.add_transcript(text, utterance_id)
     _log(f"[queued] ({seconds:.1f}s) {text}")
+
+
+def _end_without_words(state: ListenerState, utterance_id: int, why: str) -> None:
+    """A long message's last part brought no words. Its earlier parts told
+    the agent more was coming: say the message is over, or it waits (#38)."""
+    card = next((u for u in state.utterances() if u["id"] == utterance_id), None)
+    if card is None or card.get("dictation") or card.get("final") is not True or int(card.get("part") or 0) < 2:
+        return
+    _log(f"[recording] part {card['part']} brought no words — the message ends")
+    state.add_transcript(message_parts.closing_note(card["part"], why), addressee=str(card.get("agent") or ""))
 
 
 def _start_stream(
@@ -421,6 +439,7 @@ def _finalize_stream(
     if not text:
         _log(f"[dropped] {seconds:.1f}s live stream transcribed to nothing")
         state.update_utterance(utterance_id, status="empty — no speech", status_code="empty")
+        _end_without_words(state, utterance_id, "this part held no words")
         return
     state.add_transcript(text, utterance_id)
     _log(f"[queued/live] ({seconds:.1f}s) {text}")
