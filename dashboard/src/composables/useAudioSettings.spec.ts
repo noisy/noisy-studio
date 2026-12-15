@@ -32,6 +32,13 @@ it("reports failed preferences, modes and shortcuts without exposing error detai
   await audio.pickListeningMode("focus");
   await audio.changeAudio({ id: "recognition", value: "batch" });
   expect(report).toHaveBeenCalledTimes(4);
-  expect(report).toHaveBeenCalledWith("settings_error", expect.stringContaining("retry"));
+  expect(report).toHaveBeenCalledWith("preference_error", expect.stringContaining("retry"));
   expect(JSON.stringify(report.mock.calls)).not.toContain(error.message);
+});
+
+it.each([[400, "preference_error"], [503, "settings_error"]] as const)("classifies HTTP %s failures", async (status, kind) => {
+  const report = vi.fn();
+  vi.mocked(setSettings).mockRejectedValueOnce(Object.assign(new Error(), { status }));
+  await useAudioSettings(ref(false), report).pickMic("Mic 1");
+  expect(report).toHaveBeenCalledWith(kind, expect.any(String));
 });

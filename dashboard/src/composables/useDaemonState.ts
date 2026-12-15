@@ -1,7 +1,7 @@
 /** Daemon state as reactive refs: pushed over the state stream (#73), polled
  * from the REST API (legacy cadence: 400 ms) only while the stream is down. */
 
-import { onMounted, onUnmounted, ref, type Ref } from "vue";
+import { onMounted, onUnmounted, ref, toRaw, type Ref } from "vue";
 import {
   getEvents, getStatus, getUtterances, setActiveAgent, dismissAgent as apiDismissAgent, restoreAgent as apiRestoreAgent, snoozeAgent as apiSnoozeAgent, reorderAgents as apiReorderAgents, type DaemonEvent,
 } from "../api/client";
@@ -71,14 +71,19 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   const offline = ref(false);
   const viewedAgent = ref<string | null>(null);
   const errors = ref<DaemonEvent[]>([]);
+  // One failed save can arrive over HTTP and the event stream, in either
+  // order. Pair each diagnostic only once, even during bursts of saves.
+  const pairedSettings = new WeakSet<DaemonEvent>();
   function appendError(event: DaemonEvent) {
-    // An HTTP failure and its streamed diagnostic can arrive in either order.
-    // Prefer the daemon's detail and keep separate failures from the same source.
-    const last = errors.value.at(-1);
-    if (event.kind === "settings_error" && last?.kind === event.kind &&
-        (event.seq === 0) !== (last.seq === 0) && Math.abs(last.ts - event.ts) < 2) {
-      if (event.seq) errors.value = [...errors.value.slice(0, -1), event];
-      return;
+    if (event.kind === "settings_error") {
+      const match = errors.value.find(other =>
+        other.kind === event.kind && (other.seq === 0) !== (event.seq === 0) &&
+        Math.abs(other.ts - event.ts) < 2 && !pairedSettings.has(toRaw(other)));
+      if (match) {
+        pairedSettings.add(event.seq ? event : toRaw(match));
+        if (!event.seq) return; // Keep the daemon's more useful diagnosis.
+        errors.value = errors.value.filter(other => other !== match);
+      }
     }
     errors.value = [...errors.value, event].slice(-ERROR_LOG_SIZE);
   }

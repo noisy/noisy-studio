@@ -23,8 +23,10 @@ export function useAudioSettings(cuesEnabled: Ref<boolean>, reportError: (kind: 
   async function save(request: Promise<void>) {
     try {
       await request;
-    } catch {
-      reportError("settings_error", "Could not confirm the preference change. Check the current value and retry.");
+    } catch (error) {
+      // Only a storage failure has a matching diagnostic from the daemon.
+      const storage = error instanceof Error && "status" in error && error.status === 503;
+      reportError(storage ? "settings_error" : "preference_error", "Could not confirm the preference change. Check the current value and retry.");
     }
   }
 
