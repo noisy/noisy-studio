@@ -13,6 +13,7 @@ from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.microphone_sample import MicrophoneSample
 from noisy_studio.listener.transcript_queue import Transcript, TranscriptQueue
 from noisy_studio.listener.history import ConversationHistory
+from noisy_studio.harness import message_parts
 from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
@@ -1183,17 +1184,16 @@ class ListenerState:
             # "who the user started talking to" (#17), not whoever's tab is
             # active by the time transcription finishes. A daemon note has
             # no card; its caller names the conversation instead.
-            if not addressee:
-                for utterance in self._utterances:
-                    if utterance["id"] == utterance_id:
-                        addressee = str(utterance.get("agent") or "")
-                        break
+            card = next((u for u in self._utterances if u["id"] == utterance_id), None) if utterance_id else None
+            if not addressee and card is not None:
+                addressee = str(card.get("agent") or "")
             if not addressee:
                 addressee = self._active_agent or ""
-            delivered = text
+            # A part of a long message says which part it is (#38); the card keeps the words alone.
+            delivered = message_parts.delivered_text(text, card)
             if addressee and not text.startswith("[REAL-TIME"):
                 notes = self._next_message_notes.pop(addressee, {})
-                delivered = "\n\n".join([text, *notes.values()])
+                delivered = "\n\n".join([delivered, *notes.values()])
             self._transcripts.append(
                 Transcript(
                     text=delivered,
