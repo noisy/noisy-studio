@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { inject } from "vue";
+import { intentKey, useIntentRequest } from "../composables/useIntents";
+const command = useIntentRequest();
+const intents = inject(intentKey, null);
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { getSpeechSettings, restoreSpeechSettings, updateSpeechSettings, previewSpeechVoice, previewRecognition, getStatus, setMuted, type SpeechSettingsInfo, type SpeechEngine } from '../api/client';
 
@@ -19,11 +23,11 @@ const notice = ref('');
 const transcript = ref('');
 const needsMicPause = ref(false);
 const runtimeModes = ref<{stt?: string; tts?: string}>({});
-async function pauseMainMic() { try { await setMuted(true); needsMicPause.value=false; notice.value='Main microphone paused. Resume it from the dashboard when you finish testing.'; } catch { error.value='Could not pause the main microphone. Check the connection.'; } }
-async function sampleAllowed(request: number) { const status=await getStatus(); if (request !== previewRequest) return false; needsMicPause.value=!status.muted; return status.muted; }
+async function pauseMainMic() { try { await command("Pause microphone for preview", () => setMuted(true)); needsMicPause.value=false; notice.value='Main microphone paused. Resume it from the dashboard when you finish testing.'; } catch { error.value='Could not pause the main microphone. Check the connection.'; } }
+async function sampleAllowed(request: number) { const status=intents?.replica.value ?? await getStatus(); if (request !== previewRequest) return false; needsMicPause.value=!status.muted; return status.muted; }
 const sample = useSpeechSample(async wav => {
   const choice = selected.value; busy.value = true;
-  try { const result = await previewRecognition(choice, wav); if(selected.value===choice) transcript.value = result.text || 'No speech recognized. Try again.'; }
+  try { const result = await command("Test recognition", () => previewRecognition(choice, wav)); if(selected.value===choice) transcript.value = result.text || 'No speech recognized. Try again.'; }
   catch { error.value = 'Recognition test failed. Check the microphone and provider connection.'; }
   finally { busy.value=false; }
 });
@@ -60,7 +64,7 @@ async function edit(direction: 'stt' | 'tts') {
 async function cancel() { const previous = editing.value; sample.cancel(); stop(); editing.value = null; error.value = ''; await nextTick(); root.value?.querySelector<HTMLButtonElement>(`[data-change="${previous}"]`)?.focus(); }
 async function reload() {
   try {
-    const [settings, status] = await Promise.all([getSpeechSettings(), getStatus().catch(() => undefined)]);
+    const [settings, status] = await Promise.all([getSpeechSettings(), intents ? intents.replica.value : getStatus()]);
     info.value = settings;
     recovery.value = undefined;
     if (!editing.value) error.value = '';
@@ -76,7 +80,8 @@ async function restore() {
   if (!recovery.value?.can_restore) return;
   busy.value=true;
   try {
-    info.value=await restoreSpeechSettings(recovery.value.revision);
+    const revision = recovery.value.revision;
+    info.value = await command("Restore speech settings", () => restoreSpeechSettings(revision));
     error.value=''; recovery.value=undefined;
     notice.value='Saved speech settings restored. The damaged file was preserved separately.';
   } catch (cause) { error.value=cause instanceof Error ? cause.message : 'Could not restore speech settings.'; }
@@ -86,7 +91,7 @@ async function save(operation: 'prepare' | 'apply') {
   if (!info.value || !candidate.value) return;
   busy.value = true; error.value = ''; stop();
   try {
-    info.value = await updateSpeechSettings({operation, choice: selected.value, revision: draftRevision.value, bindings: bindings.value});
+    info.value = await command("Speech settings", () => updateSpeechSettings({operation, choice: selected.value, revision: draftRevision.value, bindings: bindings.value}));
     if (operation === 'apply') { const direction = editing.value; cancel(); notice.value = direction === 'tts' ? 'Updated. New speech uses this choice; audio already prepared keeps its original voice.' : 'Updated. Your next recording uses this recognition engine.'; }
   } catch (e) { error.value = e instanceof Error ? e.message : 'Could not update speech settings.'; }
   finally { busy.value = false; }
@@ -96,7 +101,7 @@ async function preview(engine: SpeechEngine, voice: string, identity: string) {
   try {
     if (!(await sampleAllowed(request))) { playing.value=''; loadingSample.value=false; return; }
     if (request !== previewRequest) return;
-    const clip = await previewSpeechVoice(engine.id, voice);
+    const clip = await command("Preview voice", () => previewSpeechVoice(engine.id, voice));
     if (request !== previewRequest) return;
     audio = new Audio(`data:${clip.content_type};base64,${clip.audio}`);
     audio.onended = () => { playing.value = ''; };

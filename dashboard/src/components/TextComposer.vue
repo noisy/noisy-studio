@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useIntentRequest } from "../composables/useIntents";
+const command = useIntentRequest();
 /** Type to the conversation's agent instead of speaking - audio stays first,
  * so the box starts as an icon and opens per conversation. Enter sends,
  * Shift+Enter breaks the line; the text reaches the agent the way speech
@@ -32,8 +34,8 @@ async function send() {
   sending.value = true;
   failed.value = false;
   try {
-    await sendConversationMessage(agent, message);
-    drafts[agent] = "";
+    await command("Send message", () => sendConversationMessage(agent, message));
+    if (drafts[agent]?.trim() === message) drafts[agent] = "";
   } catch {
     failed.value = true; // the text stays, to send again
   } finally {

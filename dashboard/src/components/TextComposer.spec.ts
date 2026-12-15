@@ -72,3 +72,17 @@ describe("TextComposer", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 });
+
+it("keeps a new draft typed while a previous message is pending", async () => {
+  let finish!: () => void;
+  sent.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({utterance_id: 1}); }));
+  useTextComposer().setOpen("codex", true);
+  const w = mount(TextComposer, { props: { agent: "codex" } });
+  await w.get("textarea").setValue("First");
+  await w.get("form").trigger("submit");
+  await w.get("textarea").setValue("Next");
+  finish();
+  await flushPromises();
+  expect(w.get("textarea").element.value).toBe("Next");
+  w.unmount();
+});

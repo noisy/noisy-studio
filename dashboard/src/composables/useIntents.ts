@@ -149,6 +149,7 @@ export type Intents = ReturnType<typeof createIntents>;
 export const intentKey: InjectionKey<Intents> = Symbol("dashboard intents");
 export function useIntentRequest() {
   const intents = inject(intentKey, null);
-  // Components also run alone in Storybook without an App or a state stream.
-  return intents?.request ?? (<T>(_label: string, send: () => Promise<T>) => send());
+  // Standalone forms have no stream. They show errors inline and still
+  // need bounded requests (including in the standalone diagnostics window).
+  return intents?.request ?? createIntents(ref(null), ref(false), () => {}, () => {}).request;
 }

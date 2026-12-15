@@ -29,3 +29,15 @@ it('shows preparation progress after a rejected apply and lets the user apply on
   await vi.advanceTimersByTimeAsync(1000);
   expect(api.getProviders).toHaveBeenCalledTimes(calls);
 });
+
+it("reports an unanswered local engine selection inline", async () => {
+  vi.useFakeTimers();
+  api.getProviders.mockResolvedValue({ catalog: [{ name: "local", ready: true }], active: { stt: "grok", tts: "grok" } });
+  api.setProviders.mockImplementationOnce(() => new Promise(() => {}));
+  const w = mount(EngineChoice);
+  await flushPromises();
+  await w.findAll("button").find(b => b.text().includes("Local · Offline"))!.trigger("click");
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(w.get('[role="alert"]').text()).toContain("try again");
+  w.unmount();
+});

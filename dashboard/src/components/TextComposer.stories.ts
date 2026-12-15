@@ -1,3 +1,4 @@
+import { intentStory } from "../storybook/intent.fixture";
 import type { Meta, StoryObj } from "@storybook/vue3";
 import "../styles/dashboard.css";
 import TextComposer from "./TextComposer.vue";
@@ -36,3 +37,6 @@ export const Offline: Story = {
     return { components: { TextComposer }, template: `<main class="hud" style="height:auto;padding:20px"><TextComposer agent="story-offline" disabled /></main>` };
   },
 };
+
+export const Pending = { ...OpenWithDraft, decorators: [intentStory("pending")] };
+export const Refused = { ...OpenWithDraft, decorators: [intentStory("refused")] };
