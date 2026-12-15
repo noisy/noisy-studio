@@ -1,5 +1,6 @@
 import { pinnedAgents } from "./pinned";
 import type { DaemonStatus, ListeningMode } from "./types";
+import { waitLine, waitTitle } from "./waitingForUser";
 
 /** Who you hear, for the list and the widget. `heard` is the set a mode
  *  picks out: Focus - the mic's conversation (it follows the mic recipient,
@@ -21,6 +22,7 @@ export function agentOutput(status: DaemonStatus | null) {
     pinned,
     listening,
     queued: status?.queued_by_agent ?? {},
+    asks: status?.waiting_for_user ?? {},
   };
 }
 
@@ -49,6 +51,7 @@ export function agentState(name: string, signals: Signals, online = true, hidden
     speaking: signals.speaking.includes(name),
     working: signals.thinking.includes(name),
     waiting: signals.queued[name] ?? 0,
+    asks: online && !hidden ? signals.asks[name] ?? null : null, // stuck until you act in its own window
     live: name === signals.live,
     parked: signals.parkedLive.includes(name),
     closing: signals.closingLive.includes(name),
@@ -63,6 +66,7 @@ export function agentIndicator(agent: Partial<AgentState>) {
   if (agent.muted) return "muted";
   if (agent.live || agent.parked) return "realtime";
   if (agent.speaking) return "speaking";
+  if (agent.asks) return "asks";
   if (agent.waiting) return "waiting";
   if (agent.heard) return "heard";
   return agent.working ? "working" : "idle";
@@ -77,9 +81,16 @@ export function agentStatus(agent: Partial<AgentState>, compact = false) {
       return mode + (agent.closing ? " · closes soon" : "");
     }
     case "speaking": return "Speaking";
+    case "asks": return compact ? waitTitle(agent.asks!) : waitLine(agent.asks!);
     case "waiting": return `${agent.waiting} waiting`;
     default: return agent.working ? "Working" : "Ready";
   }
+}
+
+/** What it asks, when the one status slot shows something stronger (a mute,
+ *  its own voice): being stuck must never be hidden by it. */
+export function askNote(agent: Partial<AgentState>) {
+  return agent.asks && agentIndicator(agent) !== "asks" ? waitLine(agent.asks) : "";
 }
 
 /** Why a row is heard or left out, for its tooltip. */

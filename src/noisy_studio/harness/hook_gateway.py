@@ -42,6 +42,8 @@ def _apply_harness_event(
     conversation = registry.apply(name, result, adapter.capabilities)
     key = conversation.key
     clock.lap("registry")
+    if result.waiting is not None:
+        state.waiting_for_user.apply(key, result.participant, result.waiting)
     state.places.track(registry, key)
     if result.participant is None:
         state.provider_usage.bind(key, payload.get("noisy_studio_usage_scope", ""))

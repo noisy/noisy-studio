@@ -18,6 +18,7 @@ import pytest
 from noisy_studio.listener import http_api
 from noisy_studio.listener.http_api import start_http_api
 from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.waiting_for_user import WaitingForUser
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURES = REPO / "tests" / "fixtures" / "harness" / "claude-hooks"
@@ -201,3 +202,32 @@ def test_codex_hook_reads_its_endpoint_from_the_settings_file(daemon, tmp_path):
     assert result.returncode == 2 and "codex, are you there" in result.stderr
     assert time.time() - began < 3.0
     assert not (tmp_path / ".config/noisy-studio/sessions.json").exists()
+
+
+@pytest.mark.parametrize("recording, kind", [
+    ("permission-approved.jsonl", "permission"),
+    ("question-answered.jsonl", "question"),
+    ("plan-changed-then-approved.jsonl", "plan"),
+])
+def test_reporting_a_dialog_never_decides_it(daemon, recording, kind):
+    """Anything on stdout here could approve a command or answer for the user."""
+    state, port = daemon
+    now = [1000.0]
+    state.waiting_for_user = WaitingForUser(clock=lambda: now[0])
+    rows = _rows(recording)
+    request = next(i for i, r in enumerate(rows) if r["hook_event_name"] == "PermissionRequest")
+
+    before = _run(CLAUDE_HOOK, rows[request - 1], port)  # PreToolUse of the same call
+    asked = _run(CLAUDE_HOOK, rows[request], port)
+    now[0] += 5
+
+    assert [(r.returncode, r.stdout, r.stderr) for r in (before, asked)] == [(0, "", ""), (0, "", "")]
+    assert state.waiting_for_user.snapshot(state.agents)[rows[0]["session_id"]]["kind"] == kind
+
+
+def test_a_permission_prompt_passes_untouched_without_a_daemon():
+    request = next(r for r in _rows("permission-approved.jsonl") if r["hook_event_name"] == "PermissionRequest")
+
+    result = _run(CLAUDE_HOOK, request, port=1)
+
+    assert (result.returncode, result.stdout) == (0, "")

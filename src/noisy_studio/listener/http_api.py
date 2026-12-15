@@ -636,6 +636,9 @@ def status_payload(state: ListenerState) -> dict:
                             "attention": state.attention.codes(
                                 hotkeys, dictation, unreadable=bool(state.unreadable_hotkeys)),
                             "activity": state.activity,
+                            # Conversations stuck until the user answers in the
+                            # agent's own window, and on what.
+                            "waiting_for_user": state.waiting_for_user.snapshot(state.agents),
                             "nudge_clocks": state.nudge_clocks(),
                             "diagnostic_checks": state.diagnostic_checks,
                             "agents": state.agents,

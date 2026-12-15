@@ -39,6 +39,19 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "NOISY_STUDIO_LISTENER_PORT=7765 python3 \"$CLAUDE_PROJECT_DIR/hooks/claude_hook.py\"",
+            "timeout": 5,
+            "statusMessage": "Reporting a permission prompt (dev)"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",

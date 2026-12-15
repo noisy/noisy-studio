@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
-import type { Utterance } from "../types";
+import type { Utterance, WaitingForUser } from "../types";
+import { waits } from "../storybook/waitingForUser.fixture";
 import { conversationTimeline } from "../composables/conversationTimeline";
 import ConversationLog from "./ConversationLog.vue";
 
@@ -166,3 +167,14 @@ export const GuestAndDaemon: StoryObj<typeof ConversationLog> = {
     ],
   },
 };
+
+/** The agent is stuck until you act in its own window: the card stands where
+ *  its reply would be, in place of the busy line. What you said since waits
+ *  below it. */
+const waiting = (wait: WaitingForUser): StoryObj<typeof ConversationLog> => ({
+  ...Feed,
+  args: { utterances: [...feed.slice(0, 3), { ...voiceMessageStates.AwaitingAgent, id: 9, started_at: now - 30, updated_at: now - 30, committed_at: now - 30 }], asks: wait },
+});
+export const AsksAQuestion = waiting(waits().question);
+export const PlanToApprove = waiting(waits().plan);
+export const NeedsPermission = waiting(waits().permission);

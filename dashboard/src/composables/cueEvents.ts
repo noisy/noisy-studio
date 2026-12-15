@@ -12,6 +12,7 @@ export type CueName =
   | "delivered" // it reached Claude
   | "claude" // a new Claude message arrived
   | "unheard" // ...while Claude's voice is muted (parked silently)
+  | "asks" // an agent stopped until you act in its own window
   | "error"; // an *_error event surfaced
 
 type Snapshot = Map<number, Pick<Utterance, "role" | "status" | "status_code" | "status_coded_text">>;

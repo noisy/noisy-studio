@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import type { Utterance } from "../types";
 import { messagePartStates } from "../storybook/messagePartStates";
+import { waits } from "../storybook/waitingForUser.fixture";
 import ConversationLog from "./ConversationLog.vue";
 import { fullDateTime } from "./messageTime";
 
@@ -280,4 +281,21 @@ describe("a long message in parts (#38)", () => {
 
     expect(wrapper.emitted("cancel")?.map(([u]) => (u as Utterance).id)).toEqual([2, 3]);
   });
+});
+
+it("shows what the agent is stuck on between the history and your waiting messages", () => {
+  const wrapper = mount(ConversationLog, { props: {
+    utterances: [utterance(1, "claude"), { ...utterance(2, "user"), status: "ready — awaiting pickup" }],
+    asks: waits().question,
+  } });
+
+  const rows = [...wrapper.get(".feed").element.children].map((row) => (row.classList.contains("waitcard") ? "asks" : "message"));
+  expect(rows).toEqual(["message", "asks", "message"]);
+  expect(wrapper.get(".waitcard").text()).toContain("Where should the retry queue live?");
+});
+
+it("shows what a new conversation asks instead of the empty-state line", () => {
+  const wrapper = mount(ConversationLog, { props: { utterances: [], asks: waits().plan } });
+
+  expect([wrapper.find(".waitcard").exists(), wrapper.find(".empty").exists()]).toEqual([true, false]);
 });

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { foldedProjectSummary, groupAgents, moveProject, moveWithinProject, rowsKeptInFoldedProject, settledRows } from "./agentOrder";
-import type { ListeningMode, SettledAgent, SettledAgents } from "../types";
+import type { ListeningMode, SettledAgent, SettledAgents, WaitingForUser } from "../types";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { agentIndicator, agentState, agentStatus, focusNote, type AgentState } from "../agentState";
+import { agentIndicator, agentState, agentStatus, askNote, focusNote, type AgentState } from "../agentState";
+import { waitLine } from "../waitingForUser";
 import { conversationLabel } from "../conversationLabel";
 import { chordLabel, projectHue, waitLabel } from "./tabDetails";
 import { useKeyCapture } from "../composables/useKeyCapture";
@@ -42,6 +43,7 @@ const props = withDefaults(
     thinking?: string[]; // agents currently working (live activity line)
     activity?: Record<string, string>; // live activity text per agent
     queued?: Record<string, number>; // waiting messages per agent
+    asks?: Record<string, WaitingForUser>; // stuck until you act in their own window, and on what
     muted?: string[]; // muted by hand (muted_agents): the red glyph, in every mode
     silenced?: string[]; // every conversation you do not hear now (silenced_agents); not muted by hand = only quiet
     heard?: string[]; // the conversations a mode picks out: Focus - the mic's; Pinned - the pinned and the mic's; empty in ADHD or with every agent muted
@@ -62,7 +64,7 @@ const props = withDefaults(
     // How rows show their repositories; omit for the reader's setting.
     repoListStyle?: RepoListStyle;
   }>(),
-  { thinking: () => [], activity: () => ({}), queued: () => ({}), muted: () => [], silenced: () => [], heard: () => [], pinned: () => [], listening: "adhd", live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
+  { thinking: () => [], activity: () => ({}), queued: () => ({}), asks: () => ({}), muted: () => [], silenced: () => [], heard: () => [], pinned: () => [], listening: "adhd", live: "", parkedLive: () => [], closingLive: () => [], meta: null, settledOpen: undefined, foldedProjects: undefined, settledAgents: null },
 );
 
 // Geometry knobs. Every heading and row sits on ONE grid - lead | text |
@@ -108,7 +110,7 @@ const keyCap = (shortcut: number | null | undefined) => (shortcut ? chordLabel(p
 // A row's key: its own talk key, else its positional Tab N key.
 const rowKey = (tab: Tab) =>
   chordLabel(tab.hidden ? tab.hidden.talk_key : props.meta?.[tab.name]?.talk_key) || keyCap(props.meta?.[tab.name]?.shortcut);
-const waited = (name: string) => waitLabel(props.meta?.[name]?.waiting_since, props.now ?? clock.value);
+const waited = (name: string) => waitLabel(props.asks[name]?.since ?? props.meta?.[name]?.waiting_since, props.now ?? clock.value);
 
 const emit = defineEmits<{
   select: [name: string];
@@ -211,7 +213,7 @@ const items = computed<Item[]>(() => {
       // folded one also says since when the longest-waiting row has waited.
       const summary = foldedProjectSummary(names, props.meta ?? {}, props.queued);
       const folded = showProjectHeads.value && foldedProjects.value.has(projectId(group.project));
-      const shown = folded ? rowsKeptInFoldedProject(names, { speaking: props.speaking, keepInSight: [props.viewed, props.active] }) : names;
+      const shown = folded ? rowsKeptInFoldedProject(names, { speaking: props.speaking, keepInSight: [props.viewed, props.active, ...Object.keys(props.asks)] }) : names;
       return [
         ...(showProjectHeads.value
           ? [{ kind: "project", key: `p-${group.project ?? ""}`, project: group.project, folded, ...summary } as Item]
@@ -239,7 +241,9 @@ const pinnedWhere = (tab: Tab) => [props.meta?.[tab.name]?.project, repoSummary(
 const nowSeconds = () => props.now ?? Date.now() / 1000;
 const snoozedText = (tab: Tab) =>
   tab.hidden?.snoozed_until ? `snoozed until ${wakeLabel(tab.hidden.snoozed_until, new Date(nowSeconds() * 1000))}` : "";
-const secondLine = (tab: Tab) => [snoozedText(tab), tab.pinnedRow ? pinnedWhere(tab) : repoSummary(tab) ?? whereLine(tab)].filter(Boolean).join(" · ");
+// What it is stuck on takes the place of where it runs: the row keeps its size.
+const askText = (tab: Tab) => (tab.asks ? waitLine(tab.asks) : "");
+const secondLine = (tab: Tab) => askText(tab) || [snoozedText(tab), tab.pinnedRow ? pinnedWhere(tab) : repoSummary(tab) ?? whereLine(tab)].filter(Boolean).join(" · ");
 
 // Repositories the thread entered (listed rows only; an older daemon sends
 // none and the row keeps its plain branch line). Two styles, a setting:
@@ -264,7 +268,7 @@ function repoSummary(tab: Tab): string | null {
 // "+N": the repositories the row does not name (hover style only).
 const moreRepos = (tab: Tab) => {
   const repos = reposOf(tab);
-  return repoStyle.value === "hover" && repos?.some((repo) => repo.current) ? repos.length - 1 : 0;
+  return repoStyle.value === "hover" && !tab.asks && repos?.some((repo) => repo.current) ? repos.length - 1 : 0;
 };
 // The card opens wherever the row leaves some of them unnamed.
 const cardWorthy = (tab: Tab) => {
@@ -275,7 +279,9 @@ const repoLines = (tab: Tab) => {
   const repos = reposOf(tab);
   // A Pinned row keeps one line: it names its project there.
   return repoStyle.value === "lines" && repos && repos.length > 1 && !snoozedText(tab) && !tab.pinnedRow
-    ? repos.map((repo) => ({ text: repoText(tab, repo), current: repo.current }))
+    ? repos.map((repo, index) => (tab.asks && index === 0
+        ? { text: askText(tab), current: false, ask: true }
+        : { text: repoText(tab, repo), current: repo.current, ask: false }))
     : null;
 };
 const rowStyle = (tab: Tab) => {
@@ -319,7 +325,7 @@ const statusText = (tab: Tab) =>
   tab.hidden?.snoozed_until ? "Snoozed" : tab.hidden && tab.online ? "Settled" : agentStatus(tab);
 // The hover actions cover the wait time, so the tooltip carries it.
 const rowTitle = (tab: Tab) => [
-  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab),
+  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), askNote(tab), focusNote(tab),
   props.activity[tab.name] ?? "", waited(tab.name) ? `Waiting for you ${waited(tab.name)}` : "",
 ].filter(Boolean).join(" · ");
 
@@ -511,7 +517,8 @@ const capture = useKeyCapture((name, result) => {
              the reasoning model works in the background - a mode, not a
              mute; violet while it works; dim when its session is parked;
              amber in its last minute unused) > SPEAKING (green equalizer) >
-             WAIT count (amber - messages waiting to be heard beat the mere
+             ASKS (amber "?": stuck until you answer in its own window, and
+             the second line says on what, whatever the glyph) > WAIT count (amber - messages waiting to be heard beat the mere
              "working" pulse) > HEARD (Focus only: the lit speaker on the one
              row you hear; violet while it works, as the bolt) > WORKING
              (violet). A row Focus leaves out is no mute: it falls through to
@@ -533,6 +540,7 @@ const capture = useKeyCapture((name, result) => {
             <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
           </svg>
           <span v-else-if="item.tab.indicator === 'speaking'" class="eq" aria-label="speaking"><i /><i /><i /></span>
+          <span v-else-if="item.tab.indicator === 'asks'" class="askmark" role="img" aria-label="waits for your answer">?</span>
           <span v-else-if="item.tab.indicator === 'waiting'" class="waitcount" :title="`${item.tab.waiting} waiting`">{{ item.tab.waiting }}</span>
           <svg v-else-if="item.tab.indicator === 'heard'" class="heard" :class="{ think: item.tab.working }" viewBox="0 0 14 14" aria-label="heard">
             <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
@@ -544,11 +552,12 @@ const capture = useKeyCapture((name, result) => {
         <span class="meta waited">{{ waited(item.tab.name) }}</span>
         <!-- "lines" style: one line per repository, the current one brighter. -->
         <span v-if="repoLines(item.tab)" class="where lines">
-          <span v-for="(line, index) in repoLines(item.tab)" :key="index" class="where-line" :class="{ current: line.current }">
-            <svg class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
+          <span v-for="(line, index) in repoLines(item.tab)" :key="index" class="where-line" :class="{ current: line.current, ask: line.ask }">
+            <svg v-if="!line.ask" class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5.5" r="1.6" /><path d="M4.5 5.1v5.8M11.5 7.1c0 2.4-2.2 3-5.4 4" /></svg>
             <span class="clip">{{ line.text }}</span>
           </span>
         </span>
+        <span v-else-if="item.tab.asks" class="where ask"><span class="clip">{{ askText(item.tab) }}</span></span>
         <span v-else-if="secondLine(item.tab)" class="where">
           <svg v-if="snoozedText(item.tab)" class="branch-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 1.6" /></svg>
           <span v-else-if="item.tab.pinnedRow && meta?.[item.tab.name]?.project" class="row-badge" :style="{ '--hue': projectHue(meta[item.tab.name].project!) }" aria-hidden="true">{{ meta[item.tab.name].project!.charAt(0).toUpperCase() }}</span>
@@ -694,6 +703,9 @@ const capture = useKeyCapture((name, result) => {
 .eq i:nth-child(2) { height:13px; animation-delay:.2s; }
 .waitcount, .mutecount { font:600 11px var(--sans); font-variant-numeric:tabular-nums; }
 .waitcount { color:var(--waiting); }
+/* Stuck until you act: a filled mark, louder than a count of messages. */
+.askmark { width:14px; height:14px; border-radius:50%; background:var(--waiting); color:var(--bg0); font:700 10px/14px var(--sans); text-align:center; }
+.where.ask, .where-line.ask { font-family:var(--sans); color:var(--waiting); }
 .mutecount, .mutespk { color:var(--red); }
 .mutespk { width:13px; height:13px; }
 /* Focus: the row you hear - cyan, a picked mode; violet while it works. */

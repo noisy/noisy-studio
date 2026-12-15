@@ -16,6 +16,7 @@ import pytest
 from noisy_studio.listener import http_api
 from noisy_studio.listener.http_api import start_http_api
 from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.waiting_for_user import WaitingForUser
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "harness" / "claude-hooks"
 
@@ -379,3 +380,30 @@ def test_transport_pause_keeps_the_card_and_releases_the_floor(daemon, monkeypat
         assert status["playing_utterance_id"] == clip
         assert status["turn"]["state"] == ("idle" if paused else "agent_speaking")
         assert status["turn"]["playback_active"] is not paused
+
+
+def test_status_says_what_a_stuck_conversation_waits_for(daemon):
+    state, call, event = daemon
+    now = [1000.0]
+    state.waiting_for_user = WaitingForUser(clock=lambda: now[0])
+    rows = _rows("question-answered.jsonl")
+    asked = next(i for i, r in enumerate(rows) if r["hook_event_name"] == "PreToolUse")
+    key = [event(row) for row in rows[: asked + 1]][-1]["conversation"]
+    now[0] += 5
+
+    assert call("GET", "/status")[1]["waiting_for_user"] == {key: {
+        "kind": "question", "since": 1000.0, "text": "Which colour do you prefer?",
+        "options": ["Red", "Green", "Blue"], "more": 0,
+    }}
+    for row in rows[asked + 1:]:
+        event(row)
+    assert call("GET", "/status")[1]["waiting_for_user"] == {}
+
+
+def test_a_permission_prompt_keeps_the_activity_line_of_its_call(daemon):
+    state, _call, event = daemon
+    rows = _rows("permission-approved.jsonl")
+    asked = next(i for i, r in enumerate(rows) if r["hook_event_name"] == "PermissionRequest")
+    key = [event(row) for row in rows[: asked + 1]][-1]["conversation"]
+
+    assert state.activity[key]["text"] == "Bash · sleep 6; touch made.txt"

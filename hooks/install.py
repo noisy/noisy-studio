@@ -25,7 +25,8 @@ SCRIPT = HOOKS_DIR / "claude_hook.py"
 LISTEN_SECONDS = 14400  # 4h idle window (U1: no hook-timeout cap); deaf state is the fallback
 LISTENER_EVENTS = ("SessionStart", "Stop")
 QUICK_EVENTS = ("UserPromptSubmit", "SubagentStart", "SubagentStop", "SessionEnd")
-TOOL_EVENTS = ("PreToolUse", "PostToolUse")
+# PermissionRequest only reports that a prompt is open; it never decides it.
+TOOL_EVENTS = ("PreToolUse", "PermissionRequest", "PostToolUse")
 
 
 def _command(port: int | None) -> str:

@@ -3,6 +3,7 @@ import { h, ref } from "vue";
 import AgentTabs from "./AgentTabs.vue";
 import HudPanel from "./HudPanel.vue";
 import { projectArgs, SETTLED_AGENTS } from "../storybook/agentTabs.fixture";
+import { waits } from "../storybook/waitingForUser.fixture";
 import "../styles/dashboard.css";
 import ThemeScope from "./ThemeScope.vue";
 import { presetById } from "../theme/presets";
@@ -33,7 +34,9 @@ export const UnsafeSavedNames: StoryObj<typeof AgentTabs> = {
  *  Rows: is this the selected row (highlighted, and here also the mic
  *  recipient: green bar in the inset) or a background one. Columns: the single
  *  status glyph, option-B priority ladder: MUTE by hand (with or without a
- *  waiting count) > SPEAKING (green equalizer) > WAIT count (amber) > HEARD
+ *  waiting count) > SPEAKING (green equalizer) > ASKS (amber "?": stuck until
+ *  you answer in its own window; its second line says on what under every
+ *  glyph) > WAIT count (amber) > HEARD
  *  (Focus: the lit speaker on the row you hear, violet while it works) >
  *  WORKING (violet) > idle (empty slot). WORK+3 shows the count outranking work, SPEAK+3 the
  *  count hidden while it speaks. FOCUS QUIET is a row Focus leaves out: a
@@ -49,12 +52,16 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
     const COLUMNS = [
       { key: "idle", label: "IDLE" },
       { key: "wait", label: "WAIT 3" },
+      { key: "asks", label: "ASKS" },
+      { key: "asks3", label: "ASKS + 3" },
       { key: "working", label: "WORKING" },
       { key: "work3", label: "WORK + 3" },
       { key: "speaking", label: "SPEAKING" },
       { key: "speak3", label: "SPEAK + 3" },
+      { key: "speakasks", label: "SPEAK + ASKS" },
       { key: "muted", label: "MUTED" },
       { key: "mute3", label: "MUTE + 3" },
+      { key: "muteasks", label: "MUTE + ASKS" },
       { key: "heard", label: "FOCUS HEARD" },
       { key: "heardwork", label: "HEARD + WORKING" },
       { key: "quiet", label: "FOCUS QUIET" },
@@ -96,7 +103,8 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         muted: col.key.startsWith("mute") ? [name] : [],
         silenced: col.key.startsWith("mute") || col.key.startsWith("quiet") ? [name] : [],
         heard: col.key.startsWith("heard") ? [name] : [],
-        queued: ["wait", "work3", "speak3", "mute3", "quiet3"].includes(col.key) ? { [name]: 3 } : {},
+        queued: ["wait", "work3", "speak3", "mute3", "quiet3", "asks3"].includes(col.key) ? { [name]: 3 } : {},
+        asks: col.key.includes("asks") ? { [name]: waits().question } : {},
         settledOpen: true,
       });
     };
@@ -108,7 +116,7 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         "div",
         {
           style:
-            "display: grid; grid-template-columns: 100px repeat(17, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
+            "display: grid; grid-template-columns: 100px repeat(21, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
         },
         [
           h("div"),
@@ -138,6 +146,20 @@ export const Focus: StoryObj<typeof AgentTabs> = {
       silenced: listed.filter((id) => id !== base.active),
       heard: [base.active], listening: "focus",
     };
+  })(),
+  decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
+};
+
+/** Three agents are stuck until you act in their own windows: a question, a
+ *  plan to approve and a permission prompt. Each row keeps its size: the
+ *  amber second line takes the place of the branch, the time since it asked
+ *  is at the right edge, and the full text is in the tooltip. The folded
+ *  project keeps its asking row in sight. */
+export const WaitingForYou: StoryObj<typeof AgentTabs> = {
+  args: (() => {
+    const base = projectArgs(false);
+    const { question, plan, permission } = waits(base.now);
+    return { ...base, asks: { bugs: question, release: plan, mobile: permission, bucky: { ...question, since: base.now - 30 } }, foldedProjects: ["bucky"], thinking: [], activity: {} };
   })(),
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
 };

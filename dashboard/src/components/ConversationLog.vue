@@ -3,10 +3,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useConversationFeed } from "../composables/useConversationFeed";
 import { speakerStyle } from "./bubbleIdentity";
 import { partStacks } from "../messageParts";
-import type { Utterance } from "../types";
+import type { Utterance, WaitingForUser } from "../types";
 import ActivityLine from "./ActivityLine.vue";
 import FeedRow from "./FeedRow.vue";
 import UserBubble from "./UserBubble.vue";
+import WaitingForUserCard from "./WaitingForUserCard.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -19,8 +20,10 @@ const props = withDefaults(
     playingId?: number;
     playbackPaused?: boolean;
     activity?: { text: string; at: number } | null;
+    /** The agent is stuck until you act in its own window. */
+    asks?: WaitingForUser | null;
   }>(),
-  { playingId: 0, playbackPaused: false, activity: null, historyTrimmed: false },
+  { playingId: 0, playbackPaused: false, activity: null, asks: null, historyTrimmed: false },
 );
 defineEmits<{
   replay: [utterance: Utterance];
@@ -92,8 +95,8 @@ onMounted(scrollToBottom);
 watch(
   () => {
     const last = ordered.value[ordered.value.length - 1];
-    // The busy row appearing/changing also grows the feed's bottom.
-    return `${last ? `${last.id}:${last.updated_at}` : ""}|${props.activity?.text ?? ""}`;
+    // The busy row or a question appearing also grows the feed's bottom.
+    return `${last ? `${last.id}:${last.updated_at}` : ""}|${props.activity?.text ?? ""}|${props.asks?.since ?? ""}`;
   },
   async () => {
     await nextTick();
@@ -122,6 +125,7 @@ watch(
       <!-- The processed line: everything above already happened, everything
            below still waits its turn. -->
       <ActivityLine :activity="activity" :playing-card-visible="playingCardVisible" />
+      <WaitingForUserCard v-if="asks" :wait="asks" />
       <FeedRow
         v-for="utterance in shown(pending)"
         v-bind="speakerStyle(utterance, speakerColors, speakerLabels)"
@@ -132,7 +136,7 @@ watch(
         @replay="$emit('replay', $event)"
         @cancel="$emit('cancel', $event)"
       />
-      <p v-if="!ordered.length && !historyTrimmed" class="empty">Start a conversation</p>
+      <p v-if="!ordered.length && !historyTrimmed && !asks" class="empty">Start a conversation</p>
     </div>
     <button
       v-if="!stickToBottom"

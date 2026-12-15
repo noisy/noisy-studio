@@ -39,6 +39,19 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/native.sh\" hook",
+            "timeout": 5,
+            "statusMessage": "Reporting a permission prompt"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",

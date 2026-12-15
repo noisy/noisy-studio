@@ -9,11 +9,11 @@ import type { DaemonStatus } from "../types";
 export const ACTIVITY_STALE_S = 600;
 
 /** One rule for the tabs, the log and the widget. An ended session cannot
- * still be working. The age is read when a daemon snapshot arrives; the
+ * still be working, and neither can one stuck until you act. The age is read when a daemon snapshot arrives; the
  * stream refreshes at least every second while any conversation exists. */
 export function useAgentActivity(status: Ref<DaemonStatus | null>) {
   function activityFor(name: string | null) {
-    if (!name || status.value?.agents_meta?.[name]?.online === false) return null;
+    if (!name || status.value?.agents_meta?.[name]?.online === false || status.value?.waiting_for_user?.[name]) return null;
     const activity = status.value?.activity?.[name];
     if (!activity?.text || Date.now() / 1000 - activity.at >= ACTIVITY_STALE_S) return null;
     return activity;

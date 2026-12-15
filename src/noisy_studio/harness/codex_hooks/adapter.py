@@ -14,6 +14,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+from noisy_studio.harness import blocking
 from noisy_studio.harness.hook_contract import Delivery, Interpretation
 from noisy_studio.harness.base import (
     Capabilities,
@@ -149,6 +150,7 @@ class CodexHooks:
             listener=listener,
             short_id=session_id[:8],
             participant=participant,
+            waiting=blocking.read(payload),
         )
 
     def deliver(self, messages: list[str], moment: Moment, addressee: str = "") -> Delivery:

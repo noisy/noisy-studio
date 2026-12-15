@@ -72,6 +72,18 @@ export interface ProviderQuota {
   windows: { label: string; used_percent: number; resets_at: number | null; stale: boolean }[];
 }
 
+/** /status waiting_for_user: the agent is stuck until the user acts in its
+ *  own window - answers a question, approves a plan, or a tool call. */
+export interface WaitingForUser {
+  kind: "question" | "plan" | "permission";
+  since: number; // epoch s
+  /** The question, the plan's title or the tool call; "" when unknown. */
+  text: string;
+  options: string[];
+  /** Further questions in the same dialog. */
+  more: number;
+}
+
 export const TURN_STATES = ["idle", "user_speaking", "agent_speaking", "handover", "muted"] as const;
 export interface Turn {
   state: typeof TURN_STATES[number];
@@ -142,6 +154,8 @@ export interface DaemonStatus {
   /** Live per-endpoint xAI check results — partial while checks run. */
   diagnostic_checks?: Record<string, { ok?: boolean; ms?: number; detail?: string; pending?: boolean }> | null;
   activity: Record<string, { text: string; at: number }>;
+  /** Conversations stuck until the user acts, and on what. Absent on old daemons. */
+  waiting_for_user?: Record<string, WaitingForUser>;
   /** #16 narration-nudge silence clocks, per agent: how long it has been
    * silent, its talkative budget (null = nudging off), and whether it's
    * currently nudge-eligible (activity line fresh). */
