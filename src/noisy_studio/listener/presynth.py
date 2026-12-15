@@ -14,11 +14,14 @@ Cost rules:
   is idle (nothing queued, rendering or playing), so live speech never
   waits behind it;
 - every paid batch render, live or background, goes through Renders: a clip
-  already cached or already being rendered is never paid for again;
+  in the cache or already being rendered is never paid for again;
 - a conversation left unheard for PRESYNTH_IDLE_CUTOFF_SECONDS is no longer
-  rendered ahead (see AheadWorker.hold_reason), nor is a message with
-  PRESYNTH_MAX_WAITING_PER_CONVERSATION others already waiting before it.
-  Those render on demand, as before.
+  rendered ahead (see AheadWorker.hold_reason); it renders on demand.
+
+The freshest messages matter most, so each conversation keeps the clips of
+its newest PRESYNTH_MAX_WAITING_PER_CONVERSATION waiting messages: a new one
+takes the place of its own oldest, which renders on demand if catch-up
+reaches it.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from concurrent.futures import Future
 
 from noisy_studio.listener.audio_cache import AudioCache
@@ -36,15 +39,18 @@ from noisy_studio.providers.base import SynthesizedAudio
 # working for a month in a thread nobody listens to must not keep paying for
 # TTS. Code only, no setting (Krzysztof, 2026-12-15).
 PRESYNTH_IDLE_CUTOFF_SECONDS = 24 * 3600
-# Catch-up plays the oldest waiting messages first, and the audio cache keeps
-# 100 clips on disk, oldest out first. Past this many waiting messages in one
-# unheard stretch, more clips would only push out the ones catch-up needs
-# first, and other conversations' clips with them.
+# How many waiting messages of one conversation keep a clip ready: its newest
+# ones. "Paradoxically, I mostly need the freshest ones" (Krzysztof,
+# 2026-12-15). The audio cache keeps 100 clips on disk for everyone, so a
+# longer backlog gives up its own oldest clip, never another conversation's.
 PRESYNTH_MAX_WAITING_PER_CONVERSATION = 10
 # Only a parked card still needs audio. A card waiting for its real-time
 # session ("holding") is voiced by the real-time model; it gets audio only if
 # it comes back unheard.
 WAITING_CODES = ("unheard",)
+# Parked, or on its way to the speaker (catch-up queues every card at once):
+# not heard yet, so its clip is still needed.
+NOT_HEARD_CODES = (*WAITING_CODES, "queued", "holding", "synthesizing", "ready", "playing")
 SPOKEN_ROLES = ("claude", "daemon")
 # How often a waiting job checks again whether the pipeline has gone idle.
 IDLE_POLL_SECONDS = 0.2
@@ -67,23 +73,40 @@ def last_listened(rows: list[dict]) -> float:
     return latest
 
 
-def unheard_since(rows: list[dict], listened: float) -> float | None:
+def unheard_since(rows: list[dict]) -> float | None:
     """When the current unheard stretch began: the first message this
     conversation sent after the owner last listened. None when it sent none.
 
-    History keeps 200 cards per conversation, so a stretch longer than that
-    starts at its oldest kept card: rare, and the waiting cap still bounds
-    what such a backlog renders."""
-    return min((row.get("started_at") or 0.0 for row in rows
-                if row.get("role") in SPOKEN_ROLES and (row.get("started_at") or 0.0) > listened),
-               default=None)
+    History keeps only the newest 200 cards per conversation, so each card
+    also carries the start known when it parked ("unheard_since"): a thread
+    sending more than that in a day still reaches the cutoff."""
+    listened = last_listened(rows)
+    starts = (row.get(field) or 0.0 for row in rows if row.get("role") in SPOKEN_ROLES
+              for field in ("started_at", "unheard_since"))
+    return min((start for start in starts if start > listened), default=None)
 
 
-def waiting_before(rows: list[dict], card_id: int, listened: float) -> int:
-    """Waiting messages of the current stretch that are older than this card."""
-    return sum(1 for row in rows
-               if row.get("role") in SPOKEN_ROLES and row.get("status_code") in WAITING_CODES
-               and (row.get("started_at") or 0.0) > listened and row.get("id", 0) < card_id)
+def waiting_ids(rows: list[dict]) -> list[int]:
+    """The conversation's parked messages, oldest first."""
+    return sorted(row["id"] for row in rows
+                  if row.get("role") in SPOKEN_ROLES and row.get("status_code") in WAITING_CODES)
+
+
+def giving_way(rows: list[dict], card_id: int, cached: Collection[int]) -> list[int]:
+    """The waiting messages whose clips make room for this card's: the
+    conversation's own oldest, so that with it the cap is kept."""
+    kept = [waiting for waiting in waiting_ids(rows) if waiting != card_id and waiting in cached]
+    return kept[:max(0, len(kept) + 1 - PRESYNTH_MAX_WAITING_PER_CONVERSATION)]
+
+
+def not_heard_yet(rows: list[dict], now: float) -> dict[int, str]:
+    """Card id -> conversation of every message whose clip is still needed
+    (AudioCache.put_audio). After the cutoff a message counts as abandoned:
+    its clip stays only while there is room, or the backlogs of dead
+    conversations would fill the cache for good."""
+    return {row["id"]: str(row.get("agent") or "") for row in rows
+            if row.get("role") in SPOKEN_ROLES and row.get("status_code") in NOT_HEARD_CODES
+            and now - (row.get("started_at") or 0.0) <= PRESYNTH_IDLE_CUTOFF_SECONDS}
 
 
 class NoLongerWaiting(Exception):
@@ -104,10 +127,17 @@ class Renders:
         with self._lock:
             return key is not None and key in self._flights
 
-    def run(self, key: str | None, cache: AudioCache, render: Callable[[], SynthesizedAudio]) -> SynthesizedAudio:
+    def run(
+        self,
+        key: str | None,
+        cache: AudioCache,
+        render: Callable[[], SynthesizedAudio],
+        not_heard: Callable[[], Mapping[int, str]],
+    ) -> SynthesizedAudio:
         """The clip for `key`: from the cache, from a render already in
         flight, or from `render()` (which is then the only render of it).
-        If the render in flight fails, the waiter tries once itself."""
+        If the render in flight fails, the waiter tries once itself.
+        `not_heard`: whose clips the cache keeps longest (not_heard_yet)."""
         if key is None:
             return render()
         while True:
@@ -125,7 +155,7 @@ class Renders:
                 audio = cache.get_audio(key)
                 if audio is None:
                     audio = render()
-                    cache.put_audio(key, audio)
+                    cache.put_audio(key, audio, not_heard())
                 flight.set_result(audio)
                 return audio
             except BaseException as error:
@@ -160,25 +190,28 @@ class AheadWorker:
 
     # -- the cutoff clock -----------------------------------------------------
 
-    def hold_reason(self, rows: list[dict], card_id: int, conversation: str) -> tuple[str, bool] | None:
+    def hold_reason(
+        self, rows: list[dict], card_id: int, conversation: str, since: float | None,
+    ) -> tuple[str, bool] | None:
         """Why this card must not be rendered ahead, and whether this is the
         first hold of its kind in the stretch (worth one event row); None
         when it may be rendered.
 
-        The clock: the conversation's unheard stretch begins with the first
-        message it sent after the owner last heard anything from it (a clip
-        played, replayed, or voiced by its real-time session) or spoke to it.
+        The clock, `since` (unheard_since): the conversation's unheard
+        stretch begins with the first message it sent after the owner last
+        heard anything from it (a clip played, replayed, or voiced by its
+        real-time session) or spoke to it.
         Once that stretch is older than PRESYNTH_IDLE_CUTOFF_SECONDS, nothing
         more of it is rendered ahead. Listening to it or speaking to it ends
         the stretch, and the next message starts a new one.
+
+        A card that a full cap of newer messages overtook while its job
+        waited is not paid for either: its clip would give way at once.
         """
-        now = self.clock()
-        listened = last_listened(rows)
-        since = unheard_since(rows, listened)
-        if since is not None and now - since > PRESYNTH_IDLE_CUTOFF_SECONDS:
+        if since is not None and self.clock() - since > PRESYNTH_IDLE_CUTOFF_SECONDS:
             return self._report(conversation, since, "unheard for over 24 h")
-        if waiting_before(rows, card_id, listened) >= PRESYNTH_MAX_WAITING_PER_CONVERSATION:
-            return self._report(conversation, since or 0.0, f"{PRESYNTH_MAX_WAITING_PER_CONVERSATION} messages already waiting")
+        if card_id not in waiting_ids(rows)[-PRESYNTH_MAX_WAITING_PER_CONVERSATION:]:
+            return self._report(conversation, since or 0.0, f"{PRESYNTH_MAX_WAITING_PER_CONVERSATION} newer messages are waiting")
         return None
 
     def _report(self, conversation: str, since: float, reason: str) -> tuple[str, bool]:

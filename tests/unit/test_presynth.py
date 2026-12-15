@@ -10,10 +10,11 @@ import time
 import pytest
 
 from noisy_studio import tts
-from noisy_studio.listener import audio_cache, presynth, speech
+from noisy_studio.listener import audio_cache, history, presynth, speech
 from noisy_studio.listener.state import ListenerState
 
 DAY = presynth.PRESYNTH_IDLE_CUTOFF_SECONDS
+CAP = presynth.PRESYNTH_MAX_WAITING_PER_CONVERSATION
 HOUR = 3600
 
 
@@ -285,15 +286,95 @@ def test_coming_back_to_a_conversation_resumes_rendering_ahead(state, fake_tts, 
     assert [text for text in fake_tts.rendered if text != "Heard aloud."] == ["Welcome back."]
 
 
-def test_one_unheard_stretch_renders_only_its_first_waiting_messages(state, fake_tts, speakers):
+def test_a_thread_outgrowing_its_history_still_reaches_the_cutoff(state, fake_tts, speakers, monkeypatch):
+    """More messages than history keeps, all unheard: the first one is gone."""
+    monkeypatch.setattr(history, "CONVERSATION_HISTORY_SIZE", 2)
+    now = time.time()
+    state.speech.ahead.clock = lambda: now
+    _restore(state, [_row(1, "claude", now - 23 * HOUR, "unheard — conversation muted", "unheard")])
     state.set_agent_muted("a2", True)
-    texts = [f"Message {n}." for n in range(presynth.PRESYNTH_MAX_WAITING_PER_CONVERSATION + 2)]
-
-    for text in texts:
+    for text in ("One.", "Two.", "Three."):
         _park(state, text)
+        _drain(state)
+
+    state.speech.ahead.clock = lambda: now + 2 * HOUR
+    _park(state, "A day after the first.")
     _drain(state)
 
-    assert fake_tts.rendered == texts[:presynth.PRESYNTH_MAX_WAITING_PER_CONVERSATION]
+    assert fake_tts.rendered == ["One.", "Two.", "Three."]
+
+
+def test_a_long_backlog_has_its_newest_ready_and_renders_its_oldest_on_demand(state, fake_tts, speakers):
+    state.set_agent_muted("a2", True)
+    cards = []
+    for n in range(CAP + 1):
+        cards.append(_park(state, f"Message {n}."))
+        _drain(state)
+    ahead = list(fake_tts.rendered)
+    state.set_agent_muted("a2", False)
+
+    _replay(state, cards[-1])
+    after_newest = fake_tts.rendered[len(ahead):]
+    for card in cards[:-1]:  # catch-up: oldest first
+        _replay(state, card)
+
+    assert (ahead, after_newest, fake_tts.rendered[len(ahead):]) == (
+        [card["text"] for card in cards], [], ["Message 0."])
+
+
+def test_messages_overtaken_by_a_full_cap_before_their_turn_are_not_paid_for(state, fake_tts, speakers):
+    release = fake_tts.gate("Live answer.")
+    live = speech.submit(state, "Live answer.", agent="a1")
+    assert fake_tts.wait_started("Live answer.")
+    for n in range(CAP + 2):
+        speech.render_ahead(state, state.create_utterance(
+            "claude", "unheard — conversation muted", status_code="unheard", text=f"Message {n}.", agent="a2"))
+
+    release.set()
+    live.result(timeout=5)
+    _drain(state)
+
+    assert fake_tts.rendered == ["Live answer."] + [f"Message {n}." for n in range(2, CAP + 2)]
+
+
+@pytest.fixture
+def small_disk(state, tmp_path, monkeypatch):
+    """A disk with room for one full cap, and no memory tier to hide behind."""
+    monkeypatch.setattr(audio_cache, "DISK_MAX_CLIPS", CAP)
+    monkeypatch.setattr(audio_cache, "MEMORY_MAX_CLIPS", 0)
+    state.speech.cache = audio_cache.AudioCache(directory=tmp_path)
+
+
+@pytest.mark.parametrize("flood_is_muted", [
+    pytest.param(True, id="a muted backlog"), pytest.param(False, id="a conversation speaking aloud")])
+def test_a_busy_conversation_never_pushes_out_what_another_has_ready(
+        state, small_disk, fake_tts, speakers, flood_is_muted):
+    state.set_agent_muted("a1", True)
+    state.set_agent_muted("a2", flood_is_muted)
+    waiting = [_park(state, f"Quiet {n}.", agent="a1") for n in range(3)]
+    _drain(state)
+
+    for n in range(2 * CAP):
+        _park(state, f"Flood {n}.")
+        _drain(state)
+    state.set_agent_muted("a1", False)
+    for card in waiting:
+        _replay(state, card)
+
+    assert [text for text in fake_tts.rendered if text.startswith("Quiet")] == ["Quiet 0.", "Quiet 1.", "Quiet 2."]
+
+
+def test_an_abandoned_message_makes_room_once_the_cache_is_full(state, small_disk, fake_tts, speakers):
+    state.set_agent_muted("a1", True)
+    abandoned = _park(state, "Abandoned.", agent="a1")
+    _drain(state)
+
+    state.speech.ahead.clock = lambda: time.time() + DAY + HOUR
+    for n in range(CAP):
+        _park(state, f"Spoken {n}.")
+    cached = state.speech.cache.card_ids()
+
+    assert (abandoned["id"] in cached, len(cached)) == (False, CAP)
 
 
 def test_a_replay_during_its_background_render_waits_for_it_instead_of_paying_again(

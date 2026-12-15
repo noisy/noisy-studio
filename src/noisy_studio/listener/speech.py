@@ -455,7 +455,17 @@ def _synthesize_now(
 
     return state.speech.renders.run(
         _cache_key(source_id, text, voice, language, speed, provider), state.speech.cache, render,
+        lambda: _not_heard_yet(state),
     )
+
+
+def _not_heard_yet(state: ListenerState) -> dict[int, str]:
+    """The messages whose clips the cache gives up last."""
+    return presynth.not_heard_yet(state.snapshot_utterances(), state.speech.ahead.clock())
+
+
+def _conversation_rows(rows: list[dict], agent: str | None) -> list[dict]:
+    return [row for row in rows if (row.get("agent") or None) == agent and not row.get("dictation")]
 
 
 def render_ahead(state: ListenerState, card_id: int) -> None:
@@ -476,8 +486,11 @@ def _render_ahead(state: ListenerState, card_id: int) -> None:
     if card.get("status_code") not in presynth.WAITING_CODES or not card.get("text"):
         return  # dismissed, played or replayed meanwhile: nothing to prepare
     agent = card.get("agent") or None
-    conversation = [row for row in rows if (row.get("agent") or None) == agent and not row.get("dictation")]
-    hold = state.speech.ahead.hold_reason(conversation, card_id, agent or "")
+    conversation = _conversation_rows(rows, agent)
+    since = presynth.unheard_since(conversation)
+    if since is not None:
+        state.update_utterance(card_id, unheard_since=since)
+    hold = state.speech.ahead.hold_reason(conversation, card_id, agent or "", since)
     if hold is not None:
         reason, first = hold
         if first:
@@ -491,7 +504,8 @@ def _render_ahead(state: ListenerState, card_id: int) -> None:
         provider = providers.active_tts()
         state.speech.renders.run(
             _cache_key(card_id, text, voice, language, speed, provider), state.speech.cache,
-            lambda: _render_quietly(state, provider, text, voice, language, speed, card_id),
+            lambda: _render_quietly(state, provider, text, voice, language, speed, card_id, agent),
+            lambda: _not_heard_yet(state),
         )
     except presynth.NoLongerWaiting:
         pass
@@ -507,10 +521,12 @@ def _render_quietly(
     language: str,
     speed: float,
     card_id: int,
+    agent: str | None,
 ) -> tts.SynthesizedAudio:
     """One batch render and nothing else: no retries (the replay can still
     render on demand), no status change, never the streaming call, which
-    plays as it goes. Charged only once it succeeded."""
+    plays as it goes. Charged only once it succeeded, and only then does the
+    conversation's oldest waiting clip give way to it."""
     if not state.utterance_is_unheard(card_id):
         # Checked again now that this render is claimed: a replay that began
         # before the claim streams or renders the card itself, and one that
@@ -522,6 +538,10 @@ def _render_quietly(
     state.add_usage("tts_chars", len(text))
     state.update_utterance(card_id, cost_usd=cost)
     state.add_event("speak_ahead", f"rendered ahead ({len(text)} chars) „{text[:60]}”")
+    # Before this clip is stored, so a full cache never has to pick another
+    # conversation's clip to make the room.
+    cache = state.speech.cache
+    cache.discard(presynth.giving_way(_conversation_rows(state.snapshot_utterances(), agent), card_id, cache.card_ids()))
     return audio
 
 
@@ -736,6 +756,7 @@ async def _stream_and_play(
     state.speech.cache.put_audio(
         _cache_key(source_id, text, prepared.voice, prepared.language, prepared.speed, provider),
         tts.SynthesizedAudio(bytes(chunks), getattr(provider, "stream_content_type", "audio/mpeg"), 0.0),
+        _not_heard_yet(state),
     )
 
 
