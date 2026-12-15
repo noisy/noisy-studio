@@ -210,6 +210,13 @@ W tym samym kroku warto domknąć punkt z #215: testy blokujące mają padać z 
 
 **Ścieżka.** Najpierw pomiar.
 
+**Wynik pomiaru, 15 grudnia 2026.** `uv run --frozen python tools/state_method_groups.py --fixes "90 days ago"`
+- Grupowanie odtworzone bez różnic: 201 metod, 74 pola używane przez metody (z `_lock`), 170 metod z `_lock`, 28 grup. Rdzeń ma 141 metod, poza nim jest 60 (klawisze 8, kolory i style głosów 6, 21 par = 42, 4 pojedyncze).
+- Jest 15 commitów `fix` w 90 dni, od `cc6018de` (25 września) do `23bf7179` (14 grudnia). Z dawną ścieżką `noisy_coding` wychodzi tyle samo. Liczą się tylko linie kodu, bez komentarzy, docstringów i pustych. Usunięte linie przypisuję do metod w wersji rodzica, dodane do metod w wersji commita. Stała modułu liczy się dla metod i pól, które jej używają.
+- Rdzeń: 13 z 15. Grupy poza rdzeniem: **1 z 15**. To `91969612`, dolna granica End silence (`MIN_END_SILENCE_MS`, para `end_silence_ms` / `set_end_silence_ms`). Ostatni z 15, `3e5c0d1c`, zmienił tylko callback `relay_to_live_session`, którego nie używa żadna metoda.
+- Same pary „odczyt + zapis”: też 1 z 15. Z komentarzami: 2 z 15, bo dochodzi komentarz przy `REALTIME_IDLE_MINUTES_DEFAULT` w `0cbeb07f`.
+- **Werdykt: 1 < 4, ustawień nie wydzielamy.** Poprawki trafiają w rdzeń, więc wydzielenie nie zmniejszyłoby liczby błędów. Zostaje sama zapadka z tezy 3.
+
 ### Teza 7. Usunąć kod, który ma zero użyć, i nie ufać `knip` bez konfiguracji
 
 **Teza.** Martwy kod kosztuje przy każdym wyszukiwaniu i każdej zmianie nazwy. To, co ma zero importów i zero pokrycia, można usunąć bez decyzji. Narzędzie do wykrywania trzeba najpierw sprawdzić na znanych przypadkach.
@@ -259,6 +266,21 @@ W tym samym kroku warto domknąć punkt z #215: testy blokujące mają padać z 
 **Pierwszy krok i jak go cofnąć.** Commit z poprawionym benchem i dwoma testami. Cofnięcie: `git revert`.
 
 **Ścieżka.** Bez pytania.
+
+**Wynik, 15 grudnia 2026.** `uv run --frozen python tools/bench_state_stream.py`
+- Bench używa produkcyjnego `_Outbox` z writerem per klient (#213). Mierzy czas od zmiany stanu do odczytu łatki z gniazda. Zablokowany klient przez 80 taktów nic nie czyta, jego kolejka przechodzi w resync, potem zostaje odblokowany.
+- Wyniki to zakres p95 z 3 przebiegów, w ms. Maszyna była obciążona (load około 7, równolegle pracowali inni agenci), więc liczby nie są porównywalne 1:1 z tabelą wyżej.
+
+  | Karty | Cały takt, sam zdrowy klient | Cały takt, z zablokowanym obok | Dostarczenie do zdrowego, z zablokowanym | Resync pod blokadą | Powrót zablokowanego |
+  |---:|---:|---:|---:|---:|---:|
+  | 200 | 0,37–1,03 | 0,33–3,72 | 0,34–3,90 | 0,6–0,9 | 0,8–1,3 |
+  | 5 000 | 0,54–2,82 | 0,55–1,62 | 0,60–2,60 | 12–17 | 18–41 |
+  | 20 000 | 1,10–2,32 | 0,92–1,14 | 0,94–1,18 | 49–56 | 61–84 |
+  | 50 000 | 1,77–3,54 | 1,83–2,73 | 1,86–2,83 | 121–125 | 164–172 |
+
+- **Werdykt: p95 taktu przy 20 000 kart to 0,92–1,14 ms z zablokowanym klientem (1,10–2,32 ms bez niego), poniżej progu 10 ms.** Temat wydajności strumienia jest zamknięty, dopóki teza 4 nie pokaże regresji.
+- Obserwacja poza regułą: resync buduje pełny snapshot pod blokadą nadawcy, 49–56 ms przy 20 000 kart i około 120 ms przy 50 000. Tak samo działa podłączenie nowego klienta. W tym czasie takt czeka, więc zdrowi klienci dostają jedną łatkę później. Zdarza się to raz na powrót klienta, który nie czytał przez ponad 8 taktów (0,8 s). Nie wpływa na p95.
+- Dwa testy z #216 są w `test_state_stream_clients.py`: tick w trakcie resync i zamknięcie bezczynnego klienta. Każdy sprawdziłem mutacją: pierwszy pada bez blokady w `resync`, drugi bez `client.close()`.
 
 ## Wcześniejsze wybory: co mówią dane
 
