@@ -4,7 +4,7 @@ import { ref } from "vue";
 import SettingsView from "./SettingsView.vue";
 
 // Key terms read the daemon's state themselves; no daemon here.
-vi.mock("../composables/useDaemonState", () => ({ useDaemonState: () => ({ status: ref(null) }) }));
+vi.mock("../composables/useDaemonState", () => ({ useDaemonState: () => ({ status: ref(null), intents: { hasPrefix: () => false } }) }));
 
 describe("SettingsView", () => {
   it("shows the key as a masked form field plus the pricing/link guidance", async () => {
