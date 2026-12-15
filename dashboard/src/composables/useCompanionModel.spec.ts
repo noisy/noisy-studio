@@ -2,6 +2,7 @@ import { useAgentActivity } from "./useAgentActivity";
 import { ref } from "vue";
 import { afterEach, expect, it, vi } from "vitest";
 import { voiceMessageStates } from "../storybook/voiceMessageStates";
+import { waits } from "../storybook/waitingForUser.fixture";
 import type { DaemonStatus } from "../types";
 import { useCompanionModel } from "./useCompanionModel";
 
@@ -129,4 +130,21 @@ it("marks the actual Focus recipient, excludes hand mutes and never treats quiet
   status.value!.muted_agents = [];
   status.value!.silenced_agents = [];
   expect(model.value.agents.some(a => a.heard || a.quiet || a.muted)).toBe(false);
+});
+
+it("an agent stuck on you is not working on any surface, and the widget knows what it asks", () => {
+  const { question } = waits();
+  const { model, status, viewedAgent } = companion({
+    agents: { a1: 1, a2: 2 }, queued_by_agent: {},
+    activity: { a1: { text: "AskUserQuestion", at: Date.now() / 1000 } },
+    waiting_for_user: { a1: question },
+  });
+  const { thinking, activityFor } = useAgentActivity(status);
+  viewedAgent.value = "a1";
+
+  expect([thinking.value, activityFor("a1"), model.value.activity]).toEqual([[], null, null]);
+  expect(model.value.agents).toMatchObject([{ name: "a1", asks: question, working: false }, { name: "a2", asks: null }]);
+
+  status.value = { ...status.value!, waiting_for_user: {} };
+  expect([thinking.value, model.value.agents[0].asks]).toEqual([["a1"], null]);
 });

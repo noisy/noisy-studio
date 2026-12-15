@@ -6,7 +6,8 @@ import Bubble from "./Bubble.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 import VoiceAvatar from "./VoiceAvatar.vue";
 import type { AvatarSetId } from "../avatars/catalog";
-import { agentIndicator, agentStatus, focusNote, type AgentState } from "../agentState";
+import WaitingForUserCard from "./WaitingForUserCard.vue";
+import { agentIndicator, agentStatus, askNote, focusNote, type AgentState } from "../agentState";
 import { conversationLabel } from "../conversationLabel";
 
 export interface CompanionMessage {
@@ -178,7 +179,7 @@ function byline(message: CompanionMessage) {
 
 function headLabel(agent: CompanionAgent) {
   const state = agentStatus(agent);
-  return [conversationLabel(agent.label, agent.name), state === "Ready" ? "" : state, focusNote(agent)]
+  return [conversationLabel(agent.label, agent.name), state === "Ready" ? "" : state, askNote(agent), focusNote(agent)]
     .filter(Boolean).join(" · ");
 }
 
@@ -220,12 +221,12 @@ const headerState = computed(() => {
   if (inputLabel.value) return { label: inputLabel.value, tone: "input" };
   const indicator = agentIndicator(agent);
   if (indicator === "realtime" && agent.closing) return { label, tone: "queued" };
-  if (indicator === "waiting") return { label, tone: "queued" };
+  if (indicator === "asks" || indicator === "waiting") return { label, tone: "queued" };
   if (indicator === "speaking") return { label, tone: "speaking" };
   return { label, tone: agent.working ? "working" : "idle" };
 });
 /* What stays in the transparent window at rest: warnings, an ended
- * conversation and messages waiting. Working does not: the activity line in
+ * conversation, an agent stuck on you and messages waiting. Working does not: the activity line in
  * the thread already says it, and a bar pinned through every turn would
  * almost never fade. */
 const persistent = computed(() => ["warning", "ended", "queued"].includes(headerState.value.tone));
@@ -415,7 +416,7 @@ async function stickToBottom(smooth = true): Promise<void> {
  * Fitting has to finish before anything decides where the bottom is.
  */
 watch(
-  () => [props.feed.map(m => `${m.id}:${m.text}:${m.statusLabel}`).join("|"), props.liveText, props.maxHeight, props.activity],
+  () => [props.feed.map(m => `${m.id}:${m.text}:${m.statusLabel}`).join("|"), props.liveText, props.maxHeight, props.activity, activeAgent.value?.asks?.since],
   async () => {
     await refit();
     // Jump, do not glide: after a re-fit the layout has already moved, and a
@@ -483,10 +484,11 @@ watch(
         :text="liveText"
       />
       <span v-else-if="!composingMessages.length && mode === 'user'" class="listening">Listening…</span>
-      <span v-else-if="!offline && !feed.length && !liveText && !activity && activeAgent?.online !== false" class="listening">Start talking. Your conversation will appear here.</span>
+      <span v-else-if="!offline && !feed.length && !liveText && !activity && !activeAgent?.asks && activeAgent?.online !== false" class="listening">Start talking. Your conversation will appear here.</span>
 
       <!-- The present: what the agent is doing between messages. -->
       <span v-if="activity" class="activity">{{ activity }}<i /><i /><i /></span>
+      <WaitingForUserCard v-if="activeAgent?.asks" :wait="activeAgent.asks" compact />
 
       <!-- Below the line: still waiting its turn. -->
       <Bubble
@@ -548,7 +550,9 @@ watch(
           :class="{ think: a.working, parked: a.parked, closing: a.closing }" viewBox="0 0 14 14" aria-hidden="true">
           <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
         </svg>
-        <span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span>
+        <!-- Stuck until you act outranks messages waiting to be heard. -->
+        <span v-if="a.asks" class="waiting ask">?</span>
+        <span v-else-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span>
       </button>
       <!-- No agent list (Storybook, single conversation): just the portrait. -->
       <span v-if="!agents.length" class="head current"

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Companion from './Companion.vue';
+import { waits } from '../storybook/waitingForUser.fixture';
 beforeEach(()=> {
   vi.stubGlobal('requestAnimationFrame', ()=>1);
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
@@ -199,6 +200,25 @@ it('gives a real-time head the tab\'s bolt: violet while working, dim when parke
     [['output-mark', 'livebolt', 'think'], 'Notes · In background · real-time answers'],
     [['output-mark', 'livebolt', 'parked', 'closing'], 'Review · Real-time parked · closes soon'],
     [['output-mark', 'mutespk'], 'Docs · Muted'],
+  ]);
+  wrapper.unmount();
+});
+
+it('says what the open conversation asks, stays visible at rest, and marks any other one that is stuck', () => {
+  const { question, permission } = waits();
+  const wrapper = mount(Companion, { props: { draggable: true, agents: [
+    { name: 'a1', label: 'Retries', voice: 'lux', active: true, asks: question },
+    { name: 'a2', label: 'Release', voice: 'eve', asks: permission, waiting: 3 },
+    { name: 'a3', label: 'Docs', voice: 'rex', asks: question, muted: true },
+  ] } });
+
+  expect(wrapper.get('.companion-header.persistent .companion-state.queued').text()).toBe('Asks you');
+  expect(wrapper.get('.thread .ask').text()).toBe('Where should the retry queue live?');
+  expect(wrapper.text()).not.toContain('Start talking');
+  expect(wrapper.findAll('.head').map(head => [head.get('.waiting').text(), head.attributes('aria-label')])).toEqual([
+    ['?', 'Retries · Asks you: Where should the retry queue live? (SQLite file / Redis / In memory)'],
+    ['?', 'Release · Needs your permission: Bash · git push origin retry-queue'],
+    ['?', 'Docs · Muted · Asks you: Where should the retry queue live? (SQLite file / Redis / In memory)'],
   ]);
   wrapper.unmount();
 });
