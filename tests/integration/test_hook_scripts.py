@@ -42,8 +42,21 @@ def daemon(tmp_path, monkeypatch):
     server.shutdown()
 
 
-def _run(script: Path, payload: dict, port: int, env_extra: dict | None = None, timeout: float = 10.0):
+# conftest.py's throwaway folders: a hook without them would write its log
+# into ~/Library/Logs and its state into the installed app's config folder.
+_ISOLATION = ("NOISY_STUDIO_CONFIG_DIR", "NOISY_STUDIO_HOOK_LOG")
+
+
+def _hook_environment() -> dict[str, str]:
+    """This machine's environment without any Noisy Studio setting of its
+    own, except the test isolation."""
     environment = {k: v for k, v in os.environ.items() if not k.startswith("NOISY_STUDIO_")}
+    environment.update({k: os.environ[k] for k in _ISOLATION})
+    return environment
+
+
+def _run(script: Path, payload: dict, port: int, env_extra: dict | None = None, timeout: float = 10.0):
+    environment = _hook_environment()
     environment.update(NOISY_STUDIO_LISTENER_PORT=str(port), NOISY_STUDIO_REWAKE_GRACE_SECONDS="0")
     environment.update(env_extra or {})
     return subprocess.run(
@@ -120,7 +133,7 @@ def test_a_stale_stop_listener_stands_down_when_a_newer_one_starts(daemon):
     _run(CLAUDE_HOOK, rows[0], port, {"NOISY_STUDIO_REWAKE_WAIT_SECONDS": "0"})
     key = rows[0]["session_id"]
     stop = next(r for r in rows if r["hook_event_name"] == "Stop")
-    environment = {k: v for k, v in os.environ.items() if not k.startswith("NOISY_STUDIO_")}
+    environment = _hook_environment()
     environment.update(NOISY_STUDIO_LISTENER_PORT=str(port), NOISY_STUDIO_REWAKE_WAIT_SECONDS="20",
                        NOISY_STUDIO_REWAKE_GRACE_SECONDS="0")
     stale = subprocess.Popen([sys.executable, str(CLAUDE_HOOK)], stdin=subprocess.PIPE,

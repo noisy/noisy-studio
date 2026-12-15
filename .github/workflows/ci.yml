@@ -20,7 +20,7 @@ jobs:
       # server is enough; no test plays or records real audio.
       - run: pulseaudio --start --exit-idle-time=-1 && pactl info
       - run: uv sync --locked
-      - run: uv run ruff check src tests hooks
+      - run: uv run ruff check src tests hooks tools scripts
       # All suites: integration was left out and stayed red for two months.
       # Parallel: 30 of 30 randomly ordered -n auto runs were green.
       - run: uv run pytest tests -q -n auto

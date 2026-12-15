@@ -108,6 +108,8 @@ Kolejność według spodziewanej wartości. Ścieżki: **bez pytania** (odwracal
 
 **Ścieżka.** Bez pytania. To przyjęcie narzędzia na stałe, dlatego jest tezą z regułą.
 
+**Wynik, 15 grudnia.** 30 z 30 przebiegów zielonych, `pytest-xdist` i `pytest-timeout` przyjęte. Lokalnie unit + harness: 12–15 s zamiast 70–79 s. W CI (Linux) job `python` po zmianie trwał 53–84 s w sześciu przebiegach na main, wcześniej mediana 104,5 s, ostatni przed zmianą 123 s. Teraz najdłużej trwa job `dashboard` (71–108 s). Żadnej losowej porażki od wdrożenia.
+
 W tym samym kroku warto domknąć punkt z #215: testy blokujące mają padać z limitem czasu, a nie wisieć. Issue #127 (hooki gita, PR #130 otwarty od 20 września) wchodzi tu jako następny krok, po tej samej regule: przyjmujemy, jeśli hook przed commitem trwa poniżej 15 s.
 
 ### Teza 3. Cztery testy-zapadki, które pilnują kształtu kodu

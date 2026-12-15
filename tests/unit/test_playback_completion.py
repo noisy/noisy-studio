@@ -121,6 +121,12 @@ def test_player_crash_never_marks_card_played(monkeypatch, completion_case, stre
     assert card_status(state, clip) == 'unheard — audio player failed'
     assert any(e['kind'] == 'playback_exit' and 'returncode=-6' in e['detail']
                for e in state.events_since(0))
+    assert warnings(state) == ['Audio player failed (returncode=-6)']
+
+
+def warnings(state) -> list[str]:
+    """What the dashboard footer would show as a warning."""
+    return [e['detail'] for e in state.events_since(0) if e['kind'].endswith('_error')]
 
 
 def test_generation_cancelled_stream_remains_unheard(monkeypatch, completion_case):
@@ -134,6 +140,8 @@ def test_generation_cancelled_stream_remains_unheard(monkeypatch, completion_cas
     run_prepared(state, clip, stream=True)
 
     assert card_status(state, clip) == 'unheard — playback interrupted'
+    # The user cut it (push-to-talk, stop, mute): not a warning to clear.
+    assert warnings(state) == []
 
 
 @pytest.mark.parametrize("owner", ["a1", "a2"])

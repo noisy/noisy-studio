@@ -569,14 +569,19 @@ def _play_prepared(
                     asyncio.run(_play_audio(state, audio, prepared.cached, utterance_id))
                 playback_complete()
             except Exception as error:
-                _log(f"[speak] error: {error}")
-                state.add_event("speak_error", str(error)[:200])
+                # A cut clip (push-to-talk, stop, mute, restart) is something
+                # the user did, not a failure: the playback_exit event already
+                # says it was interrupted. Only a real failure is a warning.
+                interrupted = isinstance(error, playback.PlaybackInterrupted)
+                _log(f"[speak] {'cut short' if interrupted else 'error'}: {error}")
+                if not interrupted:
+                    state.add_event("speak_error", str(error)[:200])
                 if not playback_completed:
                     final_status = state.consume_interrupted(utterance_id)
                     state.update_utterance(utterance_id, **(
                         {"status": final_status} if final_status else _error_card_fields(error)
                     ))
-                    if isinstance(error, playback.PlaybackInterrupted):
+                    if interrupted:
                         return prepared.voice
                     raise
                 # A transport-close failure cannot make successfully played audio unheard.
