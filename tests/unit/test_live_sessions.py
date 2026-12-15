@@ -816,3 +816,14 @@ def test_overlapping_starts_open_one_speaker_and_connection(daemon, monkeypatch)
     _connected(provider)
 
     assert (first.is_alive(), second.is_alive(), len(speakers), len(provider.sessions)) == (False, False, 1, 1)
+
+
+def test_shutdown_closes_paid_session_and_rejects_late_start(daemon):
+    manager, state, provider, speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+    manager.shutdown()
+    manager.shutdown()
+    with pytest.raises(RuntimeError, match="closed"):
+        manager.start("mri")
+    assert (state.realtime_agent, session.calls.count(("close",)), speakers[0].closed) == ("", 1, True)

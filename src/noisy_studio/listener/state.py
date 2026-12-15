@@ -4,6 +4,7 @@ import threading
 import time
 import zlib
 from collections import deque
+from functools import cached_property
 from collections.abc import Callable
 from dataclasses import replace, asdict, dataclass
 
@@ -2180,6 +2181,13 @@ class ListenerState:
             ),
             "wait_s": wait_s,
         }
+
+    @cached_property
+    def live_sessions(self):
+        # The daemon resolves this once before accepting commands. Constructing
+        # a plain state for history/queue logic need not import PortAudio.
+        from noisy_studio.listener.live_sessions import LiveSessions
+        return LiveSessions()
 
     def shutdown_speech(self) -> None:
         self.speech.close()

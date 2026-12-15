@@ -564,11 +564,11 @@ def status_payload(state: ListenerState) -> dict:
                             # of a conversation): which conversation owns the
                             # mic, and its meter.
                             "realtime_agent": state.realtime_agent,
-                            "realtime_available": live_sessions.MANAGER.available,
-                            "realtime_stats": live_sessions.MANAGER.stats(),
+                            "realtime_available": state.live_sessions.available,
+                            "realtime_stats": state.live_sessions.stats(),
                             # Every real-time session (the mic's and the parked
                             # ones) and the Settings that shape them.
-                            "realtime_sessions": live_sessions.MANAGER.sessions(),
+                            "realtime_sessions": state.live_sessions.sessions(),
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
                             # The harness-contract view of the tabs (keys,
@@ -1263,7 +1263,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 # end it - every session when no conversation is named.
                 body = self._read_json_body()
                 agent = str(body.get("agent", "")).strip()
-                manager = live_sessions.MANAGER
+                manager = state.live_sessions
                 if not body.get("on", True):
                     manager.stop(agent or None)
                     self._respond({"realtime_agent": state.realtime_agent})
@@ -1288,7 +1288,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not agent or not text:
                     self._respond({"error": "agent and text required"}, status=400)
                 else:
-                    result = live_sessions.MANAGER.brief(agent, text, large=bool(body.get("large")),
+                    result = state.live_sessions.brief(agent, text, large=bool(body.get("large")),
                                                          title=str(body.get("title", "")))
                     self._respond(dataclasses.asdict(result))
             elif self.path == "/realtime/context/forget":
@@ -1299,12 +1299,12 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not agent or not brief_id:
                     self._respond({"error": "agent and id required"}, status=400)
                 else:
-                    self._respond({"forgotten": live_sessions.MANAGER.forget(agent, brief_id)})
+                    self._respond({"forgotten": state.live_sessions.forget(agent, brief_id)})
             elif self.path == "/realtime/keep":
                 # "Keep open" on a session about to close for being unused.
                 agent = str(self._read_json_body().get("agent", "")).strip()
                 if agent:
-                    live_sessions.MANAGER.keep_open(agent)
+                    state.live_sessions.keep_open(agent)
                     self._respond({"ok": True})
                 else:
                     self._respond({"error": "agent required"}, status=400)

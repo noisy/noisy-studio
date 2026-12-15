@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from noisy_studio import providers
-from noisy_studio.listener import live_sessions, stt
+from noisy_studio.listener import stt
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.turn_machine import FrameRoute, MicState, TurnAction, frame_route, turn_step, uses_ptt
 from noisy_studio.listener.vad import UtteranceSegmenter, VadConfig
@@ -115,7 +115,7 @@ class NativeCapture:
                 if segmenter.is_recording:
                     self._finalize_open_segment("closed — a real-time session took the mic")
                 state.set_recording(False)
-                live_sessions.MANAGER.feed(frame.tobytes(), config.sample_rate)
+                state.live_sessions.feed(frame.tobytes(), config.sample_rate)
             case FrameRoute.LOCAL:
                 self._feed_local(frame, dictation, ptt)
 

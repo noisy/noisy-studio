@@ -64,3 +64,29 @@ def test_shutdown_releases_a_held_turn_cancels_the_queue_and_stops_all_workers(m
     with pytest.raises(RuntimeError, match="closed"):
         speech.submit(state, "three")
     assert len(state.utterances()) == 2
+
+
+def test_two_daemon_runs_release_audio_even_after_startup_failure(monkeypatch):
+    from noisy_studio.listener import daemon
+
+    listeners = []
+    before = set(threading.enumerate())
+
+    def run_without_devices(state, config):
+        listeners.append(state)
+        assert not state.live_sessions.agents
+        state.speech.synth.submit(1, lambda: None).result(timeout=2)
+        state.speech.playback.submit(1, lambda: None).result(timeout=2)
+        assert any(t.name == "live-sessions" for t in set(threading.enumerate()) - before)
+        if len(listeners) == 1:
+            raise OSError("no input")
+
+    monkeypatch.setattr(daemon, "_run", run_without_devices)
+    with pytest.raises(OSError, match="no input"):
+        daemon.run()
+    daemon.run()
+    first, second = listeners
+    assert first.live_sessions is not second.live_sessions
+    assert first.speech.cache is not second.speech.cache
+    assert not any(t.name.startswith(("tts-synth", "playback", "live-sessions"))
+                   for t in set(threading.enumerate()) - before)
