@@ -98,3 +98,18 @@ def test_public_transitions_keep_the_code_bound_to_current_legacy_wording():
     check("queued")
     state.update_utterance(clip, status="error")
     check("skipped")
+
+
+def test_a_stored_replay_whose_code_belongs_to_other_wording_settles_by_its_legacy_text():
+    # An older daemon rewrote the settled wording and carried the old wording's code along (#200).
+    state = ListenerState()
+    state.load_utterances([{
+        "id": 1, "role": "claude", "agent": "a1", "status": "queued — replay requested",
+        "status_coded_text": "queued — replay requested", "status_code": "queued",
+        "replay_settled_status": "played", "replay_settled_code": "skipped",
+        "replay_coded_text": "skipped — dismissed by you",
+    }])
+
+    card = state.utterances()[0]
+
+    assert (card["status"], card["status_code"]) == ("played", "played")
