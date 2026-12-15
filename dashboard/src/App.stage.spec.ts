@@ -105,6 +105,18 @@ it("previews mute on the header while offline without sending a command", async 
   wrapper.unmount();
 });
 
+it("queues an offline mic mute as pending on the button, never as muted", async () => {
+  (daemon.offline as import("vue").Ref<boolean>).value = true;
+  const intents = daemon.intents as ReturnType<typeof createIntents>;
+  daemon.status = intents.status;
+  const wrapper = shallowMount(App, MOUNT);
+  const header = wrapper.getComponent({ name: "HeaderVoiceControls" });
+  header.vm.$emit("toggleMute");
+  await wrapper.vm.$nextTick();
+  expect([header.props("status").muted, header.props("micPending"), intents.labels.value]).toEqual([false, true, ["Microphone mute"]]);
+  wrapper.unmount();
+});
+
 it("renders an externally paused clip from the snapshot", async () => {
   const status = ref({ ...await getStatus(), playing_utterance_id: 4, playback_paused: true });
   daemon.status = status;

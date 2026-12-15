@@ -1,5 +1,5 @@
 import type { Intents } from "./useIntents";
-import type { Ref } from "vue";
+import { readonly, ref, type Ref } from "vue";
 import { setMuted, setVoiceMuted, setAgentMuted, setListeningMode, setMode, setSettings } from "../api/client";
 import { audioControls, type AudioChange, type AudioControlId } from "../components/audioControls";
 import type { DaemonStatus, ListeningMode, SettingsPatch } from "../types";
@@ -22,17 +22,24 @@ const patches: Record<PatchControl, (value: string) => SettingsPatch> = {
 
 type Controls = Pick<Intents, "run" | "status">;
 
-export function preference(intents: Pick<Intents, "run">, label: string, patch: Partial<DaemonStatus>, send: () => Promise<unknown>) {
+export function preference(intents: Pick<Intents, "run">, label: string, patch: Partial<DaemonStatus>, send: () => Promise<unknown>,
+  { preview = true } = {}) {
   const field = Object.keys(patch)[0] as keyof DaemonStatus;
   return intents.run({
     key: field, label, policy: "queue", kind: "preference_error", send,
-    preview: () => patch,
+    preview: preview ? () => patch : undefined,
     confirms: s => s[field] === patch[field],
     failure: () => "Could not confirm the preference change. Check the current value and retry.",
   });
 }
 
 export function useAudioSettings(cuesEnabled: Ref<boolean>, intents: Controls) {
+  // The mic mute is never previewed: a red MUTED while the daemon may still
+  // hear you would be a privacy lie. The mic button shows the requested state
+  // as pending ("Muting…") until a snapshot confirms it. A click while it is
+  // pending asks for the opposite, so it undoes the first one.
+  const micPending = ref<boolean | null>(null);
+  let micClicks = 0;
   function changeAudio({ id, value }: AudioChange) {
     if (id === "cues") {
       cuesEnabled.value = value === "on";
@@ -84,9 +91,13 @@ export function useAudioSettings(cuesEnabled: Ref<boolean>, intents: Controls) {
 
   return {
     changeAudio, setHotkey, toggleAgentMute,
+    micPending: readonly(micPending),
     toggleMute() {
-      const muted = !intents.status.value?.muted;
-      return preference(intents, "Microphone mute", { muted }, () => setMuted(muted));
+      const muted = !(micPending.value ?? intents.status.value?.muted);
+      const click = ++micClicks;
+      micPending.value = muted;
+      return preference(intents, "Microphone mute", { muted }, () => setMuted(muted), { preview: false })
+        .finally(() => { if (click === micClicks) micPending.value = null; });
     },
     toggleVoiceMute() {
       const voice_muted = !intents.status.value?.voice_muted;

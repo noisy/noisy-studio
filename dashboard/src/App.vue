@@ -93,7 +93,7 @@ const props = withDefaults(defineProps<{ instancePort?: string }>(), {
 const isDevInstance = computed(() => props.instancePort !== "" && props.instancePort !== "9765");
 
 const { replay, cancel, pausePlayback, skipPlayback } = usePlayback(intents, viewedAgent);
-const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, toggleVoiceMute, toggleAgentMute } =
+const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, micPending, toggleVoiceMute, toggleAgentMute } =
   useAudioSettings(cuesEnabled, intents);
 const realtime = useRealtimeFront(status, viewedAgent, intents);
 const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent, intents);
@@ -319,7 +319,7 @@ const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, gran
             <!-- Sound in both directions, machine-wide: YOU · INPUT (meter +
                  one mic slot) and AGENTS · OUTPUT (mute all). -->
             <HeaderVoiceControls
-              :status="status" :offline="offline" :level="level"
+              :status="status" :offline="offline" :level="level" :mic-pending="micPending"
               @toggle-mute="toggleMute" @toggle-agents-mute="toggleVoiceMute" @listening-mode="pickListeningMode"
               @ptt-start="startPtt" @ptt-stop="stopPtt"
             />

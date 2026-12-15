@@ -80,6 +80,21 @@ describe("HeaderVoiceControls", () => {
     expect(mic(w).attributes("disabled")).toBe("");
   });
 
+  it("says Muting… in amber, never the red mute, until the daemon confirms it", async () => {
+    const w = mount(HeaderVoiceControls, { props: { status: status({}), offline: true, level: 0.4, micPending: true }, global });
+    const look = () => [mic(w).text(), mic(w).classes("muted"), mic(w).attributes("aria-pressed")];
+    const queued = [...look(), mic(w).classes("muting"), mic(w).attributes("title")];
+    await mic(w).trigger("click"); // a click while pending asks for the opposite
+    await w.setProps({ offline: false, status: status({ muted: true }), micPending: null });
+    const confirmed = look();
+    await w.setProps({ micPending: false });
+
+    expect([queued, w.emitted("toggleMute"), confirmed, look()]).toEqual([
+      ["Muting…", false, "false", true, expect.stringContaining("queued")], [[]],
+      ["Mic muted", true, "true"], ["Unmuting…", false, "true"],
+    ]);
+  });
+
   it("switches who you hear between Focus and ADHD, ADHD when the daemon has not said", async () => {
     const w = mount(HeaderVoiceControls, { props: { status: status({}), offline: false, level: 0 }, global });
     const lit = () => w.findAll("button.mode").filter((b) => b.attributes("aria-pressed") === "true").map((b) => b.text());
