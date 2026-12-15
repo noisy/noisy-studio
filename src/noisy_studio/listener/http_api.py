@@ -3,7 +3,6 @@
 import dataclasses
 import json
 import math
-import re
 import os
 import subprocess
 import sys
@@ -20,34 +19,15 @@ from noisy_studio.harness import delivery_log, hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import settings, stt_lab
-from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts
+from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts, warning_log
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
+from noisy_studio.listener.pinned import pin_agent
 from noisy_studio.listener.state import ListenerState, voice_gender
 from noisy_studio.listener.scratch import scratch
 from noisy_studio.listener.summary_request import summary_request
 from noisy_studio.listener.settled import settled_conversations
-
-_PRERELEASE_WORDS = {"a": "alpha", "b": "beta", "rc": "rc"}
-
-
-def display_version(metadata_version: str) -> str:
-    """Package metadata is PEP 440-normalised ("3.0.0a4"); the tag, the
-    plugin manifest and the UI build all say "3.0.0-alpha.4". The badge
-    compares strings, so the daemon must speak the same dialect (#100)."""
-    match = re.fullmatch(r"(\d+\.\d+\.\d+)(a|b|rc)(\d+)", metadata_version)
-    if not match:
-        return metadata_version
-    base, word, number = match.groups()
-    return f"{base}-{_PRERELEASE_WORDS[word]}.{number}"
-
-
-try:
-    from importlib.metadata import version as _pkg_version
-
-    DAEMON_VERSION = display_version(_pkg_version("noisy-studio"))
-except Exception:  # editable installs before metadata exists
-    DAEMON_VERSION = "dev"
+from noisy_studio.version import DAEMON_VERSION
 
 # Where releases are announced: the version field of the plugin manifest on
 # main — updated by scripts/bump_version.py the moment a release lands.
@@ -302,6 +282,19 @@ def push_to_talk(state: ListenerState, body: dict) -> tuple[dict, int]:
     else:
         state.release_ptt()
     return {"held": state.ptt_held}, 200
+
+
+def mute_agent(state: ListenerState, body: dict) -> tuple[dict, int]:
+    name = str(body.get("agent", "")).strip()
+    if not name:
+        return {"error": "agent required"}, 400
+    muted = state.set_agent_muted(name, bool(body.get("muted", True)))
+    if name in muted and state.interrupt_playing_as_unheard("conversation muted", agent=name):
+        # Muting THIS conversation while its clip plays: instant silence,
+        # the clip parks unheard.
+        playback.stop_all_players()
+    state.add_event("agent", f"'{name}' {'muted' if name in muted else 'unmuted'}")
+    return {"muted_agents": muted}, 200
 
 
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
@@ -564,8 +557,11 @@ def _settle(state: ListenerState, name: str) -> None:
         state.set_active_agent(handed_to) if handed_to else state.clear_active_agent()
         state.add_event("agent", f"mic handed to '{handed_to}'" if handed_to else "mic released - no conversation active")
         save_settings(state)
+    pinned = name in state.pins
     state.dismiss_agent(name, force=True)
     state.conversations.hide(name)
+    if pinned:
+        save_settings(state)  # the pin left with the row
 
 
 def _wake_label(until: float) -> str:
@@ -595,6 +591,7 @@ def status_payload(state: ListenerState) -> dict:
     from noisy_studio import providers as _providers
     from noisy_studio.providers import selection
 
+    hotkeys, dictation = _hotkeys_snapshot(state), _dictation_snapshot(state)
     return {
                             **state.turn_snapshot(),
                             **settings.status_fields(state),
@@ -630,10 +627,14 @@ def status_payload(state: ListenerState) -> dict:
                             # What is actually open right now; differs from
                             # input_device while the pick is unavailable (#41).
                             "active_input_device": state.active_input_device,
-                            "hotkeys": _hotkeys_snapshot(state),
+                            "hotkeys": hotkeys,
                             # Dictate anywhere: whether macOS lets us paste
                             # (Accessibility) and whether a session is on.
-                            "dictation": _dictation_snapshot(state),
+                            "dictation": dictation,
+                            # What only the user can fix, open until it works
+                            # again - the footer's status (attention.py).
+                            "attention": state.attention.codes(
+                                hotkeys, dictation, unreadable=bool(state.unreadable_hotkeys)),
                             "activity": state.activity,
                             # Conversations stuck until the user answers in the
                             # agent's own window, and on what.
@@ -656,6 +657,8 @@ def status_payload(state: ListenerState) -> dict:
                             "muted_agents": state.muted_agents,
                             "silenced_agents": state.silenced_agents,
                             "listening_mode": state.listening_mode,
+                            # Heard in Pinned mode, beside the mic's; oldest pin first.
+                            "pinned_agents": state.pins.snapshot(),
                             # The real-time session (a real-time model in front
                             # of a conversation): which conversation owns the
                             # mic, and its meter.
@@ -1008,20 +1011,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 controller = getattr(state, "dictation", None)
                 self._respond(controller.request_permission() if controller is not None else {})
             elif self.path == "/mute-agent":
-                body = self._read_json_body()
-                name = str(body.get("agent", "")).strip()
-                if name:
-                    muted = state.set_agent_muted(name, bool(body.get("muted", True)))
-                    if name in muted and state.interrupt_playing_as_unheard(
-                        "conversation muted", agent=name
-                    ):
-                        # Muting THIS conversation while its clip plays:
-                        # instant silence, the clip parks unheard.
-                        playback.stop_all_players()
-                    state.add_event("agent", f"'{name}' {'muted' if name in muted else 'unmuted'}")
-                    self._respond({"muted_agents": muted})
-                else:
-                    self._respond({"error": "agent required"}, status=400)
+                self._respond(*mute_agent(state, self._read_json_body()))
+            elif self.path == "/pin-agent":
+                self._respond(*pin_agent(state, SETTINGS_FILE, self._read_json_body()))
             elif self.path == "/reorder-agents":
                 order = self._read_json_body().get("order")
                 if isinstance(order, list):
@@ -1510,12 +1502,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 state.add_event("muted" if muted else "unmuted")
                 self._respond({"muted": muted})
             elif self.path == "/event":
-                body = self._read_json_body()
-                kind = str(body.get("kind", "event"))
-                detail = str(body.get("detail", ""))
-                state.add_event(kind, detail)
-                self._track_speak_utterance(kind, detail, body)
-                self._respond({"ok": True})
+                self._respond(self._add_event(self._read_json_body()))
+            elif self.path == "/warnings":
+                self._respond(*warning_log.record_report(self._read_json_body()))
             else:
                 self._respond({"error": "not found"}, status=404)
 
@@ -1646,6 +1635,13 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 return
             self._respond({"voice": voice})
 
+        def _add_event(self, body: dict) -> dict:
+            kind = str(body.get("kind", "event"))
+            detail = str(body.get("detail", ""))
+            state.add_event(kind, detail)
+            self._track_speak_utterance(kind, detail, body)
+            return {"ok": True}
+
         def _track_speak_utterance(self, kind: str, detail: str, body: dict) -> None:
             # The speaking agent tags its own utterance so it lands in that
             # agent's history — even if a different agent is active by now.
@@ -1712,6 +1708,7 @@ class _HTTPServer(ThreadingHTTPServer):
         # 30-line traceback per hang-up buried the real logs.
         if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
             return
+        warning_log.record_unhandled(sys.exc_info()[1])
         super().handle_error(request, client_address)
 
 

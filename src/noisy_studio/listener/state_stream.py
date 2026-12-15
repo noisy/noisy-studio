@@ -35,6 +35,8 @@ from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from noisy_studio.listener.log import log
+
 STATE_PORT_OFFSET = 1  # WS lives one port above the HTTP API
 STATE_PATH = "/state"   # same port, this path: the pushed state stream (#73)
 STATE_PROTOCOL_VERSION = 2
@@ -63,7 +65,7 @@ EventsSince = Callable[[int], list[dict]]
 
 def _log(message: str) -> None:
     try:
-        print(message, flush=True)
+        log(message)
     except (OSError, ValueError):  # a broken stdout must not stop the stream
         pass
 

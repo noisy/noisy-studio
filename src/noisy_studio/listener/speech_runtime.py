@@ -7,6 +7,7 @@ from collections import deque
 from concurrent.futures import Future
 
 from noisy_studio.listener.audio_cache import AudioCache
+from noisy_studio.listener.presynth import AheadWorker, Renders
 
 # A pair of network renders can run ahead of the single speaker.
 _SYNTH_WORKERS = 2
@@ -33,6 +34,7 @@ class _SerialWorker:
         self._jobs: deque[tuple[int, object, tuple, Future, bool]] = deque()
         self._cond = threading.Condition()
         self._current: int | None = None
+        self._running = 0
         self._stopping = False
         self._threads = [
             threading.Thread(target=self._run, name=f"{name}-{i}" if workers > 1 else name, daemon=True)
@@ -71,6 +73,7 @@ class _SerialWorker:
                     return
                 seq, fn, args, future, _ = self._jobs.popleft()
                 self._current = seq
+                self._running += 1
             try:
                 if future.set_running_or_notify_cancel():
                     try:
@@ -80,6 +83,7 @@ class _SerialWorker:
             finally:
                 with self._cond:
                     self._current = None
+                    self._running -= 1
 
     def is_next(self, seq: int) -> bool:
         """Is `seq` the job this worker runs now, or the very next one?"""
@@ -87,6 +91,11 @@ class _SerialWorker:
             if self._current is not None:
                 return self._current == seq
             return bool(self._jobs) and self._jobs[0][0] == seq
+
+    def idle(self) -> bool:
+        """Nothing queued and nothing running on any of its workers."""
+        with self._cond:
+            return not self._jobs and not self._running
 
     def stop(self) -> None:
         with self._cond:
@@ -109,6 +118,10 @@ class SpeechRuntime:
         self.synth = _SerialWorker("tts-synth", workers=_SYNTH_WORKERS)
         self.playback = _SerialWorker("playback")
         self.cache = AudioCache()
+        # Paid renders of one clip are never doubled (presynth.Renders), and
+        # parked cards render in the background while both stages are idle.
+        self.renders = Renders()
+        self.ahead = AheadWorker(is_idle=lambda: self.synth.idle() and self.playback.idle())
         self.sequence = itertools.count(1)
         self.pending_cards: set[int] = set()
         self.deferred_resumes: dict[int, tuple[str, str | None]] = {}
@@ -126,9 +139,11 @@ class SpeechRuntime:
         self.close_admission()
         self.playback.stop()
         self.synth.stop()
+        self.ahead.stop()
 
     def join(self) -> None:
         # A provider call already in progress may not be interruptible.
         deadline = time.monotonic() + _SHUTDOWN_TIMEOUT
         self.synth.join(deadline)
         self.playback.join(deadline)
+        self.ahead.join(deadline)

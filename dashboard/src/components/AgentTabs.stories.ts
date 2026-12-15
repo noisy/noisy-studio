@@ -102,7 +102,7 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         closingLive: col.key === "liveclosing" ? [name] : [],
         muted: col.key.startsWith("mute") ? [name] : [],
         silenced: col.key.startsWith("mute") || col.key.startsWith("quiet") ? [name] : [],
-        heard: col.key.startsWith("heard") ? name : null,
+        heard: col.key.startsWith("heard") ? [name] : [],
         queued: ["wait", "work3", "speak3", "mute3", "quiet3", "asks3"].includes(col.key) ? { [name]: 3 } : {},
         asks: col.key.includes("asks") ? { [name]: waits().question } : {},
         settledOpen: true,
@@ -144,7 +144,7 @@ export const Focus: StoryObj<typeof AgentTabs> = {
       speaking: [], queued: { bucky: 2, release: 1, qa: 3, mobile: 4 },
       muted: ["mobile"],
       silenced: listed.filter((id) => id !== base.active),
-      heard: base.active,
+      heard: [base.active], listening: "focus",
     };
   })(),
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
@@ -347,6 +347,81 @@ export const ReposOnePerLine: StoryObj<typeof AgentTabs> = {
 export const WaitingWhileWorking: StoryObj<typeof AgentTabs> = {
   args: {
     agents: { a1: "Notes", a2: "Review" }, active: "a1", viewed: "a1",
-    speaking: [], heard: "a1", silenced: ["a2"], thinking: ["a1", "a2"], queued: { a1: 2, a2: 3 },
+    speaking: [], heard: ["a1"], listening: "focus", silenced: ["a2"], thinking: ["a1", "a2"], queued: { a1: 2, a2: 3 },
+  },
+};
+
+// Pinned mode on the realistic list: Bucky and release 3.0.0 are pinned, the
+// mic is on the dashboard thread, mobile TestFlight is muted by hand. The
+// story answers like the daemon: pin, unpin and open a row, and who is heard
+// follows (heard = pinned + the mic's; the rest wait; a hand mute stays red).
+const pinnedList = (start: { pinned?: string[]; active?: string; width?: number; settledOpen?: boolean } = {}) => ({
+  components: { AgentTabs },
+  setup() {
+    const base = projectArgs(!!start.settledOpen);
+    const listed = Object.keys(base.agents).filter((id) => base.meta[id].online);
+    const muted = ["mobile"];
+    const pinned = ref(start.pinned ?? ["bucky", "release"]);
+    const active = ref(start.active ?? "dash");
+    const args = () => {
+      const heard = [...pinned.value, active.value].filter((id) => !muted.includes(id));
+      return {
+        ...base, speaking: [], queued: { qa: 2, bugs: 1, mobile: 4 }, muted, listening: "pinned" as const,
+        active: active.value, viewed: active.value, pinned: pinned.value, heard,
+        silenced: listed.filter((id) => !heard.includes(id)),
+      };
+    };
+    const onPin = (id: string) => { if (!muted.includes(id)) pinned.value = [...pinned.value, id]; };
+    const onUnpin = (id: string) => { pinned.value = pinned.value.filter((kept) => kept !== id); };
+    return { args, onPin, onUnpin, active, width: start.width ?? 268 };
+  },
+  template: `<div :style="{ width: width + 'px' }"><AgentTabs v-bind="args()" @pin="onPin" @unpin="onUnpin" @select="active = $event" /></div>`,
+});
+
+/** Pinned (2026-12-15): the conversations you hear wherever the mic is sit
+ *  in a section on top, in pin order, each naming its project (the badge on
+ *  its second line). They and the mic's row wear the lit speaker; the rest
+ *  stay plain with their amber count. Hover a row for Pin / Unpin, or drag a
+ *  row onto the section to pin it and back onto a project to unpin it. A
+ *  hand-muted row (mobile TestFlight) stays red and cannot be pinned. */
+export const Pinned: StoryObj<typeof AgentTabs> = { render: () => pinnedList() };
+
+/** Pinned mode with nobody pinned: the section says how to pin, and is the
+ *  place to drop a row. You still hear the mic's conversation. */
+export const PinnedEmpty: StoryObj<typeof AgentTabs> = { render: () => pinnedList({ pinned: [] }) };
+
+/** You opened a conversation that is not pinned (Bug fixing): the mic
+ *  followed, so it is heard - via the mic - and stays in its project. It is
+ *  not pinned by opening it; the row's Pin does that. */
+export const PinnedOpenedUnpinned: StoryObj<typeof AgentTabs> = { render: () => pinnedList({ active: "bugs" }) };
+
+/** What a drop does in Pinned mode (the play drops three rows): QA docs on
+ *  the section - pinned; mobile TestFlight, muted by hand, on the section -
+ *  refused, it stays in its project; Bucky, pinned, on a Settled row -
+ *  nothing: Settled is not a project, so it stays pinned. Only a drop on a
+ *  project unpins. Settled is open here. */
+export const PinnedDropRules: StoryObj<typeof AgentTabs> = {
+  render: () => pinnedList({ settledOpen: true }),
+  play: async ({ canvasElement }) => {
+    const row = (label: string) => [...canvasElement.querySelectorAll<HTMLElement>("button.tab")].find((el) => el.textContent?.includes(label))!;
+    const drag = async (from: string, onto: HTMLElement) => {
+      row(from).dispatchEvent(new Event("dragstart", { bubbles: true }));
+      onto.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    };
+    for (let i = 0; i < 50 && !canvasElement.querySelector(".pin-head"); i++) await new Promise((resolve) => setTimeout(resolve, 30));
+    await drag("QA docs", canvasElement.querySelector<HTMLElement>(".pin-head")!);
+    await drag("mobile TestFlight", canvasElement.querySelector<HTMLElement>(".pin-head")!);
+    await drag("Bucky", row("website CTA"));
+  },
+};
+
+/** The narrowest column (220px) in Pinned mode, a pinned row hovered: under
+ *  300px (the default 268px too) Pin / Unpin is the pin alone, lit when
+ *  pinned, so the title keeps its room. */
+export const PinnedNarrow: StoryObj<typeof AgentTabs> = {
+  render: () => pinnedList({ width: 220 }),
+  play: async ({ canvasElement }) => {
+    [...canvasElement.querySelectorAll<HTMLElement>("button.tab")].find((el) => el.textContent?.includes("Bucky"))?.focus();
   },
 };

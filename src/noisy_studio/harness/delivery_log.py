@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import json
 import logging
-import logging.handlers
 import time
-from pathlib import Path
+
+from noisy_studio.trail_file import open_trail
 
 MAX_BYTES = 2_000_000
 BACKUPS = 3
@@ -25,16 +25,7 @@ _logger: logging.Logger | None = None
 def _get_logger() -> logging.Logger:
     global _logger
     if _logger is None:
-        from noisy_studio.config_dir import CONFIG_DIR
-        path = Path(CONFIG_DIR) / "logs" / "delivery.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handler = logging.handlers.RotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
-        handler.setFormatter(logging.Formatter("%(message)s"))
-        logger = logging.getLogger("noisy_studio.delivery")
-        logger.setLevel(logging.INFO)
-        logger.propagate = False
-        logger.addHandler(handler)
-        _logger = logger
+        _logger = open_trail("noisy_studio.delivery", "delivery.jsonl", max_bytes=MAX_BYTES, backups=BACKUPS)
     return _logger
 
 

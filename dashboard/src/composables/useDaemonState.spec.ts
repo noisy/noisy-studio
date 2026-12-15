@@ -189,39 +189,46 @@ describe("useDaemonState", () => {
     unmount();
   });
 
-  it("clears displayed warnings without replaying them and displays new failures", async () => {
-    const first = { seq: 1, ts: 1, kind: "voice_identity_error", detail: "Missing session" };
-    const second = { seq: 2, ts: 2, kind: "voice_identity_error", detail: "Missing session again" };
-    const events = [first];
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (url.startsWith("/status")) return jsonResponse(STATUS);
-      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [] });
-      if (url.startsWith("/events")) {
-        const since = Number(new URL(url, "http://localhost").searchParams.get("since"));
-        return jsonResponse({ events: events.filter(event => event.seq > since) });
-      }
-      return jsonResponse({ character: {} });
-    }));
+  it("counts every failure once, past the size of the kept list", async () => {
+    const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
     const { state, unmount } = mountComposable();
+    state.reportError("settings_error", "The same failure, seen here first");
     await flush();
-    expect(state.errors.value).toEqual([first]);
-    state.clearErrors();
-    await vi.advanceTimersByTimeAsync(400);
-    await flush();
-    expect(state.errors.value).toEqual([]);
-    events.push(second);
-    await vi.advanceTimersByTimeAsync(400);
-    await flush();
-    expect(state.errors.value).toEqual([second]);
+    for (let i = 0; i < 30; i++) state.reportError("command_error", "Replay · Voice service offline.");
+
+    expect([state.errors.value.length, state.errorCount.value]).toEqual([20, 31]);
     unmount();
   });
 
-  it("flags a status change the chat machine cannot explain", async () => {
+  it.each([
+    { kind: "command_error", offline: false, sent: [{ kind: "command_error", detail: "Replay · No confirmation" }] },
+    { kind: "settings_error", offline: false, sent: [] }, // the daemon recorded it itself
+    { kind: "command_error", offline: true, sent: [] },
+  ])("leaves $kind in the daemon's trail (offline $offline)", async ({ kind, offline, sent }) => {
+    const reports: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/warnings") reports.push(JSON.parse(String(init?.body)));
+      if (offline) throw new TypeError("fetch failed");
+      return jsonResponse({ ...STATUS, utterances: [], events: [], character: {} });
+    });
+    const { state, unmount } = mountComposable();
+    await flush();
+
+    state.reportError(kind, "Replay · No confirmation");
+
+    expect(reports).toEqual(sent);
+    unmount();
+  });
+
+  it("sends a status change the chat machine cannot explain to the trail, and shows nothing", async () => {
     const card = { id: 7, role: "user", agent: "agent-a", started_at: 100 };
     let poll = 0;
+    const reports: unknown[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) => {
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/warnings") reports.push(JSON.parse(String(init?.body)));
         if (url.startsWith("/status")) return jsonResponse(STATUS);
         if (url.startsWith("/utterances")) {
           poll += 1;
@@ -239,14 +246,35 @@ describe("useDaemonState", () => {
     await flush();
     await vi.advanceTimersByTimeAsync(400); // recording → delivered: legal path
     await flush();
-    expect(state.errors.value).toEqual([]);
+    expect(reports).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(400); // delivered → recording: resurrection
     await flush();
-    expect(state.errors.value).toHaveLength(1);
-    expect(state.errors.value[0].kind).toBe("machine_violation");
-    expect(state.errors.value[0].detail).toContain('"delivered to Claude" → "recording…"');
+    expect([reports, state.errorCount.value]).toEqual([
+      [{ kind: "machine_violation", detail: '#7 user: "delivered to Claude" → "recording…"' }], 0]);
     expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+    unmount();
+  });
+
+  it("leaves dictated words out: they are pasted into an app, not delivered", async () => {
+    const card = { id: 8, role: "user", agent: "", started_at: 100, dictation: 1 };
+    const steps = ["transcribing…", "dictation — inserting…", "dictation — inserted into Notes"];
+    let poll = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.startsWith("/status")) return jsonResponse(STATUS);
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [{ ...card, status: steps[Math.min(poll++, 2)] }] });
+      if (url.startsWith("/events")) return jsonResponse({ events: [] });
+      return jsonResponse({ character: {} });
+    }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const { unmount } = mountComposable();
+    await flush();
+    await vi.advanceTimersByTimeAsync(800);
+    await flush();
+
+    expect([poll > 2, warn.mock.calls]).toEqual([true, []]);
     warn.mockRestore();
     unmount();
   });

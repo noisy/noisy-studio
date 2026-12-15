@@ -4,7 +4,7 @@
 import { onMounted, onUnmounted, ref, toRaw, type Ref } from "vue";
 import { createIntents, type Intents } from "./useIntents";
 import { conversationActions } from "./conversationActions";
-import { getEvents, getStatus, getUtterances, setActiveAgent, type DaemonEvent } from "../api/client";
+import { getEvents, getStatus, getUtterances, reportWarning, setActiveAgent, type DaemonEvent } from "../api/client";
 import { openStateStream, type StateUpdate, type StreamHandle } from "../api/stateStream";
 import { validStatusChange } from "../machines/chat";
 import type { Character, DaemonStatus, Utterance } from "../types";
@@ -37,13 +37,16 @@ export interface DaemonState {
   offline: Ref<boolean>;
   viewedAgent: Ref<string | null>;
   errors: Ref<DaemonEvent[]>; // newest last, errors only
-  clearErrors: () => void;
+  /** Failures so far, for the error cue. It only grows; the list is capped. */
+  errorCount: Readonly<Ref<number>>;
   reportError: (kind: string, detail: string) => void;
   selectAgent: (name: string) => void;
   dismissAgent: (name: string) => void;
   restoreAgent: (name: string) => void;
   snoozeAgent: (name: string, until: number) => void;
   reorderAgents: (order: string[]) => void;
+  pinAgent: (name: string) => void;
+  unpinAgent: (name: string) => void;
 }
 
 const CHARACTER_CACHE_KEY = "noisy.lastCharacter";
@@ -78,10 +81,12 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   const offline = ref(false);
   const viewedAgent = ref<string | null>(null);
   const errors = ref<DaemonEvent[]>([]);
+  const errorCount = ref(0);
   // One failed save can arrive over HTTP and the event stream, in either
   // order. Pair each diagnostic only once, even during bursts of saves.
   const pairedSettings = new WeakSet<DaemonEvent>();
   function appendError(event: DaemonEvent) {
+    let counted = false;
     if (event.kind === "settings_error") {
       const match = errors.value.find(other =>
         other.kind === event.kind && (other.seq === 0) !== (event.seq === 0) &&
@@ -90,12 +95,21 @@ function createDaemonState(pollMs: number): SharedDaemonState {
         pairedSettings.add(event.seq ? event : toRaw(match));
         if (!event.seq) return; // Keep the daemon's more useful diagnosis.
         errors.value = errors.value.filter(other => other !== match);
+        counted = true;
       }
     }
     errors.value = [...errors.value, event].slice(-ERROR_LOG_SIZE);
+    if (!counted) errorCount.value++;
   }
   function reportError(kind: string, detail: string) {
     appendError({ seq: 0, ts: Date.now() / 1000, kind, detail });
+    // A refused save is in the trail already: the daemon saw it happen.
+    if (kind !== "settings_error") leaveTrail(kind, detail);
+  }
+  /** Into the daemon's warnings trail (docs/warnings.md), which keeps only
+   * what is safe to keep. Offline there is nobody to tell. */
+  function leaveTrail(kind: string, detail: string) {
+    if (!offline.value) void reportWarning(kind, detail).catch(() => {});
   }
   const intents = createIntents(replica, offline, reportError, () => void tick(true));
   const { status } = intents;
@@ -103,9 +117,6 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     detail => reportError("character_save_error", detail), intents);
   const { character, pending: characterPending, error: characterError, change: changeCharacter } = characters;
   let lastEventSeq = 0;
-  function clearErrors() {
-    errors.value = [];
-  }
 
   /* THE DAEMON'S active_agent IS THE SELECTION. There is no local pin.
    *
@@ -125,14 +136,14 @@ function createDaemonState(pollMs: number): SharedDaemonState {
 
   // Assumption detector: every observed status change must be a path in
   // the chat machine (see machines/chat.ts). A change the model can't
-  // explain means the daemon and the model disagree — surface it in the
-  // error ticker instead of silently rendering nonsense. Keyed by
-  // id:started_at because a daemon restart reuses ids from 1.
+  // explain means the daemon and the model disagree — a bug for us to find,
+  // nothing the user can act on, so it goes to the warnings trail only. Keyed
+  // by id:started_at because a daemon restart reuses ids from 1.
   const lastStatuses = new Map<string, Pick<Utterance, "status" | "status_code" | "status_coded_text">>();
-  let violationSeq = 0;
   function auditTransitions(all: Utterance[]) {
     for (const u of all) {
       if (u.role !== "user" && u.role !== "claude") continue;
+      if (u.dictation) continue; // pasted into an app, never delivered: a lifecycle of its own
       const key = `${u.id}:${u.started_at}`;
       const prev = lastStatuses.get(key);
       if (prev?.status === u.status && prev.status_code === u.status_code && prev.status_coded_text === u.status_coded_text) continue;
@@ -140,10 +151,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       if (!prev || validStatusChange(u.role, prev, u)) continue;
       const detail = `#${u.id} ${u.role}: "${prev.status}" → "${u.status}"`;
       console.warn(`[chat-machine] unexpected transition ${detail}`);
-      errors.value = [
-        ...errors.value,
-        { seq: --violationSeq, ts: Date.now() / 1000, kind: "machine_violation", detail },
-      ].slice(-ERROR_LOG_SIZE);
+      leaveTrail("machine_violation", detail);
     }
   }
 
@@ -183,8 +191,9 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     const fresh = events.filter((e) => e.seq > lastEventSeq);
     if (!fresh.length) return;
     lastEventSeq = fresh[fresh.length - 1].seq;
-    const failures = fresh.filter((e) => e.kind.endsWith("_error"));
-    failures.forEach(appendError);
+    for (const event of fresh) {
+      if (event.kind.endsWith("_error")) appendError(event);
+    }
   }
 
   /* Polling fallback: used until the state stream is open, and again
@@ -316,7 +325,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     }
   }
 
-  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, intents, ...conversationActions(intents), subscribe, unsubscribe };
+  return { status, utterances, utterancesFor, allUtterances, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, errorCount, reportError, selectAgent, intents, ...conversationActions(intents), subscribe, unsubscribe };
 }
 
 /* ONE state per window, not one per component.

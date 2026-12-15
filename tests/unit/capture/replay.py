@@ -3,6 +3,7 @@
 import io
 import wave
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -12,11 +13,22 @@ from noisy_studio import playback, providers
 from noisy_studio.harness.agent_provider import AgentProviders
 from noisy_studio.listener import capture, daemon, dictation, hotkey, state
 from noisy_studio.listener.audio_guard import StampedFrames
+from noisy_studio.listener.microphone_input import OpenedInput
 from noisy_studio.listener.state import ListenerState
 from noisy_studio.listener.vad import VadConfig
 
 CONFIG = VadConfig()
-Step = np.ndarray | Callable[[ListenerState], object]
+
+
+@dataclass(frozen=True)
+class NoFrames:
+    """The microphone delivers nothing: the capture loop's waits run out."""
+
+    seconds: float
+    until: Callable[[], bool] = lambda: False
+
+
+Step = np.ndarray | NoFrames | Callable[[ListenerState], object]
 
 
 def silence(count: int) -> np.ndarray:
@@ -44,6 +56,7 @@ def short_phrase() -> np.ndarray:
 class Replay:
     def __init__(self):
         self.now = 100.0
+        self.slept = 0.0  # time the Mac spent asleep: only the wall clock counts it
         self.frames = StampedFrames(clock=self.monotonic)
         self.stream = Mock(spec=providers.STTStreamSession)
         self.provider = Mock(spec=providers.STTProvider, label="Replay", supports_streaming=True)
@@ -62,14 +75,14 @@ class Replay:
         return self.now
 
     def time(self):
-        return self.now
+        return self.now + self.slept
 
-    def open_input(self, listener, config, on_audio, *, history):
+    def open_input(self, listener, config, on_audio, wanted):
         self.state = listener
         listener.register_agent("agent1")
         listener.register_agent("agent2")
         self.on_audio = on_audio
-        return None, listener.input_device
+        return OpenedInput(Mock(spec=["stop", "close"]), wanted, wanted, wanted)
 
     def run(self, *steps: Step, mode: str = "batch", config: VadConfig = CONFIG) -> ListenerState:
         if mode == "fallback":
@@ -88,12 +101,19 @@ class Replay:
             if callable(step):
                 step(self.state)
                 continue
+            if isinstance(step, NoFrames):
+                end = self.now + step.seconds
+                while self.now < end - 1e-6 and not step.until():
+                    self.now += min(self.wait, end - self.now)
+                    yield
+                continue
             for frame in step:
                 self.now += CONFIG.frame_ms / 1000
                 self.on_audio(frame[:, None])
                 yield
 
     def next_frame(self, timeout):
+        self.wait = timeout
         try:
             next(self.script)
         except StopIteration:
@@ -128,7 +148,8 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(playback, "prepare_stop_all_players", lambda: replay.stop_playback)
     monkeypatch.setattr(daemon.speech, "submit", replay.submit_speech)
     monkeypatch.setattr(daemon, "_reinitialize_portaudio", Mock())
-    guard = Mock()
+    monkeypatch.setattr(daemon, "MicrophoneHistory", Mock())  # its cards would shift the utterance ids
+    guard = Mock(wedged=False)
     guard.run.side_effect = lambda label, operation, **kwargs: (True, operation())
     monkeypatch.setattr(daemon, "AudioCallGuard", Mock(return_value=guard))
     monkeypatch.setattr(daemon, "_archive_utterance_audio", replay.archive)
@@ -140,4 +161,4 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(daemon, "StampedFrames", lambda: replay.frames)
     monkeypatch.setattr(providers, "direction_ready", lambda direction: True)
     monkeypatch.setattr(providers, "active_stt", lambda: replay.provider)
-    monkeypatch.setattr(daemon, "ThreadPoolExecutor", Mock(return_value=replay.executor))
+    monkeypatch.setattr(daemon.warning_log, "WatchedExecutor", Mock(return_value=replay.executor))

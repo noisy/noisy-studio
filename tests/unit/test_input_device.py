@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 
 from noisy_studio.listener import daemon
 from noisy_studio.listener.state import ListenerState
@@ -26,11 +27,19 @@ def _fake_input_stream(fail_for: set[str | None]):
     return factory
 
 
+def _open(state):
+    """One open as the capture loop makes it: the device opens, then the state names it."""
+    opened = daemon._open_input_stream(state, VadConfig(), lambda *a: None, state.input_device)
+    current = opened if opened.stream is not None else None
+    daemon._use_input(state, daemon.MicrophoneHistory(state), current)
+    return opened.stream, opened.device
+
+
 def test_failed_pick_falls_back_for_now_but_keeps_the_preference(monkeypatch):
     state = ListenerState()
     state.set_input_device("Jabra Link 380")
     monkeypatch.setattr(daemon.sd, "InputStream", _fake_input_stream({"Jabra Link 380"}))
-    stream, opened = daemon._open_input_stream(state, VadConfig(), on_audio=lambda *a: None, history=daemon.MicrophoneHistory(state))
+    stream, opened = _open(state)
     assert isinstance(stream, _Stream) and stream.started
     assert opened == ""                                   # system default for now
     assert state.input_device == "Jabra Link 380"          # the pick survives
@@ -39,11 +48,33 @@ def test_failed_pick_falls_back_for_now_but_keeps_the_preference(monkeypatch):
     assert rows == ["MIC → system default (waiting for 'Jabra Link 380')"]
 
 
+def test_every_open_logs_how_long_it_took_whether_it_worked_or_not(monkeypatch, capsys):
+    now = [0.0]
+
+    class SlowStream(_Stream):
+        def start(self):
+            now[0] += 8.2
+            if self.kw.get("device"):
+                raise daemon.sd.PortAudioError("Internal PortAudio error")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(daemon.sd, "InputStream", SlowStream)
+
+    daemon._open_selected_input_stream(ListenerState(), VadConfig(), lambda *a: None, wanted="Headset")
+
+    failed, opened = capsys.readouterr().out.splitlines()
+    assert "[mic] cannot open 'Headset' after 8.2 s: Internal PortAudio error" in failed
+    assert opened.endswith("[mic] listening on system default — opened after 8.2 s")
+
+
 def test_pick_opens_when_available(monkeypatch):
     state = ListenerState()
     state.set_input_device("Jabra Link 380")
     monkeypatch.setattr(daemon.sd, "InputStream", _fake_input_stream(set()))
-    _stream, opened = daemon._open_input_stream(state, VadConfig(), on_audio=lambda *a: None, history=daemon.MicrophoneHistory(state))
+    _stream, opened = _open(state)
     assert opened == "Jabra Link 380"
     assert state.active_input_device == "Jabra Link 380"
 
@@ -51,7 +82,7 @@ def test_pick_opens_when_available(monkeypatch):
 def test_no_hardware_waits_for_native_microphone_without_browser_fallback(monkeypatch):
     state = ListenerState()  # pick = system default
     monkeypatch.setattr(daemon.sd, "InputStream", _fake_input_stream({None}))
-    stream, opened = daemon._open_input_stream(state, VadConfig(), on_audio=lambda *a: None, history=daemon.MicrophoneHistory(state))
+    stream, opened = _open(state)
     assert stream is None and opened == ""
     assert state.input_device == ""                        # preference untouched
     assert state.active_input_device == ""

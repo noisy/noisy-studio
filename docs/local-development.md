@@ -19,6 +19,9 @@ saved to `logs/daemon-<start time>.log` in the dev folder, one file per run;
 `logs/latest.log` points at the latest launch. Old logs are kept. Treat them like
 the rest of the dev folder and do not display them on stream.
 
+Warnings also go to `logs/warnings.jsonl`, without any private content:
+[warnings.md](warnings.md) says how to read them and how to add one.
+
 ## Dashboard
 
 ```sh
@@ -32,6 +35,13 @@ Open port 5173 for hot reload. New backend routes must be added to
 200. Restart Vite after proxy configuration changes. The state WebSocket
 (`/state`) is proxied separately to the daemon's HTTP port + 1. Build with
 `npm run build` to update the daemon-served dashboard.
+
+## Scripts and one-off runs
+
+Set `NOISY_STUDIO_CONFIG_DIR` (and `NOISY_STUDIO_HOOK_LOG`) to a temporary
+folder before importing `noisy_studio` outside pytest; `tests/conftest.py`
+does it for tests. Without it the code uses the installed app's folder. Saving
+settings there from a checkout is refused, but other files are not protected.
 
 ## Integrations
 

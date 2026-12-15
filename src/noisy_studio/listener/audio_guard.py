@@ -22,7 +22,9 @@ from typing import Callable, Generic, TypeVar
 
 T = TypeVar("T")
 
-# Healthy stop/close/open/reinit calls finish in well under a second.
+# Healthy stop/close/open/reinit calls finish in well under a second. This is
+# how long the capture loop waits, not how long a microphone may take: an open
+# that overruns is adopted when it returns (microphone_input.py).
 AUDIO_CALL_TIMEOUT_SECONDS = 5.0
 # A stream that keeps delivering nothing (the fallback device is dead too,
 # or the machine sleeps) used to be torn down and reopened every two seconds
@@ -70,18 +72,50 @@ def stall_retry_seconds(streak: int, base: float) -> float:
     return min(base * 2 ** min(streak, 16), STALL_RETRY_MAX_SECONDS)
 
 
+class SleepWatch:
+    """Tells that the Mac slept: the wall clock went on, the monotonic clock
+    stood still (mach_absolute_time stops during sleep).
+
+    No microphone opens while the Mac sleeps. It wakes by itself for a moment
+    dozens of times a night, every open then fails (CoreAudio error 35), and
+    the backoff grows to its maximum although nothing is broken.
+    """
+
+    JUMP_SECONDS = 5.0  # more than a clock correction, less than any real sleep
+
+    def __init__(self, wall: Callable[[], float] = time.time, monotonic: Callable[[], float] = time.monotonic) -> None:
+        self._wall, self._monotonic = wall, monotonic
+        self._offset = wall() - monotonic()
+
+    def woke(self) -> bool:
+        """True once after each sleep."""
+        offset = self._wall() - self._monotonic()
+        jumped = offset - self._offset > self.JUMP_SECONDS
+        self._offset = offset
+        return jumped
+
+
 class AudioCallGuard:
-    def __init__(self, log: Callable[[str], None], timeout: float = AUDIO_CALL_TIMEOUT_SECONDS):
+    def __init__(
+        self,
+        log: Callable[[str], None],
+        timeout: float = AUDIO_CALL_TIMEOUT_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self._log = log
         self._timeout = timeout
+        self._clock = clock
         self._stuck: threading.Thread | None = None
         self._stuck_label = ""
+        self._stuck_outcome: dict[str, object] = {}
 
     @property
     def wedged(self) -> bool:
         """True while an abandoned call is still blocked inside PortAudio."""
         if self._stuck is not None and not self._stuck.is_alive():
-            self._log(f"[mic] {self._stuck_label} finally returned — audio calls resume")
+            # Noticed only now, maybe long after: say how long the call took.
+            seconds = self._stuck_outcome["seconds"]
+            self._log(f"[mic] {self._stuck_label} finally returned after {seconds:.1f} s — audio calls resume")
             self._stuck = None
         return self._stuck is not None
 
@@ -103,6 +137,7 @@ class AudioCallGuard:
             return False, None
         outcome: dict[str, object] = {}
         lock = threading.Lock()
+        started = self._clock()
 
         def target() -> None:
             try:
@@ -111,6 +146,8 @@ class AudioCallGuard:
                 with lock:
                     outcome["error"] = error
                 return
+            finally:
+                outcome["seconds"] = self._clock() - started
             with lock:
                 if not outcome.get("abandoned"):
                     outcome["value"] = value
@@ -129,6 +166,7 @@ class AudioCallGuard:
                 outcome["abandoned"] = True
                 self._stuck = worker
                 self._stuck_label = label
+                self._stuck_outcome = outcome
                 self._log(
                     f"[mic] {label} did not return within {self._timeout:.0f}s — "
                     "abandoning it; the audio system is not responding"

@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 import threading
 
+from noisy_studio.config_dir import CONFIG_DIR_ENV_VAR, belongs_to_installed_app
 from noisy_studio.listener import tuning
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 
@@ -40,6 +41,11 @@ def restore(state: ListenerState, path: Path) -> dict:
                 apply(saved[name])
             except ValueError:
                 state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
+    if "pinned_agents" in saved:
+        try:
+            state.pins.replace(saved["pinned_agents"])
+        except ValueError:
+            state.add_event("settings_error", "Ignored invalid saved preference: pinned_agents")
     bindings, unreadable = _saved_bindings(saved)
     if unreadable:
         plural = "s" if len(unreadable) > 1 else ""
@@ -84,7 +90,17 @@ def status_fields(state: ListenerState) -> dict:
 
 def save(state: ListenerState, path: Path) -> None:
     with _WRITE_LOCK:
-        _store(path, _snapshot(state))
+        _write(state, path, _snapshot(state))
+
+
+def retry_unsaved(state: ListenerState, path: Path) -> None:
+    """While the footer says settings cannot be saved, keep trying: the last
+    change reaches the disk and the footer clears without another one."""
+    if state.attention.is_open("settings"):
+        try:
+            save(state, path)
+        except OSError:
+            pass  # still open; the next tick tries again
 
 
 def _mode_setter(state: ListenerState, field: str, mode: object):
@@ -103,10 +119,21 @@ def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> d
     """Focus can cut an audible clip. Only switch after the write succeeds."""
     apply = _mode_setter(state, field, mode)
     with _WRITE_LOCK:
-        _store(path, {**_snapshot(state), field: mode})
+        _write(state, path, {**_snapshot(state), field: mode})
         apply(mode)
     state.add_event(field, mode if field == "listening_mode" else f"transcription mode switched to {mode}")
     return {field: mode}
+
+
+def update_pinned(state: ListenerState, path: Path, name: str, pinned: bool) -> list[str]:
+    """Unpinning can cut an audible clip. Only apply after the write succeeds.
+    The write lock covers read, save and apply, so concurrent pins neither
+    lose one another nor leave the file behind memory."""
+    from noisy_studio.listener.pinned import set_pinned
+
+    with _WRITE_LOCK:
+        _store(path, {**_snapshot(state), "pinned_agents": state.pins.changed(name, pinned)})
+        return set_pinned(state, name, pinned)
 
 
 def update(state: ListenerState, path: Path, body: dict) -> dict:
@@ -124,7 +151,7 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
             patch["hotkeys"] = stored
             result.update(hotkeys=stored, hotkey_problems=problems, **_legacy_keys(stored))
 
-        _store(path, {**_snapshot(state), **patch})
+        _write(state, path, {**_snapshot(state), **patch})
         state.apply_tuning(patch)
         if patch.get("detection_mode") == "auto":
             state.release_ptt()
@@ -134,7 +161,9 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
                     state.unreadable_hotkeys.pop(action, None)
             try:
                 _rearm(state, stored, bindings)
+                state.attention.resolve("shortcuts")
             except (OSError, ValueError, RuntimeError):
+                state.attention.open("shortcuts", "shortcuts_off")
                 state.add_event("hotkey_error", "Settings saved, but keyboard shortcuts could not be activated.")
         return result
 
@@ -145,10 +174,21 @@ def _snapshot(state: ListenerState) -> dict:
     )}
     # An unreadable shortcut is stored as "" like a cleared one; this keeps
     # them apart. Restore drops a name whose action has a key again.
-    return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys)}
+    return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys), "pinned_agents": state.pins.snapshot()}
+
+
+def _write(state: ListenerState, path: Path, values: dict) -> None:
+    try:
+        _store(path, values)
+    except OSError:
+        state.attention.open("settings", "settings_unsaved")
+        raise
+    state.attention.resolve("settings")
 
 
 def _store(path: Path, values: dict) -> None:
+    if belongs_to_installed_app(path):
+        raise PermissionError(f"A checkout may not save over the installed app's settings; set {CONFIG_DIR_ENV_VAR}")
     values.update(_legacy_keys(values["hotkeys"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete_on_close=False, encoding="utf-8", mode="w") as file:

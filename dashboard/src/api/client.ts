@@ -43,6 +43,11 @@ export async function getEvents(sinceSeq: number): Promise<DaemonEvent[]> {
   return body.events;
 }
 
+/** A failure only this window saw, for the daemon's warnings trail. */
+export function reportWarning(kind: string, detail: string): Promise<void> {
+  return post("/warnings", { kind, detail });
+}
+
 export async function getUtterances(agent?: string): Promise<Utterance[]> {
   const query = agent ? `?agent=${encodeURIComponent(agent)}` : "";
   const body = await getJson<{ utterances: Utterance[] }>(`/utterances${query}`);
@@ -158,7 +163,13 @@ export function setAgentMuted(agent: string, muted: boolean): Promise<void> {
   return post("/mute-agent", { agent, muted });
 }
 
-/** Focus: hear only the conversation you talk to. ADHD: hear everyone. */
+/** Pin a conversation: heard in Pinned mode, beside the mic's. Idempotent. */
+export function setAgentPinned(agent: string, pinned: boolean): Promise<void> {
+  return post("/pin-agent", { agent, pinned });
+}
+
+/** Focus: hear only the conversation you talk to. Pinned: the pinned ones
+ *  and the mic's. ADHD: hear everyone. */
 export function setListeningMode(mode: ListeningMode): Promise<void> {
   return post("/listening-mode", { mode });
 }

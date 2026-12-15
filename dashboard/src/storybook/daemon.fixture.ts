@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'long-tool' | 'interrupted-turn' | 'permission-required' | 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'long-tool' | 'interrupted-turn' | 'permission-required' | 'no-microphone' | 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -32,9 +32,11 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
   if (next === 'long-tool') status.activity.codex = { text: 'Running the full test suite', at: now - 300 };
   if (next === 'interrupted-turn') status.activity.codex = { text: 'Running the full test suite', at: now - 900 };
   if (next.startsWith('settings-')) status.realtime_available = true;
+  if (next === 'no-microphone') status.attention = ['no_microphone'];
   if (next === 'permission-required') {
     status.hotkeys!.permission = 'missing';
     status.dictation!.permission = 'missing';
+    status.attention = ['input_monitoring_missing', 'accessibility_missing'];
   }
   if (next === 'handover') {
     status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
@@ -68,6 +70,7 @@ export async function requestDictationPermission() { return clone(status.dictati
 export async function getUtterances() { return clone(messages); }
 export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
+export async function reportWarning() {}
 export async function setMuted(muted:boolean) { await checkStorage(); status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { await checkStorage(); status.voice_muted=muted; }
 async function checkStorage() {
@@ -88,9 +91,18 @@ export async function setCharacter({agent, ...patch}: Partial<Character> & {agen
   return clone(Object.assign(current, patch));
 }
 export async function setAgentMuted(agent:string,muted:boolean) { await checkStorage(); status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
-// Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
+export async function setAgentPinned(agent:string,pinned:boolean) {
+  await checkStorage();
+  if(pinned && status.muted_agents!.includes(agent)) throw Object.assign(new Error('POST /pin-agent → HTTP 409'),{status:409});
+  status.pinned_agents=[...(status.pinned_agents ?? []).filter(a=>a!==agent),...(pinned ? [agent] : [])]; applyListeningMode(status.listening_mode ?? 'adhd'); }
+// The daemon's rule, mirrored. Focus: every conversation but the mic's is
+// silenced. Pinned: every one that is neither pinned nor the mic's. A hand
+// mute is silent in every mode.
 export async function setListeningMode(mode:ListeningMode) { await checkStorage(); applyListeningMode(mode); }
-function applyListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
+function applyListeningMode(mode:ListeningMode) {
+  const muted=status.muted_agents ?? [], pinned=status.pinned_agents ?? [];
+  const heard=(a:string)=>!muted.includes(a) && (mode==='adhd' || a===status.active_agent || (mode==='pinned' && pinned.includes(a)));
+  status.listening_mode=mode; status.silenced_agents=[...new Set([...Object.keys(status.agents),...muted])].filter(a=>!heard(a)).sort(); }
 export async function setRealtime(agent:string,on:boolean) {
   await checkStorage();
   const sessions={...(status.realtime_sessions ?? {})};

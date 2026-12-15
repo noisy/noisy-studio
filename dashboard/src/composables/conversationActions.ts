@@ -1,4 +1,5 @@
 import * as api from "../api/client";
+import { previewPin } from "../pinned";
 import type { Intents } from "./useIntents";
 
 export function conversationActions(intents: Intents) {
@@ -56,5 +57,23 @@ export function conversationActions(intents: Intents) {
     return ok ? null : problem || "Could not confirm the shortcut. Try again.";
   }
 
-  return { reorderAgents, dismissAgent: (name: string) => settle(name), snoozeAgent: settle, restoreAgent, setTalkKey };
+  // Pin or unpin: idempotent, so it queues while the voice service is away.
+  // The preview shows it at once; a snapshot confirms it; a refusal (a
+  // conversation muted by hand) is reported like any failed command.
+  function setPinned(name: string, pinned: boolean) {
+    return intents.run({
+      key: `pin:${name}`, label: pinned ? "Pin conversation" : "Unpin conversation", policy: "queue",
+      send: () => api.setAgentPinned(name, pinned),
+      preview: s => previewPin(s, name, pinned),
+      confirms: s => !!s.pinned_agents?.includes(name) === pinned,
+      failure: reason => {
+        const code = (reason as { status?: number })?.status;
+        if (code === 409) return "A muted conversation cannot be pinned. Unmute it first.";
+        if (code === 503) return "Could not save the pinned conversations. Check storage and retry.";
+        return `Could not ${pinned ? "pin" : "unpin"} the conversation. Check the list and retry.`;
+      },
+    });
+  }
+
+  return { reorderAgents, pinAgent: (name: string) => setPinned(name, true), unpinAgent: (name: string) => setPinned(name, false), dismissAgent: (name: string) => settle(name), snoozeAgent: settle, restoreAgent, setTalkKey };
 }
