@@ -5,6 +5,8 @@ type Intent = {
   label: string;
   policy: "queue" | "refuse";
   key: string;
+  group?: string;
+  onFailure?: (detail: string) => void;
   send: () => Promise<unknown>;
   preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
   // Commands without a durable snapshot field (e.g. queueing speech) have
@@ -42,6 +44,7 @@ export function createIntents(
     const detail = typeof reason === "string" ? reason : intent.failure?.(reason)
       ?? (reason instanceof Error ? reason.message : "The voice service refused the request.");
     failure.value = `${intent.label} · ${detail}`;
+    intent.onFailure?.(detail);
     report(storage ? "settings_error" : intent.kind ?? "command_error", failure.value);
   }
 
@@ -69,9 +72,20 @@ export function createIntents(
 
   function dispatch(key: string) {
     const entry = pending.get(key);
-    if (!entry || entry.check || sending.has(key) || offline.value) return;
+    if (!entry || entry.check || offline.value) return;
+    const group = entry.intent.group ?? key;
+    if (sending.has(group)) return;
     const { intent } = entry;
-    sending.add(key);
+    sending.add(group);
+    let released = false;
+    function release() {
+      if (released) return;
+      released = true;
+      sending.delete(group);
+      for (const [next, queued] of pending) {
+        if ((queued.intent.group ?? next) === group) dispatch(next);
+      }
+    }
     const before = replica.value;
     let done = false;
     const timer = setTimeout(() => settle(TIMEOUT), intent.timeout ?? CONFIRM_MS);
@@ -79,12 +93,9 @@ export function createIntents(
       if (done) return;
       done = true;
       clearTimeout(timer);
-      sending.delete(key);
-      if (pending.get(key) !== entry) {
-        dispatch(key);
-        return;
-      }
+      if (pending.get(key) !== entry) return release();
       pending.delete(key);
+      release();
       if (error !== undefined) fail(intent, error);
       entry!.finish(error === undefined);
     }
@@ -93,12 +104,12 @@ export function createIntents(
         await intent.send();
         if (done) return;
         if (!intent.confirms || pending.get(key) !== entry) return settle();
-        sending.delete(key);
         entry!.cancelWait = () => clearTimeout(timer);
         entry!.check = () => {
           const snapshot = replica.value;
           if (snapshot && snapshot !== before && intent.confirms!(snapshot)) settle();
         };
+        release();
         entry!.check();
         if (!done) reconcile(); // unchanged value on a quiet stream
       } catch (reason) {
@@ -128,7 +139,8 @@ export function createIntents(
     return value;
   }
 
-  return { status, labels, failure, run, applied, request };
+  const hasPrefix = (prefix: string) => [...pending.keys()].some(key => key.startsWith(prefix));
+  return { replica, hasPrefix, status, labels, failure, run, applied, request };
 }
 
 export type Intents = ReturnType<typeof createIntents>;

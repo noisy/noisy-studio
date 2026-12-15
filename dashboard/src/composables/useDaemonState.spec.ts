@@ -129,7 +129,7 @@ describe("useDaemonState", () => {
 
   it("does not reuse a streamed warning for a second local failure", async () => {
     const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Storage" };
-    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event] }));
+    vi.stubGlobal("fetch", async () => jsonResponse({ ...STATUS, utterances: [], events: [event], character: {} }));
     const { state, unmount } = mountComposable();
     await flush();
     state.reportError("settings_error", "First");

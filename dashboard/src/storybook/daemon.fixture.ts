@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -38,6 +38,7 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
   Object.assign(status, statusOverrides);
   if(next === 'long') status.agents_meta!.codex.label=status.agent_labels.codex;
   character={humor:40,honesty:100,verbosity:20,talkative:40,voice:'lux',speed:1.1};
+  status.agent_characters ??= Object.fromEntries(Object.entries(status.agent_voices ?? {}).map(([name, voice]) => [name, {...character, voice}]));
   const texts=[
     'How is the payment retries work going?',
     'The backoff logic is ready. I found one edge case: queued events could disappear during a redeploy. I’m checking that path now.',
@@ -68,7 +69,12 @@ export async function setSettings(patch:SettingsPatch) {
   checkStorage();
   Object.assign(status,patch);
 }
-export async function setCharacter(patch:Partial<Character>) { Object.assign(character,patch); }
+export async function setCharacter({agent, ...patch}: Partial<Character> & {agent?: string}) {
+  if (scenario === 'settings-pending') await new Promise(resolve => setTimeout(resolve, 2200));
+  checkStorage();
+  const current = status.agent_characters?.[agent ?? ""] ?? character;
+  return clone(Object.assign(current, patch));
+}
 export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
 export async function setListeningMode(mode:ListeningMode) { checkStorage(); applyListeningMode(mode); }

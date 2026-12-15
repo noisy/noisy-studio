@@ -95,7 +95,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   const intents = createIntents(replica, offline, reportError, () => void tick(true));
   const { status } = intents;
   const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter,
-    detail => reportError("character_save_error", detail));
+    detail => reportError("character_save_error", detail), intents);
   const { character, pending: characterPending, error: characterError, change: changeCharacter } = characters;
   let lastEventSeq = 0;
   function clearErrors() {
@@ -149,7 +149,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
    * the socket is down, by the polling fallback. It replaces, never merges:
    * a tab the daemon no longer lists is gone from the strip on the next
    * frame, which is what made stale/duplicate tabs impossible. */
-  function apply(s: DaemonStatus, all: Utterance[], askedAt: number) {
+  function apply(s: DaemonStatus, all: Utterance[]) {
     replica.value = s;
     offline.value = false;
     armProbe();
@@ -157,7 +157,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     auditTransitions(all);
     allUtterances.value = all;
     showConversation(selecting ? viewedAgent.value : s.active_agent);
-    characters.apply(s, askedAt);
+    characters.apply(s);
   }
 
   function showConversation(name: string | null) {
@@ -197,7 +197,6 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       if (read > appliedThrough) lostContact(read);
     }, 3000);
     try {
-      const askedAt = Date.now();
       const s = await getStatus();
       if (read <= appliedThrough) return;
       const all = streamLive ? allUtterances.value : await getUtterances();
@@ -205,7 +204,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       // switches also supersede every read that began before them.
       if (read <= appliedThrough) return;
       appliedThrough = read;
-      apply(s, all, askedAt);
+      apply(s, all);
       if (!streamLive || !eventsViaStream) await pullEvents();
     } catch {
       if (read > appliedThrough) lostContact(read);
@@ -241,7 +240,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   let stream: StreamHandle | null = null;
   function onStreamUpdate(update: StateUpdate) {
     invalidateReads();
-    apply(update.status, update.utterances, Date.now());
+    apply(update.status, update.utterances);
     eventsViaStream = update.events !== null;
     if (update.events) {
       // A fresh snapshot replays the daemon's whole log; one that ends below
