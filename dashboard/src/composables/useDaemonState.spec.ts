@@ -89,6 +89,22 @@ describe("useDaemonState", () => {
     unmount();
   });
 
+  it.each([true, false])("shows the daemon storage failure once (local first %s)", async (localFirst) => {
+    const event = { seq: 1, ts: Date.now() / 1000, kind: "settings_error", detail: "Check storage" };
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.startsWith("/status")) return jsonResponse(STATUS);
+      if (url.startsWith("/utterances")) return jsonResponse({ utterances: [] });
+      if (url.startsWith("/events")) return jsonResponse({ events: [event] });
+      return jsonResponse({ character: {} });
+    });
+    const { state, unmount } = mountComposable();
+    if (localFirst) state.reportError("settings_error", "Could not save");
+    await flush();
+    if (!localFirst) state.reportError("settings_error", "Could not save");
+    expect(state.errors.value).toEqual([event]);
+    unmount();
+  });
+
   it("collects only error events from the daemon's event stream", async () => {
     let served = false;
     vi.stubGlobal(

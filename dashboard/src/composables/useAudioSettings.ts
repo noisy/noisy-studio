@@ -24,7 +24,7 @@ export function useAudioSettings(cuesEnabled: Ref<boolean>, reportError: (kind: 
     try {
       await request;
     } catch {
-      reportError("settings_error", "Could not confirm the audio setting. Check the current value and retry.");
+      reportError("settings_error", "Could not confirm the preference change. Check the current value and retry.");
     }
   }
 

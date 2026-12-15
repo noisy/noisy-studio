@@ -60,15 +60,18 @@ export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
 export async function setMuted(muted:boolean) { status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { status.voice_muted=muted; }
-export async function setMode(mode:'batch'|'live') { status.mode=mode; }
-export async function setSettings(patch:SettingsPatch) {
+function checkStorage() {
   if (scenario === 'settings-failed') throw new Error('Storage unavailable');
+}
+export async function setMode(mode:'batch'|'live') { checkStorage(); status.mode=mode; }
+export async function setSettings(patch:SettingsPatch) {
+  checkStorage();
   Object.assign(status,patch);
 }
 export async function setCharacter(patch:Partial<Character>) { Object.assign(character,patch); }
 export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
-export async function setListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
+export async function setListeningMode(mode:ListeningMode) { checkStorage(); status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
 export async function setRealtime(agent:string,on:boolean) {
   const sessions={...(status.realtime_sessions ?? {})};
   if(on){ Object.values(sessions).forEach(s=>{s.state='parked';}); sessions[agent]={agent,state:'live',context_tokens:4000,context_limit_tokens:128000,minutes:0,cost_usd:0,closing_in:null}; }

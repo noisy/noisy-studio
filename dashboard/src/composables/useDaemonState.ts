@@ -71,8 +71,19 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   const offline = ref(false);
   const viewedAgent = ref<string | null>(null);
   const errors = ref<DaemonEvent[]>([]);
+  function appendError(event: DaemonEvent) {
+    // An HTTP failure and its streamed diagnostic can arrive in either order.
+    // Prefer the daemon's detail and keep separate failures from the same source.
+    const last = errors.value.at(-1);
+    if (event.kind === "settings_error" && last?.kind === event.kind &&
+        (event.seq === 0) !== (last.seq === 0) && Math.abs(last.ts - event.ts) < 2) {
+      if (event.seq) errors.value = [...errors.value.slice(0, -1), event];
+      return;
+    }
+    errors.value = [...errors.value, event].slice(-ERROR_LOG_SIZE);
+  }
   function reportError(kind: string, detail: string) {
-    errors.value = [...errors.value, { seq: 0, ts: Date.now() / 1000, kind, detail }].slice(-ERROR_LOG_SIZE);
+    appendError({ seq: 0, ts: Date.now() / 1000, kind, detail });
   }
   const characters = conversationCharacter(viewedAgent, readCachedCharacter(), cacheCharacter,
     detail => reportError("character_save_error", detail));
@@ -159,9 +170,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     if (!fresh.length) return;
     lastEventSeq = fresh[fresh.length - 1].seq;
     const failures = fresh.filter((e) => e.kind.endsWith("_error"));
-    if (failures.length) {
-      errors.value = [...errors.value, ...failures].slice(-ERROR_LOG_SIZE);
-    }
+    failures.forEach(appendError);
   }
 
   /* Polling fallback: used until the state stream is open, and again
