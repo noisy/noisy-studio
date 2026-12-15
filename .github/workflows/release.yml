@@ -130,6 +130,13 @@ jobs:
           expected="${TAG#v}"
           echo "daemon reports '$built', tag is '$expected'"
           test "$built" = "$expected"
+      - name: The frozen daemon must carry the offline engine
+        # PyInstaller bundles only what is installed and the engines load
+        # lazily, so a build without `--extra local` looked fine and failed
+        # only when someone picked the offline engine (alpha.3, #94).
+        run: |
+          engine="desktop/build/daemon/Noisy Studio Engine.app/Contents/MacOS/noisy-studio-daemon"
+          "$engine" --check-local-engine
       - name: Smoke-test frozen agent integrations
         run: uv run python scripts/smoke_integrations.py "desktop/build/daemon/Noisy Studio Engine.app/Contents/MacOS/noisy-studio-daemon"
       - name: Package the macOS app
