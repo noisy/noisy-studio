@@ -277,6 +277,17 @@ def report_speaking(state: ListenerState, body: dict) -> tuple[dict, int]:
     return {"speaking": speaking}, 200
 
 
+def pause_playback(state: ListenerState) -> tuple[dict, int]:
+    """POST /playback-pause - transport pause freezes the native player in place.
+
+    Capture is muted while the agent speaks so the microphone does not hear
+    the speakers. A PAUSED clip makes no sound, so that reason is gone - and
+    leaving the mute on meant the dashboard showed RECORDING while nothing
+    was captured and the user talked into a dead microphone (day 8). Pausing
+    is usually done PRECISELY in order to say something."""
+    return {"paused": state.set_playback_paused(playback.toggle_pause)}, 200
+
+
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
     """POST /cancel - recall a transcript before its agent picks it up.
     Recalling the final part of a long message whose earlier parts went out
@@ -1377,16 +1388,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     state.add_event("agent", f"asked for a summary of {len(texts)} unheard message(s)")
                 self._respond({"summarized": len(texts)})
             elif self.path == "/playback-pause":
-                # Transport pause freezes the native player in place.
-                paused = playback.toggle_pause()
-                # Capture is muted while the agent speaks so the microphone
-                # does not hear the speakers. A PAUSED clip makes no sound,
-                # so that reason is gone - and leaving the mute on meant the
-                # dashboard showed RECORDING while nothing was captured and
-                # the user talked into a dead microphone (day 8). Pausing is
-                # usually done PRECISELY in order to say something.
-                state.set_playback_paused(paused)
-                self._respond({"paused": paused})
+                self._respond(*pause_playback(state))
             elif self.path == "/interrupt":
                 # Stop whatever is on the speakers; queued speech continues.
                 # The stop button is a deliberate dismissal: the clip settles

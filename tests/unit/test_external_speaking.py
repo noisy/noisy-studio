@@ -84,7 +84,7 @@ def test_resuming_playback_mutes_the_mic_only_for_a_live_claim(clock, elapsed, m
     state.set_claude_speaking(True, "a1")
     clock[0] += elapsed
 
-    state.set_playback_paused(False)
+    state.set_playback_paused(lambda: False)
 
     assert state.paused is mic_muted
 

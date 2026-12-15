@@ -128,7 +128,7 @@ def test_graceful_exit_past_a_paused_clip_cuts_its_frozen_player_and_keeps_the_c
     clip = state.create_utterance("claude", "queued", text="Paused answer", agent="agent-1")
     state.wait_for_user_silence(playback_id=clip)
     assert state.begin_playback(clip, "agent-1")
-    state.set_playback_paused(True)
+    state.set_playback_paused(lambda: True)
 
     daemon._shutdown_watcher(state)
 

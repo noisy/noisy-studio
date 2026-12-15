@@ -2238,12 +2238,23 @@ class ListenerState:
             self._paused = paused
             self._turn_cond.notify_all()
 
-    def set_playback_paused(self, paused: bool) -> None:
-        """A frozen player keeps the card, but stops claiming the microphone."""
+    def set_playback_paused(self, toggle: Callable[[], bool]) -> bool:
+        """Freeze or unfreeze the player and record the result in one step.
+
+        A frozen player keeps the card, but stops claiming the microphone.
+        The toggle runs under the state lock, in an interrupt's lock order
+        (state, then player), and only sends a signal, which never blocks.
+        Run apart, a second click or a cut and the next clip's start could
+        land between the player's change and this record: a playing clip
+        marked paused, the mic open to the speakers and a restart free to
+        cut it (#214).
+        """
         with self._lock:
+            paused = toggle()
             self._playback_paused = paused
             if paused or self._speaking_clip_id is not None or self._external.live(time.monotonic()):
                 self._paused = not paused
+            return paused
 
     @property
     def claude_speaking(self) -> bool:

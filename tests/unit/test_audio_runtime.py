@@ -261,7 +261,7 @@ def _paused_clip(state: ListenerState) -> int:
     clip = state.create_utterance("claude", "queued", text="Paused answer", agent="agent-1")
     state.wait_for_user_silence(playback_id=clip)
     assert state.begin_playback(clip, "agent-1")
-    state.set_playback_paused(True)
+    state.set_playback_paused(lambda: True)
     return clip
 
 
@@ -287,7 +287,7 @@ def test_a_paused_clip_still_holds_a_restart_once_resumed_or_while_the_user_reco
     state = ListenerState()
     _paused_clip(state)
     if busy == "resumed":
-        state.set_playback_paused(False)
+        state.set_playback_paused(lambda: False)
     else:
         state.set_recording(True)
     state.schedule_shutdown(0)
