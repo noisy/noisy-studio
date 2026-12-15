@@ -13,7 +13,8 @@ Publication, tags and public pushes require explicit user authorization.
    file it changes and commit a coherent release increment.
 3. When authorized, push the release commit and tag. The release workflow
    creates a draft and builds the macOS app with its bundled engine.
-4. Require engine version validation, frozen integration smoke checks, app
+4. Require engine version validation, the offline engine check
+   (`--check-local-engine`), frozen integration smoke checks, app
    launch smoke checks, signatures and notarization before publishing. The
    canonical repository must produce signed assets; fork builds are explicitly
    marked unsigned. Never display signing secrets or local credentials.

@@ -67,7 +67,7 @@ Developer ID`. GitHub masks the secret values in logs; on a failed import electr
 
 ## Quality gates - nobody launches an alpha by hand to find out it crashes
 
-Four checks, cheapest first, each catching a class of failure we have
+Five checks, cheapest first, each catching a class of failure we have
 actually shipped or nearly shipped:
 
 1. **`npm run check:deps`** (runs automatically before `dist` and
@@ -76,10 +76,16 @@ actually shipped or nearly shipped:
    `Cannot find module 'posthog-node'` because `npm ci` had never run.
 2. **The engine's `--version`** in the release workflow: the frozen daemon
    must report the tag's version, or the metadata is not bundled (#100).
-3. **`uv run python scripts/smoke_integrations.py <engine>`**: initializes the
+3. **The engine's `--check-local-engine`** in the release workflow: the
+   offline engine must work inside the frozen binary - faster-whisper loads
+   its VAD model and kokoro's tokenizer phonemizes a word through espeak-ng.
+   PyInstaller copies no data files unless `daemon.spec` collects them, and
+   the engines load lazily, so beta.3 shipped without them and nothing failed
+   until someone picked the offline engine (#94).
+4. **`uv run python scripts/smoke_integrations.py <engine>`**: initializes the
    frozen MCP server, discovers its speech tools, and executes the frozen hook
    entry point without starting audio. This checks the actual bundled modules.
-4. **`scripts/smoke.sh <app> [version]`**: launches the built app with
+5. **`scripts/smoke.sh <app> [version]`**: launches the built app with
    `NOISY_SMOKE=1`; the main process resolves its mode, waits for a daemon,
    prints one JSON line and exits 0 only if a daemon answered with the
    expected version. Production apps spawn their engine on a scratch port
