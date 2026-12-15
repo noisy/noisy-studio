@@ -5,13 +5,13 @@ import { statusChip } from "./components/bubbleStatus";
 
 export function conversationCard(u: Utterance, zone?: TimelineZone) {
   const role: "user" | "claude" = u.role === "user" ? "user" : "claude";
-  const state = statusToState(role, u.status);
+  const state = statusToState(role, u);
   const inFlight = role === "user" && (state === "recording" || state === "transcribing");
-  const chip = statusChip(u.status, role);
+  const chip = statusChip(u, role);
   const placeholder = state === "recording" ? "Listening…"
     : state === "transcribing" ? "Transcribing your message…" : u.status;
   return {
-    id: u.id, role, zone: zone ?? timelineZone(role, u.status), inFlight,
+    id: u.id, role, zone: zone ?? timelineZone(role, u), inFlight,
     text: u.text.trim() ? u.text : placeholder,
     statusKind: chip.kind, statusLabel: chip.label,
   };

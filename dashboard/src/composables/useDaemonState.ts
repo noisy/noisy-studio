@@ -104,17 +104,17 @@ function createDaemonState(pollMs: number): SharedDaemonState {
   // explain means the daemon and the model disagree — surface it in the
   // error ticker instead of silently rendering nonsense. Keyed by
   // id:started_at because a daemon restart reuses ids from 1.
-  const lastStatuses = new Map<string, string>();
+  const lastStatuses = new Map<string, Pick<Utterance, "status" | "status_code" | "status_coded_text">>();
   let violationSeq = 0;
   function auditTransitions(all: Utterance[]) {
     for (const u of all) {
       if (u.role !== "user" && u.role !== "claude") continue;
       const key = `${u.id}:${u.started_at}`;
       const prev = lastStatuses.get(key);
-      lastStatuses.set(key, u.status);
-      if (prev === undefined || prev === u.status) continue;
-      if (validStatusChange(u.role, prev, u.status)) continue;
-      const detail = `#${u.id} ${u.role}: "${prev}" → "${u.status}"`;
+      if (prev?.status === u.status && prev.status_code === u.status_code && prev.status_coded_text === u.status_coded_text) continue;
+      lastStatuses.set(key, { status: u.status, status_code: u.status_code, status_coded_text: u.status_coded_text });
+      if (!prev || validStatusChange(u.role, prev, u)) continue;
+      const detail = `#${u.id} ${u.role}: "${prev.status}" → "${u.status}"`;
       console.warn(`[chat-machine] unexpected transition ${detail}`);
       errors.value = [
         ...errors.value,

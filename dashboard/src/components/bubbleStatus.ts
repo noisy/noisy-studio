@@ -1,6 +1,6 @@
 /** Map utterance lifecycle states onto HUD status chips. */
 
-import { statusToState, type ClaudeState, type Role, type UserState } from "../machines/chat";
+import { statusToState, type CardStatus, type ClaudeState, type Role, type UserState } from "../machines/chat";
 
 export type StatusKind = "done" | "work" | "rec" | "spoken" | "fail" | "warn" | "off";
 
@@ -45,11 +45,11 @@ const CLAUDE_CHIPS: Record<ClaudeState, StatusChip> = {
   error: { kind: "fail", label: "✕ ERROR" },
 };
 
-export function statusChip(status: string, role: Role): StatusChip {
+export function statusChip(status: CardStatus, role: Role): StatusChip {
   const state = statusToState(role, status);
   // A status outside the machine's vocabulary still renders (raw, as a
   // work chip) — the live transition audit is what flags it as a bug.
-  if (state === null) return { kind: "work", label: status.toUpperCase() };
+  if (state === null) return { kind: "work", label: (typeof status === "string" ? status : status.status).toUpperCase() };
   return role === "user"
     ? USER_CHIPS[state as UserState]
     : CLAUDE_CHIPS[state as ClaudeState];

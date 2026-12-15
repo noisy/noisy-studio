@@ -194,6 +194,10 @@ export interface DaemonStatus {
 }
 
 export interface Utterance {
+  /** Stable lifecycle state. Transport receipts remain independent. */
+  status_code?: string;
+  /** Older daemons can rewrite status without updating the code. */
+  status_coded_text?: string;
   delivery_state?: string;
   delivery_detail?: string;
   id: number;

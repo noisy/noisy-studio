@@ -83,3 +83,16 @@ it("cues actual pickup after an offline interval, even for an agent named Ready 
   expect(detectCues(snapshotUtterances(offline), delivered, false)).toEqual(["delivered"]);
   expect(detectCues(snapshotUtterances(transcribing), delivered, false)).toEqual(["delivered"]);
 });
+
+it("cues an actual delivery when only the code changed", () => {
+  const card = { ...utterance(1, "user", "same wording"), status_coded_text: "same wording", status_code: "undelivered" };
+  const delivered = { ...card, status_code: "delivered" };
+  expect(detectCues(snapshotUtterances([card]), [delivered], false)).toEqual(["delivered"]);
+  expect(detectCues(snapshotUtterances([delivered]), [{ ...delivered, status: "changed", status_coded_text: "changed" }], false)).toEqual([]);
+});
+
+it("does not announce a final live caption as a queue pickup", () => {
+  const partial = { ...utterance(1, "user", "caption"), live: true, status_coded_text: "caption", status_code: "transcribing" };
+  const final = { ...partial, status_code: "delivered" };
+  expect(detectCues(snapshotUtterances([partial]), [final], false)).toEqual([]);
+});

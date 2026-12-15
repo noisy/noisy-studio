@@ -67,3 +67,11 @@ describe("useUnheardBacklog", () => {
     expect(calls).toEqual(["summarize alpha"]);
   });
 });
+
+it("uses the code when a played card mentions unheard speech", () => {
+  const items = ref([
+    { ...card(1, "played — previously unheard", 10), status_coded_text: "played — previously unheard", status_code: "played" },
+    { ...card(2, "pending playback", 20), status_coded_text: "pending playback", status_code: "unheard" },
+  ]);
+  expect(useUnheardBacklog(ref(null), items, ref("alpha")).unheard.value.map(u => u.id)).toEqual([2]);
+});

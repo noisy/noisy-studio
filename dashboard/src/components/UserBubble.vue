@@ -13,7 +13,7 @@ defineEmits<{ cancel: [utterance: Utterance] }>();
 
 const card = computed(() => conversationCard(props.utterance));
 const notice = computed(() => {
-  const state = statusToState("user", props.utterance.status);
+  const state = statusToState("user", props.utterance);
   if (state !== "unavailable") return "";
   const detail = props.utterance.delivery_detail || "";
   // Historical cards can contain developer-facing connection diagnostics.
@@ -24,7 +24,7 @@ const notice = computed(() => {
 });
 const pending = computed(() => !props.utterance.text);
 // Recall is offered exactly where the machine allows it: awaiting pickup.
-const cancelable = computed(() => statusAllows("user", props.utterance.status, "CANCEL"));
+const cancelable = computed(() => statusAllows("user", props.utterance, "CANCEL"));
 const now = useNow();
 </script>
 
