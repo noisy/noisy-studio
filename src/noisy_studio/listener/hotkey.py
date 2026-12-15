@@ -41,6 +41,7 @@ from noisy_studio.listener.chords import (
     parse_chord,
     problems,
 )
+from noisy_studio.listener.scratch import scratch
 from noisy_studio.listener.talk_keys import binding_name, conversation_of
 
 # Every action a chord can drive. "tabN" = toggle-to-talk aimed at the N-th
@@ -312,7 +313,7 @@ class HotkeyListener:
             if down:
                 # Scratch-my-words: abort the recording in ANY mode, and if a
                 # latch is open, close it - the turn is over either way.
-                self._state.request_recording_abort("cancel hotkey")
+                scratch(self._state, "cancel hotkey")
                 self._disengage()
         elif action == "hold":
             if down:

@@ -149,7 +149,8 @@ def test_abort_arriving_during_the_last_silence_frame_still_wins(replay, monkeyp
     replay.archive.assert_not_called()
 
 
-def test_abort_after_handoff_cannot_cancel_the_following_turn(replay):
+def test_abort_after_handoff_cancels_the_turn_in_recognition_not_the_following_one(replay):
+    # Once recording ended, an abort reaches the words still in recognition (#27).
     def late_abort(*args):
         assert not replay.state.recording
         replay.state.request_recording_abort()
@@ -158,7 +159,7 @@ def test_abort_after_handoff_cannot_cancel_the_following_turn(replay):
     replay.provider.transcribe.side_effect = late_abort
 
     def restart(state):
-        assert state.recording_abort_pending
+        assert not state.recording_abort_pending
         replay.provider.transcribe.side_effect = None
         state.set_user_muted(False)
 
@@ -167,7 +168,8 @@ def test_abort_after_handoff_cannot_cancel_the_following_turn(replay):
         restart, signal(20, seed=2), silence(75),
     )
 
-    assert [t.text for t in state.drain("agent1")] == ["first", "heard"]
+    assert [u["status"] for u in state.utterances()] == ["cancelled by you", "ready — awaiting pickup"]
+    assert [t.text for t in state.drain("agent1")] == ["heard"]
     assert not state.recording_abort_pending
 
 

@@ -27,7 +27,9 @@ from noisy_studio.listener.tuning import (
     MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
-from noisy_studio.listener.utterance_status import apply_status, restore_card, set_status, status_code as decode_status
+from noisy_studio.listener.utterance_status import (
+    apply_status, in_flight, newest_in_flight, restore_card, set_status, status_code as decode_status,
+)
 from noisy_studio.listener.vad import DEFAULT_MIC_SENSITIVITY, DEFAULT_MAX_UTTERANCE_MS
 
 EVENT_LOG_SIZE = 300
@@ -908,10 +910,22 @@ class ListenerState:
             return False
         return self.set_active_agent(key) == key
 
-    def request_recording_abort(self, reason: str = "cancel request") -> None:
-        """Scratch the turn in progress; ``reason`` names who asked, for the log."""
+    def request_recording_abort(self, reason: str = "cancel request") -> int:
+        """Scratch the turn in progress; ``reason`` names who asked, for the log.
+
+        The capture scratches a turn it is still recording. Once recording
+        ended, the words may still be in recognition: that card is cancelled
+        here and now, so its words never reach the agent (#27). Returns the
+        id of a card cancelled here, or 0 when the capture will do it."""
+        reason = reason or "cancel request"
         with self._lock:
-            self._recording_abort_reason = reason or "cancel request"
+            card = None if self._recording else newest_in_flight(self._utterances)
+            if card is None:
+                self._recording_abort_reason = reason
+                return 0
+            self._add_event_locked("cancelled", f"utterance {card['id']} scratched — {reason}")
+            self._update_utterance_locked(card["id"], status="cancelled by you", status_code="cancelled")
+            return card["id"]
 
     @property
     def recording_abort_pending(self) -> bool:
@@ -1195,11 +1209,12 @@ class ListenerState:
         with self._lock:
             return self._utterances.stream_rows(self._agent_labels)
 
-    def add_transcript(self, text: str, utterance_id: int = 0, addressee: str = "") -> None:
+    def add_transcript(self, text: str, utterance_id: int = 0, addressee: str = "") -> bool:
+        """Queue the words of a card for its agent. False when the user
+        cancelled the card while it was recognized: the words go nowhere (#27)."""
         session = self._dictation_of(utterance_id)
         if session:
-            self._deliver_dictation(text, utterance_id, session)
-            return
+            return self._deliver_dictation(text, utterance_id, session)
         with self._lock:
             now = time.time()
             # Address the transcript to the agent stamped on its utterance
@@ -1208,6 +1223,8 @@ class ListenerState:
             # active by the time transcription finishes. A daemon note has
             # no card; its caller names the conversation instead.
             card = next((u for u in self._utterances if u["id"] == utterance_id), None) if utterance_id else None
+            if card is not None and card.get("status_code") == "cancelled":
+                return False
             if not addressee and card is not None:
                 addressee = str(card.get("agent") or "")
             if not addressee:
@@ -1255,6 +1272,7 @@ class ListenerState:
 
         # Provider calls may perform I/O. Never hold the audio/state lock across them.
         self.submit_speech(Speech(utterance_id, addressee, delivered, now))
+        return True
 
     def note_for_next_message(self, agent: str, key: str, note: str) -> None:
         """Append `note` to the next message `agent` receives (not shown on the
@@ -1285,10 +1303,14 @@ class ListenerState:
                     return int(utterance.get("dictation") or 0)
         return 0
 
-    def _deliver_dictation(self, text: str, utterance_id: int, session: int) -> None:
+    def _deliver_dictation(self, text: str, utterance_id: int, session: int) -> bool:
         """Dictate anywhere: the text goes into the focused app, never to an
-        agent's queue - not even when the controller is missing."""
+        agent's queue - not even when the controller is missing. Nothing is
+        typed for a card the user cancelled while it was recognized (#27)."""
         with self._lock:
+            card = next((u for u in self._utterances if u["id"] == utterance_id), None)
+            if card is not None and card.get("status_code") == "cancelled":
+                return False
             self._last_transcript_at = time.time()
             self._add_event_locked("dictation_transcript", text)
             self._update_utterance_locked(
@@ -1296,8 +1318,9 @@ class ListenerState:
             )
         if self.dictation is None:
             self.update_utterance(utterance_id, status="dictation — not inserted: dictation is off")
-            return
+            return True
         self.dictation.deliver(text, utterance_id, session)
+        return True
 
     def submit_speech(self, speech: Speech) -> Receipt:
         receipt = self.conversations.providers.submit(speech)
@@ -1371,8 +1394,19 @@ class ListenerState:
 
         Only possible while it still sits in the queue — once drained it's
         Claude's; we return False and the card keeps its delivered status.
+        Words still recorded or recognized can be cancelled too (#27): the
+        capture scratches the turn it is recording, and recognition that
+        ends after the cancel delivers nothing.
         """
         with self._lock:
+            card = next((u for u in self._utterances if u["id"] == utterance_id), None)
+            if card is not None and in_flight(card):
+                if self._recording and newest_in_flight(self._utterances)["id"] == utterance_id:
+                    self._recording_abort_reason = "cancel button"
+                else:
+                    self._add_event_locked("cancelled", f"utterance {utterance_id} scratched — cancel button")
+                    self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
+                return True
             candidates = self._transcripts.cancellable(utterance_id)
         cancelled_items = []
         for transcript in candidates:

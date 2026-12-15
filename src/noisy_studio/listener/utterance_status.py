@@ -37,6 +37,20 @@ def stored_code(card: dict) -> str | None:
     return status_code(card.get("role"), text, code)
 
 
+# The user's words are still being recorded or recognized: a cancel can reach them (#27).
+IN_FLIGHT = ("recording", "transcribing")
+
+
+def in_flight(card: dict) -> bool:
+    # A real-time session's transcript (live) already went to its model: nothing to cancel.
+    return card.get("role") == "user" and not card.get("live") and stored_code(card) in IN_FLIGHT
+
+
+def newest_in_flight(cards) -> dict | None:
+    """The user's latest words still in flight: the ones a cancel means."""
+    return next((card for card in reversed(cards) if in_flight(card)), None)
+
+
 def set_status(card: dict, text: str, code: str | None) -> None:
     card["status"] = text
     if code:
@@ -54,6 +68,9 @@ def apply_status(card: dict, fields: dict) -> None:
     role = card.get("role")
     text = fields["status"]
     code = status_code(role, text, fields.get("status_code"))
+    if role == "user" and card.get("status_code") == "cancelled":
+        # Final: recognition that finishes after a cancel cannot reopen the card (#27).
+        text, code = card["status"], "cancelled"
     if role in ("claude", "daemon"):
         if card.get("status_code") in ("skipped", "played"):
             text, code = card["status"], card["status_code"]
