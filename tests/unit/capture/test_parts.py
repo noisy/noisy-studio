@@ -2,6 +2,7 @@
 
 from unittest.mock import Mock, call
 
+import httpx
 import pytest
 
 from noisy_studio import providers
@@ -138,3 +139,26 @@ def test_in_live_mode_each_part_streams_its_own_frames_and_the_boundary_frame_on
     # Part 1 is the first 20 frames (4 of pre-roll silence, 16 spoken); part
     # 2 opens on the 17th spoken frame. The message's closing frame goes to neither.
     assert sent == [silence(4).tobytes() + speech[:16].tobytes(), speech[16:].tobytes() + silence(66).tobytes()]
+
+
+@pytest.mark.parametrize("failure", [httpx.ConnectTimeout("timed out"), providers.STTError("rejected")],
+                         ids=["raw transport error", "recognizer error"])
+def test_a_last_part_whose_recognition_fails_still_ends_the_message(replay, failure):
+    replay.provider.transcribe.side_effect = ["first half", failure]
+
+    state = replay.run(signal(30), silence(75), config=SHORT_PARTS)
+
+    assert [u["status"] for u in state.utterances()] == ["ready — awaiting pickup", "transcription error"]
+    assert [t.text for t in state.drain("agent1")] == [
+        "(part 1 of a longer message, continues) first half",
+        "(part 2, final) [Noisy Studio: this part could not be transcribed. The message ends with the parts before it.]",
+    ]
+
+
+def test_a_live_stream_that_fails_to_finish_settles_its_part(replay):
+    replay.stream.finish.side_effect = ["first half", RuntimeError("socket closed")]
+
+    state = replay.run(signal(30), silence(75), mode="live", config=SHORT_PARTS)
+
+    assert [u["status"] for u in state.utterances()] == ["ready — awaiting pickup", "transcription error"]
+    assert len(state.drain("agent1")) == 2

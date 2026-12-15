@@ -347,11 +347,8 @@ def _transcribe_and_enqueue(
     try:
         text = provider.transcribe(wav_bytes, request.language, request.keyterms)
         state.set_latency("stt", (time.monotonic() - stt_started) * 1000)
-    except providers.STTError as error:
-        _log(f"[stt-error] {error}")
-        state.add_event("stt_error", str(error)[:200])
-        state.update_utterance(utterance_id, status="transcription error", status_code="error")
-        _end_without_words(state, utterance_id, "this part could not be transcribed")
+    except Exception as error:  # noqa: BLE001 - a raw transport error (an httpx timeout) must settle the card too
+        _recognition_failed(state, utterance_id, error)
         return
     if not text:
         _log(f"[dropped] {seconds:.1f}s of audio transcribed to nothing")
@@ -361,6 +358,17 @@ def _transcribe_and_enqueue(
         return
     state.add_transcript(text, utterance_id)
     _log(f"[queued] ({seconds:.1f}s) {text}")
+
+
+def _recognition_failed(state: ListenerState, utterance_id: int, error: Exception) -> None:
+    """Recognition gave up on this clip, whatever the error. The job runs on
+    the one STT worker, which would swallow it silently: the card would stay
+    "transcribing" and an agent told "continues" would wait forever (#38)."""
+    detail = str(error) if isinstance(error, providers.STTError) else f"{type(error).__name__}: {error}"
+    _log(f"[stt-error] {detail}")
+    state.add_event("stt_error", detail[:200])
+    state.update_utterance(utterance_id, status="transcription error", status_code="error")
+    _end_without_words(state, utterance_id, "this part could not be transcribed")
 
 
 def _end_without_words(state: ListenerState, utterance_id: int, why: str) -> None:
@@ -434,7 +442,11 @@ def _finalize_stream(
         duration_s=round(seconds, 1),
     )
     finish_started = time.monotonic()
-    text = session.finish()
+    try:
+        text = session.finish()
+    except Exception as error:  # noqa: BLE001 - same as a batch failure: settle the card
+        _recognition_failed(state, utterance_id, error)
+        return
     state.set_latency("stt", (time.monotonic() - finish_started) * 1000)
     if not text:
         _log(f"[dropped] {seconds:.1f}s live stream transcribed to nothing")
