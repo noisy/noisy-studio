@@ -124,6 +124,16 @@ box in place of the meter; a soft chime plays on the headset too. Say
 "reasoning model" and "real-time model", not "Claude" or "the agent". The telemetry/catch-up
 width = the bubbles column only, never under the rail.
 
+### The footer (2026-12-15)
+
+The footer shows only what the user can act on. Its corner says "Ready", or
+names the one problem only they can fix ("No microphone"); the middle says
+what to do, with a button to the right Settings tab. Red when that part does
+not work at all, amber when the rest still does. It clears itself when the
+problem is gone, so there is never a "clear" or "dismiss" button. The slot for
+the sentence and the corner are always there, so nothing moves. Every other
+failure goes to the warnings trail, not to the screen (`docs/warnings.md`).
+
 ### The conversation rail (2026-12-10)
 
 Right of the log (`ConversationRail`), top to bottom: voice (portrait,

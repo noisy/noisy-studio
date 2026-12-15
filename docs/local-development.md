@@ -19,6 +19,9 @@ saved to `logs/daemon-<start time>.log` in the dev folder, one file per run;
 `logs/latest.log` points at the latest launch. Old logs are kept. Treat them like
 the rest of the dev folder and do not display them on stream.
 
+Warnings also go to `logs/warnings.jsonl`, without any private content:
+[warnings.md](warnings.md) says how to read them and how to add one.
+
 ## Dashboard
 
 ```sh
