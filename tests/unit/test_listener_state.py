@@ -927,3 +927,32 @@ def test_turn_uses_live_dictation_lease_even_in_auto(monkeypatch):
     expired = state.turn_snapshot()
     assert not expired["ptt_held"]
     assert expired["turn"]["state"] == "idle"
+
+
+def test_external_speaker_survives_native_echo_tail_and_release():
+    state = ListenerState()
+    clip = state.create_utterance("claude", "queued", agent="a1")
+    state.wait_for_user_silence(playback_id=clip)
+    assert state.begin_playback(clip, "a1")
+    assert state.complete_playback(clip, 1)
+    state.set_claude_speaking(True, "a2")
+    assert state.turn_snapshot()["turn"]["owner"] == "a2"
+    state.release_playback(clip, "a1")
+    assert state.turn_snapshot()["turn"]["owner"] == "a2"
+    assert state.speaking_agents == ["a2"]
+    state.set_claude_speaking(False, "a2")
+    assert not state.claude_speaking
+
+
+def test_external_speaker_does_not_inherit_a_pending_native_owner():
+    state = ListenerState()
+    clip = state.create_utterance("claude", "queued", agent="a1")
+    state.wait_for_user_silence(playback_id=clip)
+    state.set_claude_speaking(True, "a2")
+    assert state.turn_snapshot()["turn"]["owner"] == "a2"
+
+
+def test_explicit_mute_disables_listening_even_without_echo():
+    state = ListenerState()
+    state.set_user_muted(True)
+    assert not state.turn_snapshot()["listening"]

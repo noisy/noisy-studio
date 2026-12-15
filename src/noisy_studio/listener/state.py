@@ -224,11 +224,13 @@ class ListenerState:
         # utterance id) -> taken. The daemon wires in its real-time sessions; until
         # then nothing is.
         self.relay_to_live_session: Callable[[str, str, int], bool] = lambda _agent, _text, _ref: False
-        self._claude_speaking = False  # any agent playing audio right now
+        self._external_speaking = False  # /speaking is independent of the native player
         # Legacy speaking flags span the echo tail. Track which native claim
         # actually started so a cut or a successor claim ends its public turn.
         self._speaking_clip_id: int | None = None
-        self._speaking_agents: set[str] = set()  # which agents are speaking now
+        self._native_agent: str | None = None
+        self._playback_paused = False
+        self._speaking_agents: set[str] = set()  # named /speaking reports
         self._recording = False
         self._mic_level = 0.0  # live mic RMS 0..1, for the dashboard oscilloscope
         self._activity: dict[str, dict] = {}  # agent -> current tool one-liner
@@ -2092,19 +2094,22 @@ class ListenerState:
             self._update_utterance_locked(utterance_id, status="playing through speakers…")
             self._paused = True
             self._speaking_clip_id = utterance_id
-            self._set_claude_speaking_locked(True, agent)
+            self._native_agent = agent
+            self._playback_paused = False
             return True
 
     def release_playback(self, utterance_id: int, agent: str | None) -> None:
         """Release the echo guard without clearing a successor's claim."""
         with self._lock:
             if self._playing_utterance_id not in (0, utterance_id):
-                if agent and agent != self._playing_owner_locked():
-                    self._speaking_agents.discard(agent)
+                if self._speaking_clip_id == utterance_id:
+                    self._speaking_clip_id = None
+                    self._native_agent = None
                 return
             self._playing_utterance_id = 0
             self._speaking_clip_id = None
-            self._set_claude_speaking_locked(False, agent)
+            self._native_agent = None
+            self._playback_paused = False
             self._paused = False
             self._turn_cond.notify_all()
 
@@ -2209,31 +2214,27 @@ class ListenerState:
         """Sample the public turn and its legacy fields together for HTTP and WebSocket."""
         with self._lock:
             held = self._ptt_held_locked()
-            # /speaking can report audio without any native playback claim.
-            speaking = self._claude_speaking and (
-                self._speaking_clip_id is None or self._speaking_clip_id == self._playing_utterance_id
-            )
+            native = self._speaking_clip_id == self._playing_utterance_id and not self._playback_paused
+            speaking = native or self._external_speaking
             turn = turn_state(
                 echo_paused=self._paused, user_muted=self._user_muted,
                 ptt=uses_ptt(self._detection_mode, self._dictation_session), held=held,
                 recording=self._recording, agent_speaking=speaking,
             )
             owner = None
-            # Muting input or requesting a handover doesn't itself stop audio.
-            # Keep the actual speaker available to captions until the cut.
-            if speaking:
-                owner = self._playing_owner_locked() if self._speaking_clip_id is not None else None
-                if not owner and len(self._speaking_agents) == 1:
-                    owner = next(iter(self._speaking_agents))
+            if native:
+                owner = self._playing_owner_locked() or self._native_agent
+            elif self._external_speaking and len(self._speaking_agents) == 1:
+                owner = next(iter(self._speaking_agents))
             return {
                 "turn": {"state": turn.value, "playback_active": speaking, "owner": owner},
                 "listening": not (self._paused or self._user_muted),
                 "muted": self._user_muted,
                 "recording": self._recording,
                 "recording_abort_pending": self._recording_abort_requested,
-                "claude_speaking": self._claude_speaking,
+                "claude_speaking": self._speaking_clip_id is not None or self._external_speaking,
                 "playing_utterance_id": self._playing_utterance_id,
-                "speaking_agents": sorted(self._speaking_agents),
+                "speaking_agents": self._speaking_agents_locked(),
                 "detection_mode": self._detection_mode,
                 "ptt_held": held,
                 "active_agent": self._active_agent,
@@ -2259,27 +2260,34 @@ class ListenerState:
             self._paused = paused
             self._turn_cond.notify_all()
 
+    def set_playback_paused(self, paused: bool) -> None:
+        """A frozen player keeps the card, but stops claiming the microphone."""
+        with self._lock:
+            self._playback_paused = paused
+            if paused or self._speaking_clip_id is not None or self._external_speaking:
+                self._paused = not paused
+
     @property
     def claude_speaking(self) -> bool:
         with self._lock:
-            return self._claude_speaking
+            return self._speaking_clip_id is not None or self._external_speaking
+
+    def _speaking_agents_locked(self) -> list[str]:
+        return sorted(self._speaking_agents | ({self._native_agent} if self._native_agent else set()))
 
     @property
     def speaking_agents(self) -> list:
         with self._lock:
-            return sorted(self._speaking_agents)
+            return self._speaking_agents_locked()
 
     def set_claude_speaking(self, speaking: bool, agent: str | None = None) -> None:
         with self._lock:
-            self._set_claude_speaking_locked(speaking, agent)
-
-    def _set_claude_speaking_locked(self, speaking: bool, agent: str | None) -> None:
-        self._claude_speaking = speaking
-        if agent:
-            if speaking:
-                self._speaking_agents.add(agent)
-            else:
-                self._speaking_agents.discard(agent)
+            self._external_speaking = speaking
+            if agent:
+                if speaking:
+                    self._speaking_agents.add(agent)
+                else:
+                    self._speaking_agents.discard(agent)
 
     @property
     def voice_muted(self) -> bool:

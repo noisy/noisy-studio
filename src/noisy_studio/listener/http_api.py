@@ -1343,10 +1343,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 # dashboard showed RECORDING while nothing was captured and
                 # the user talked into a dead microphone (day 8). Pausing is
                 # usually done PRECISELY in order to say something.
-                if paused:
-                    state.set_paused(False)
-                elif state.claude_speaking:
-                    state.set_paused(True)
+                state.set_playback_paused(paused)
                 self._respond({"paused": paused})
             elif self.path == "/interrupt":
                 # Stop whatever is on the speakers; queued speech continues.
