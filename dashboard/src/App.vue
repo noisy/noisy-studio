@@ -208,7 +208,7 @@ onMounted(loadDevices);
 watch(showSettings, (open) => { if (open) loadDevices(); });
 useTabStatus(status);
 const speakers = computed(() => speakingAgents(status.value));
-const { shutdownLabel, shutdownPending, shutdown, grantHotkeys, grantDictation } = useServiceControls(intents);
+const { shutdownLabel, shutdownPending, restarting, shutdown, grantHotkeys, grantDictation } = useServiceControls(intents);
 </script>
 
 <template>
@@ -289,7 +289,7 @@ const { shutdownLabel, shutdownPending, shutdown, grantHotkeys, grantDictation }
       v-if="shutdownLabel !== null"
       class="shutdown-bar"
       :style="showStage ? { position: 'fixed', top: 0, left: 0, right: 0, zIndex: 120 } : undefined"
-      :label="shutdownLabel" :pending="shutdownPending"
+      :label="shutdownLabel" :pending="shutdownPending" :restarting="restarting"
       @restart-now="shutdown('Restart')"
       @postpone="shutdown('Postpone')"
       @cancel="shutdown('Cancel restart')"

@@ -134,7 +134,7 @@ it("leaves the countdown and controls available after an offline restart request
   const banner = wrapper.getComponent({ name: "ShutdownBanner" });
   banner.vm.$emit("restartNow");
   await wrapper.vm.$nextTick();
-  expect(banner.props("pending")).toBe(false);
+  expect([banner.props("pending"), banner.props("restarting")]).toEqual([false, false]);
   expect(wrapper.getComponent({ name: "IntentTicker" }).props("failure")).toContain("Restart");
   wrapper.unmount();
 });

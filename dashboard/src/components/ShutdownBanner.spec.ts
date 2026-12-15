@@ -12,3 +12,10 @@ it("unlocks the controls again after a refused restart", async () => {
   await w.get(".cancel").trigger("click");
   expect(w.emitted("cancel")).toHaveLength(1);
 });
+
+it("says RESTARTING and locks every control until the daemon goes away", async () => {
+  const w = mount(ShutdownBanner, { props: { label: "0s", restarting: true } });
+  expect([w.get(".restart-now").text(), w.findAll("button:disabled").length]).toEqual(["RESTARTING...", 3]);
+  await w.setProps({ restarting: false });
+  expect([w.get(".restart-now").text(), w.findAll("button:disabled").length]).toEqual(["restart now", 0]);
+});
