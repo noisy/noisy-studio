@@ -12,7 +12,8 @@ interface Tone {
 // Each cue is one or two short sine blips; volumes stay whisper-quiet so
 // they never compete with speech. Contours are deliberately distinct:
 // committed = single tick, part = the same-pitch double tick of a page
-// turning, delivered = rising pair, claude = FALLING pair.
+// turning, delivered = rising pair, claude = FALLING pair, asks = two
+// knocks and a step up, like a question.
 const CUE_TONES: Record<CueName, Tone[]> = {
   committed: [{ freq: 1180, at: 0, duration: 0.05, gain: 0.04 }],
   part: [
@@ -28,6 +29,11 @@ const CUE_TONES: Record<CueName, Tone[]> = {
     { freq: 540, at: 0.1, duration: 0.14, gain: 0.06 },
   ],
   unheard: [{ freq: 320, at: 0, duration: 0.1, gain: 0.03 }],
+  asks: [
+    { freq: 660, at: 0, duration: 0.07, gain: 0.06 },
+    { freq: 660, at: 0.12, duration: 0.07, gain: 0.06 },
+    { freq: 990, at: 0.24, duration: 0.16, gain: 0.06 },
+  ],
   error: [
     { freq: 220, at: 0, duration: 0.12, gain: 0.06 },
     { freq: 180, at: 0.14, duration: 0.16, gain: 0.06 },

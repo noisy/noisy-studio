@@ -58,7 +58,7 @@ export const SoundsTab: StoryObj<typeof SettingsView> = {
     apiKeyHint: "····kRc9",
     cuePrefs: {
       enabled: true, recordingHum: true, humNoise: "pink", humVolume: 0.25,
-      cues: { committed: true, part: true, delivered: true, claude: false, unheard: true, error: true },
+      cues: { committed: true, part: true, delivered: true, claude: false, unheard: true, asks: true, error: true },
     },
   },
   render: (args) => ({

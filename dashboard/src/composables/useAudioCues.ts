@@ -3,6 +3,7 @@
 
 import { computed, ref, watch, type Ref } from "vue";
 import type { DaemonStatus, Utterance } from "../types";
+import { newlyWaiting } from "../waitingForUser";
 import { detectCues, snapshotUtterances, type CueName } from "./cueEvents";
 import { HUM_DEFAULT_VOLUME, playCue, startRecordingHum, stopRecordingHum, type HumNoise } from "./cueSounds";
 
@@ -23,6 +24,7 @@ export const CUE_LABELS: Record<CueName, string> = {
   delivered: "DELIVERED TO CLAUDE",
   claude: "CLAUDE'S MESSAGE ARRIVED",
   unheard: "PARKED WHILE MUTED",
+  asks: "AGENT WAITS FOR YOUR ANSWER",
   error: "SYSTEM ERROR",
 };
 
@@ -31,7 +33,7 @@ function defaultPrefs(): CuePrefs {
     enabled: true, // on by default — the cues carry real state changes
     // "claude" defaults OFF: the message announces itself by SPEAKING -
     // a blip on top is redundant (muted arrivals have their own cue).
-    cues: { committed: true, part: true, delivered: true, claude: false, unheard: true, error: true },
+    cues: { committed: true, part: true, delivered: true, claude: false, unheard: true, asks: true, error: true },
     recordingHum: true,
     humNoise: "pink" as HumNoise,
     humVolume: HUM_DEFAULT_VOLUME,
@@ -97,6 +99,16 @@ export function useAudioCues(
 
   watch(errorCount, (next, before) => {
     if (next > before) play("error");
+  });
+
+  // Any conversation, not only the viewed one: the one you do not look at is
+  // the one that stays stuck. The first snapshot is the baseline, so opening
+  // the dashboard is silent about what it already shows.
+  let waiting = status.value?.waiting_for_user;
+  watch(() => status.value?.waiting_for_user, (now) => {
+    if (!now) return;
+    if (waiting && newlyWaiting(waiting, now).length) play("asks");
+    waiting = now;
   });
 
   // The hum means "the system can hear you", not "you are talking": in

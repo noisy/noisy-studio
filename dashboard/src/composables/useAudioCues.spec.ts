@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
+import { waits } from "../storybook/waitingForUser.fixture";
 import type { DaemonStatus, Utterance } from "../types";
 import { useAudioCues } from "./useAudioCues";
 
@@ -107,5 +108,43 @@ describe("the listening hum during a real-time session", () => {
     await nextTick();
 
     expect([startedWithoutSpeech, vi.mocked(stopRecordingHum).mock.calls.length > 0]).toEqual([1, true]);
+  });
+});
+
+describe("an agent that stops until you act", () => {
+  const { question, permission } = waits(1000, 0);
+  const cuesFor = async (...snapshots: (DaemonStatus["waiting_for_user"] | null)[]) => {
+    vi.mocked(playCue).mockClear();
+    localStorage.clear();
+    const status = ref<DaemonStatus | null>(null);
+    useAudioCues(ref([]), status, ref(0), ref("viewed"));
+    for (const waiting_for_user of snapshots) {
+      status.value = waiting_for_user === null ? null : { waiting_for_user } as DaemonStatus;
+      await nextTick();
+    }
+    return vi.mocked(playCue).mock.calls.map(([cue]) => cue);
+  };
+
+  it("cues once, whichever conversation it is", async () => {
+    expect(await cuesFor({}, { other: question }, { other: { ...question } })).toEqual(["asks"]);
+  });
+
+  it("cues again for the next question, not when a wait ends and an older one is left", async () => {
+    expect(await cuesFor({ other: question }, { other: { ...permission, since: 1001 } }, { other: question }, {})).toEqual(["asks"]);
+  });
+
+  it("is silent about what already waits when the dashboard opens or reconnects", async () => {
+    expect(await cuesFor({ other: question }, null, { other: question })).toEqual([]);
+  });
+
+  it("can be switched off in Settings, Sounds", async () => {
+    vi.mocked(playCue).mockClear();
+    const status = ref({ waiting_for_user: {} } as DaemonStatus);
+    const { prefs } = useAudioCues(ref([]), status, ref(0), ref(null));
+    prefs.value.cues.asks = false;
+    status.value = { waiting_for_user: { other: question } } as unknown as DaemonStatus;
+    await nextTick();
+
+    expect(playCue).not.toHaveBeenCalled();
   });
 });
