@@ -10,13 +10,13 @@ import HeroShowcase from "./HeroShowcase.vue";
 import DashboardShowcase from "./DashboardShowcase.vue";
 import AnalyticsPreference from './AnalyticsPreference.vue';
 import { websiteAnalytics } from './analytics';
+import { MAC_RELEASE_URL } from './release';
 let stopScroll: (() => void) | undefined;
 onMounted(() => { stopScroll = observePageScroll(window, document, websiteAnalytics); });
 onBeforeUnmount(() => stopScroll?.());
 // Enable after the beta is ready for promotion on the website.
 const macDownloadEnabled = false;
-const macReleaseUrl = "https://github.com/noisy/noisy-studio/releases/download/v3.0.0-beta.1/Noisy.Studio-3.0.0-beta.1-arm64.dmg";
-const macDownloadUrl = macDownloadEnabled ? macReleaseUrl : undefined;
+const macDownloadUrl = macDownloadEnabled ? MAC_RELEASE_URL : undefined;
 const source = "https://github.com/noisy/noisy-studio";
 </script>
 

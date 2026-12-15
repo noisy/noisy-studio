@@ -305,30 +305,30 @@ Pełna tabela z dowodem dla każdego issue jest w [aneksie](architecture-audit-2
 
 | Status | Liczba |
 |---|---:|
-| Naprawione | 26 |
+| Naprawione | 28 |
 | Duplikat | 4 |
 | Nieaktualne | 6 |
-| Aktualne | 79 |
+| Aktualne (w tym 3 zawężone) | 77 |
 | **Razem** | **115** |
 
 **Paczki do działania:**
 
 | Paczka | Ile | Co zrobić | Kto decyduje |
 |---|---:|---|---|
-| A | 26 | Zamknąć jako naprawione, z commitem w komentarzu | Krzysztof, decyzja 1 |
+| A | 28 | Zamknąć jako naprawione, z commitem w komentarzu. W tym #120 i #172 z paczki D | Krzysztof, decyzja 1 |
 | B | 4 | Zamknąć jako duplikat: #23 → #112, #71 → #79, #86 → #84, #156 → #172 | Krzysztof, decyzja 1 |
 | C | 6 | Zamknąć jako nieaktualne: #8, #13, #18, #30, #42, #75 | Krzysztof, decyzja 1 |
-| D | 13 | Prawdopodobnie zrobione, dowód niepełny. Agent sprawdza każde (około 5 minut) i dopisuje wynik do aneksu. Zamknięcie w ramach decyzji 1 | sprawdzenie bez pytania |
+| D | 3 | Zawężone: część zrobiona. Zostają otwarte. Aneks podaje dla każdego jedno zdanie „Zostaje”, czyli nowy zakres: #45, #111, #152 | bez akcji |
 | L | 8 | Wchodzą w tezy 1, 2, 3 i 8: #208, #214–#218, #118, #127 | bez pytania |
-| K | 16 | Aktualne: częściowo zrobione albo błąd. Zostają | bez akcji |
+| K | 24 | Aktualne: częściowo zrobione albo błąd. Zostają. W tym 8 z paczki D | bez akcji |
 | W | 9 | Windows, zaparkowane: #161–#169. Zostają | bez akcji |
 | I | 33 | Aktualne pomysły i funkcje. Zostają | bez akcji |
 
-Po zamknięciu paczek A, B i C zostaje 79 otwartych. Jeśli paczka D potwierdzi się w całości, zostanie 66.
+Paczka D jest sprawdzona: z 13 issues dwa są naprawione, trzy zawężone, a osiem aktualnych. Po zamknięciu paczek A, B i C zostaje 77 otwartych.
 
-**Dwa PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`) i #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`). Pozostałych trzech otwartych PR-ów (#130, #140, #174) nie oceniałem.
+**Trzy PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`), #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`) i #174 (oba jego commity są już na main jako `c9cfed19` i `65905eb4`). #130 idzie do rebase i review w ramach tezy 2. #140 zostaje jako zaparkowany. Tabela z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md).
 
-**Jedno znalezisko z triage warte uwagi:** przycisk pobierania na stronie nadal prowadzi do wersji beta.1 (`website/src/App.vue:18`), a wydana jest beta.3. To zakres #148.
+**Jedno znalezisko z triage warte uwagi:** link pobierania na stronie wskazywał beta.1, a wydana jest beta.3. Poprawiony: wersja jest teraz w jednym miejscu (`website/src/release.ts`). Link `/releases/latest/download/` nie zadziała. Wszystkie wydania 3.0 to prerelease, więc „latest” to v2.17.0 bez plików, a nazwy plików mają numer wersji. Przycisk na stronie jest nadal wyłączony (`macDownloadEnabled = false`), więc odwiedzający nie zobaczą zmiany. Automatyczny link to zakres #148.
 
 ## Czego nie zmierzyłem
 

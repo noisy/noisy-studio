@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DownloadButton from './DownloadButton.vue';
+import { MAC_RELEASE_LABEL } from './release';
 import { computed, onMounted, ref } from 'vue';
 type Platform = 'mac' | 'windows' | 'linux';
 const props = defineProps<{ platform?: Platform; downloadUrl?: string; compact?: boolean }>();
@@ -21,7 +22,7 @@ function notify() { emit('notify', { platform: selected.value, email: email.valu
       <p v-if="!compact" class="platform-kicker">MADE FOR YOUR MAC</p>
       <h3 v-if="!compact">Your next conversation<br>starts here.</h3>
       <p v-if="!compact" class="platform-description">Bring Noisy Studio into your coding workflow.</p>
-      <DownloadButton :download-url="downloadUrl" :release-label="downloadUrl ? 'Apple Silicon · 3.0.0-beta.1' : undefined" />
+      <DownloadButton :download-url="downloadUrl" :release-label="downloadUrl ? MAC_RELEASE_LABEL : undefined" />
     </template>
     <template v-else>
       <p v-if="!compact" class="platform-kicker">{{ name.toUpperCase() }} VERSION · COMING LATER</p>
