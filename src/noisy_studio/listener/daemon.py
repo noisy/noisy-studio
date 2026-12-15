@@ -88,8 +88,9 @@ SNOOZE_CHECK_SECONDS = 30.0
 # gone ends inside the watchdog's 5 s grace.
 EXIT_BUDGET_SECONDS = 4.0
 # A forced stop (a quit, the watchdog's hard stop) gets 2 s, about what the
-# app already waits on quit for its analytics flush. The save itself takes
-# well under 0.3 s even at 50,000 cards.
+# app already waits on quit for its analytics flush; the app kills a daemon
+# still running 3 s after SIGTERM (desktop/daemon-stop.js). The save itself
+# takes well under 0.3 s even at 50,000 cards.
 QUIT_EXIT_BUDGET_SECONDS = 2.0
 _EXIT_LOCK = threading.Lock()
 _exit_steps_thread: threading.Thread | None = None

@@ -40,6 +40,7 @@
       "widget-preload.js",
       "dashboard-preload.js",
       "zoom.js",
+      "daemon-stop.js",
       "package.json",
       "build/tray*.png",
       "icons.js",
