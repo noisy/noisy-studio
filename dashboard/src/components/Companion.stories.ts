@@ -303,6 +303,18 @@ export const DuringRealTime: Story = {
   },
 };
 
+/** Real-time heads wear the tab's bolt: cyan while live, violet while the reasoning model
+ * works, dim when parked, amber in an unused session's last minute. */
+export const RealTimeHeads: Story = {
+  args: {
+    ...base, feed: FEED, agents: [
+      { name: "stream-day-2", label: "Stream day", voice: "lux", active: true, live: true },
+      { name: "chat", label: "Chat", voice: "eve", parked: true, working: true },
+      { name: "talk-me-through", label: "Talk me through", voice: "atlas", parked: true, closing: true },
+    ],
+  },
+};
+
 /** The desktop widget's bar: drag on the left, Hide (–) on the right, as the tray's "Hide
  * widget". The button exists only when the desktop shell provides it; here a stand-in does. */
 export const DesktopBarWithHide: Story = {

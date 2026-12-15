@@ -187,3 +187,18 @@ it.each([
   expect([wrapper.get('[role="status"]').text(), wrapper.get('.companion-header').classes('persistent')]).toEqual([label, false]);
   wrapper.unmount();
 });
+
+it('gives a real-time head the tab\'s bolt: violet while working, dim when parked, amber when closing, red when muted', () => {
+  const wrapper = mount(Companion, { props: { agents: [
+    { name: 'a1', label: 'Notes', voice: 'lux', active: true, live: true, working: true },
+    { name: 'a2', label: 'Review', voice: 'eve', parked: true, closing: true },
+    { name: 'a3', label: 'Docs', voice: 'rex', parked: true, muted: true },
+  ] } });
+  const heads = wrapper.findAll('.head');
+  expect(heads.map(head => [head.get('.output-mark').classes(), head.attributes('aria-label')])).toEqual([
+    [['output-mark', 'livebolt', 'think'], 'Notes · In background · real-time answers'],
+    [['output-mark', 'livebolt', 'parked', 'closing'], 'Review · Real-time parked · closes soon'],
+    [['output-mark', 'mutespk'], 'Docs · Muted'],
+  ]);
+  wrapper.unmount();
+});

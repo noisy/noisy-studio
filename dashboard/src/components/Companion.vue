@@ -542,6 +542,12 @@ watch(
           <path v-if="a.muted" d="M10 5 L13 9 M13 5 L10 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
           <path v-else d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
         </svg>
+        <!-- The tab's real-time bolt: cyan, violet while its reasoning model
+             works, dim when parked, amber in its last unused minute. -->
+        <svg v-else-if="agentIndicator(a) === 'realtime'" class="output-mark livebolt"
+          :class="{ think: a.working, parked: a.parked, closing: a.closing }" viewBox="0 0 14 14" aria-hidden="true">
+          <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
+        </svg>
         <span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span>
       </button>
       <!-- No agent list (Storybook, single conversation): just the portrait. -->
@@ -647,6 +653,10 @@ body.companion-transparent button { cursor:pointer; }
 .output-mark { position:absolute; bottom:-4px; left:-4px; width:15px; height:15px; padding:2px; border-radius:50%; background:var(--panel-solid); color:var(--cyan); }
 .output-mark.mutespk { color:var(--red); }
 .output-mark.think { color:var(--violet); }
+/* Dim the glyph, never the plate: a see-through badge would show the portrait through it. */
+.output-mark.parked path { opacity:.45; }
+.output-mark.closing { color:var(--waiting); }
+.output-mark.closing path { opacity:1; }
 .head.ended .voice-avatar { opacity:.45; }
 .head:hover { border-color:var(--ink); }
 .avatar-tip {
