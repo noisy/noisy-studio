@@ -13,6 +13,15 @@ describe("pinned", () => {
     expect(pinnedAgents(status({ pinned_agents: ["c", "gone", "b"] }))).toEqual(["c", "b"]);
   });
 
+  it("shows nothing for an ended session, pinned or not, unless it was restored to its project", () => {
+    const world = status({ pinned_agents: ["b", "c"] });
+    world.agents_meta!.b = { ...world.agents_meta!.b, online: false };
+    world.agents_meta!.c = { ...world.agents_meta!.c, online: false, kept: true };
+    world.agents_meta!.d = { ...world.agents_meta!.d, online: false };
+
+    expect([pinnedAgents(world), pinCandidates(world)]).toEqual([["c"], ["a"]]);
+  });
+
   it("names the conversation heard only via the mic: not a pinned one, not a muted one", () => {
     expect([
       heardViaMicOnly(status({ pinned_agents: ["b"] })),

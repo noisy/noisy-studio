@@ -742,6 +742,15 @@ describe("AgentTabs", () => {
       expect([w.emitted("pin"), w.emitted("reorder")]).toEqual([[["w1"], ["a1"]], undefined]);
     });
 
+    it("does not pin a hand-muted row dropped on the section", async () => {
+      const w = pinned();
+
+      await row(w, "Muted one").trigger("dragstart");
+      await w.get(".pin-head").trigger("drop");
+
+      expect(w.emitted("pin")).toBeUndefined();
+    });
+
     it("unpins a pinned row dragged out onto a project, without reordering", async () => {
       const w = pinned();
 

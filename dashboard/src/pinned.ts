@@ -9,12 +9,19 @@ import { orderAgents } from "./components/agentOrder";
 import { conversationLabel } from "./conversationLabel";
 import type { DaemonStatus } from "./types";
 
-/** The pinned conversations that are in the list, oldest pin first. A pin
- *  may name one that has not come back yet (after a restart, or settled):
- *  the daemon keeps it, the UI has no row to show for it. */
+/** In the list's projects: a running session, or an ended one the user
+ *  restored. An ended session sits in Settled and speaks to nobody. */
+function listed(status: DaemonStatus, name: string): boolean {
+  const meta = status.agents_meta?.[name];
+  return name in (status.agents ?? {}) && (meta?.online !== false || !!meta?.kept);
+}
+
+/** The pinned conversations that have a row in the projects, oldest pin
+ *  first. A pin may name one that has not come back yet (after a restart),
+ *  was settled or has ended: the daemon keeps it, the UI shows nothing for
+ *  it - the header and the list must count the same pins. */
 export function pinnedAgents(status: DaemonStatus | null): string[] {
-  const known = status?.agents ?? {};
-  return (status?.pinned_agents ?? []).filter((name) => name in known);
+  return status ? (status.pinned_agents ?? []).filter((name) => listed(status, name)) : [];
 }
 
 /** The conversation heard only because the mic is on it - the header's
@@ -37,12 +44,12 @@ export function pinBadges(pinned: string[], mic: string | null | undefined, cap:
   return { shown, more: pinned.filter((name) => !shown.includes(name)) };
 }
 
-/** What the header's "+" offers: every listed conversation that is not
- *  pinned, in list order. The muted ones are shown and cannot be picked. */
+/** What the header's "+" offers: every conversation in the projects that is
+ *  not pinned, in list order. The muted ones are shown and cannot be picked. */
 export function pinCandidates(status: DaemonStatus | null): string[] {
   if (!status) return [];
   const pinned = status.pinned_agents ?? [];
-  return orderAgents(Object.keys(status.agents ?? {}), status.agents_meta).filter((name) => !pinned.includes(name));
+  return orderAgents(Object.keys(status.agents ?? {}), status.agents_meta).filter((name) => listed(status, name) && !pinned.includes(name));
 }
 
 /** How a badge, a picker row or the pane names a conversation. */

@@ -314,7 +314,7 @@ const statusText = (tab: Tab) =>
   tab.hidden?.snoozed_until ? "Snoozed" : tab.hidden && tab.online ? "Settled" : agentStatus(tab);
 // The hover actions cover the wait time, so the tooltip carries it.
 const rowTitle = (tab: Tab) => [
-  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab, props.listening),
+  tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab),
   props.activity[tab.name] ?? "", waited(tab.name) ? `Waiting for you ${waited(tab.name)}` : "",
 ].filter(Boolean).join(" · ");
 
@@ -356,7 +356,8 @@ function onPinDrop() {
   const name = dragging.value;
   dragging.value = null;
   pinDrop.value = false;
-  if (name && !props.pinned.includes(name)) emit("pin", name);
+  // A hand-muted row is not pinned by a drop either (its Pin says why).
+  if (name && !props.pinned.includes(name) && !props.muted.includes(name)) emit("pin", name);
 }
 function unpinDragged(): boolean {
   const name = dragging.value;

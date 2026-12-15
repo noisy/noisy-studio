@@ -40,6 +40,9 @@ export function agentState(name: string, signals: Signals, online = true, hidden
     quiet: online && !hidden && !muted && signals.silenced.includes(name),
     heard: online && !hidden && !muted && signals.heard.includes(name),
     pinned: !hidden && !!signals.pinned?.includes(name),
+    // Which mode picked the heard set, for the row's note. A caller that
+    // sends no mode but marks a row heard means Focus.
+    listening: signals.listening ?? "focus",
     speaking: signals.speaking.includes(name),
     working: signals.thinking.includes(name),
     waiting: signals.queued[name] ?? 0,
@@ -77,8 +80,8 @@ export function agentStatus(agent: Partial<AgentState>, compact = false) {
 }
 
 /** Why a row is heard or left out, for its tooltip. */
-export function focusNote(agent: Partial<AgentState>, listening: ListeningMode = "focus") {
-  if (listening === "pinned") {
+export function focusNote(agent: Partial<AgentState>) {
+  if (agent.listening === "pinned") {
     if (agent.heard) return agent.pinned ? "Pinned: you hear it" : "Not pinned: heard via the mic";
     return agent.quiet ? "Not pinned: its messages wait" : "";
   }
