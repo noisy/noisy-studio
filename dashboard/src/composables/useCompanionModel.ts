@@ -3,7 +3,7 @@ import type { CompanionAgent } from "../components/Companion.vue";
 import { agentOutput, agentState } from "../agentState";
 import { useRealtimeFront } from "./useRealtimeFront";
 import { orderAgents } from "../components/agentOrder";
-import { limitSettledHistory } from "../conversationCard";
+import { limitSettledHistory, type Speakers } from "../conversationCard";
 import { resolveTurn, speakingAgents } from "../turn";
 import { useAgentActivity } from "./useAgentActivity";
 import { conversationTimeline } from "./conversationTimeline";
@@ -18,7 +18,13 @@ type CompanionState = Pick<DaemonState, "status" | "offline" | "allUtterances" |
 export function useCompanionModel({ status, offline, allUtterances, character, viewedAgent }: CompanionState) {
   // Follow selection immediately, even before the next daemon snapshot.
   const mine = computed(() => conversationTimeline(allUtterances.value, viewedAgent.value ?? undefined));
-  const { cards } = useConversationFeed(mine, status);
+  // The cards read only the speaker maps. One computed per map keeps its
+  // identity across snapshots (the state stream shares unchanged branches),
+  // so a clock or meter update does not rebuild every card.
+  const speakerColors = computed(() => status.value?.speaker_colors);
+  const speakerLabels = computed(() => status.value?.speaker_labels);
+  const speakerStyles = computed<Speakers>(() => ({ speaker_colors: speakerColors.value, speaker_labels: speakerLabels.value }));
+  const { cards } = useConversationFeed(mine, speakerStyles);
   const feed = computed(() => limitSettledHistory(cards.value, HISTORY_CARDS_SHOWN));
 
   const speakers = computed(() => speakingAgents(status.value));

@@ -25,6 +25,16 @@ it("shows all conversations without a selection and switches immediately, omitti
   expect(model.value.feed[0].identity?.who).toBe("NOISY STUDIO");
 });
 
+it("rebuilds the cards only when the speaker names or colours change, not on every snapshot", () => {
+  const speakers = { speaker_labels: { viewer: "Chat · Rowan" }, speaker_colors: { viewer: "purple" } };
+  const { model, status } = companion({ ...speakers, agents: { a1: 1 } });
+  const feed = model.value.feed;
+  status.value = { ...status.value!, speaking_agents: ["a1"] }; // a snapshot about something else
+  const afterUnrelated = model.value.feed;
+  status.value = { ...status.value!, speaker_labels: { viewer: "Chat · Sam" } };
+  expect([afterUnrelated === feed, model.value.feed === feed]).toEqual([true, false]);
+});
+
 it("lights only the playback owner, including during a mic mute or handover", () => {
   const { model, status, viewedAgent } = companion({
     agents: { a1: 1, a2: 2 },
