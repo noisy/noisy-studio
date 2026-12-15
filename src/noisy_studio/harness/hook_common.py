@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 
+from noisy_studio.harness import message_parts
 from noisy_studio.harness.base import Delivery, Moment
 
 # Canonical Studio tools, including dev and plugin-namespaced registrations.
@@ -27,6 +28,16 @@ WAKE_INSTRUCTION = (
 MID_TURN_INSTRUCTION = (
     "If it concerns what you are doing, take it into account; "
     "if it is clearly meant for someone else, say so instead of acting on it."
+)
+# A long message arrives in parts (#38); until its final part, hold.
+PART_WAKE_INSTRUCTION = (
+    "This is only part of a longer message the user is still speaking. Do not act "
+    "on it or answer it yet: end your turn quietly and wait for the final "
+    "part, then answer the whole message."
+)
+PART_MID_TURN_INSTRUCTION = (
+    "This is only part of a longer message the user is still speaking: wait for "
+    "the final part before acting on it."
 )
 
 
@@ -62,16 +73,18 @@ def hook_delivery(messages: list[str], moment: Moment) -> Delivery:
     """The hook output contract shared by Claude Code and Codex."""
     spoken = " ".join(m.strip() for m in messages if m and m.strip())
     system_message = f"🎙️ Voice: „{spoken}”"
+    continues = message_parts.awaits_final(messages)
     if moment == "wake":
+        instruction = PART_WAKE_INSTRUCTION if continues else WAKE_INSTRUCTION
         return Delivery(
-            context=f"[VOICE] The user said (spoken): {spoken}\n{WAKE_INSTRUCTION}",
+            context=f"[VOICE] The user said (spoken): {spoken}\n{instruction}",
             system_message=system_message,
             exit_code=2,
         )
     return Delivery(
         context=(
             f"[VOICE] The user just said (spoken, while you work): {spoken}\n"
-            f"{MID_TURN_INSTRUCTION}"
+            f"{PART_MID_TURN_INSTRUCTION if continues else MID_TURN_INSTRUCTION}"
         ),
         system_message=system_message,
         exit_code=0,

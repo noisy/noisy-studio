@@ -17,6 +17,11 @@ const props = withDefaults(
     timeTitle?: string;
     /** A long message shown folded: this line is its header, the full text unfolds on click. */
     summary?: string;
+    /** A short tag after the name, e.g. "Part 1 · continues…" (#38). */
+    tag?: string;
+    /** A message told in parts, stacked under this one header: each part's
+     * label and words, in place of `text` (#38). */
+    sections?: { label: string; text: string }[];
     cost?: string;
     detail?: string;
     notice?: string;
@@ -60,6 +65,7 @@ defineEmits<{ replay: []; cancel: []; pause: []; skip: [] }>();
 /* Markup is parsed into tokens and rendered as text nodes - never v-html.
    Bubbles carry chat messages from strangers. */
 const blocks = computed(() => parseBlocks(props.text ?? ""));
+const sectionBlocks = computed(() => props.sections?.map((s) => ({ label: s.label, blocks: parseBlocks(s.text) })));
 const unfolded = ref(false);
 const TAGS = { text: "span", bold: "strong", italic: "em", code: "code" } as const;
 const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
@@ -72,6 +78,7 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
     <div class="mbody">
     <div v-if="!compact" class="mhead">
       <span class="who">{{ who }}</span>
+      <span v-if="tag" class="parttag">{{ tag }}</span>
       <span class="st" :class="statusKind">{{ statusLabel }}</span>
       <!-- Idle: one replay affordance. Playing: transport controls -
            pause/resume toggles in place, skip is a separate, final action
@@ -109,7 +116,18 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
     <button v-if="summary" type="button" class="fold" :aria-expanded="unfolded" :title="unfolded ? 'Fold the message' : 'Show the full message'" @click="unfolded = !unfolded">
       <span class="fold-mark" aria-hidden="true">{{ unfolded ? "▾" : "▸" }}</span><span class="fold-title">{{ summary }}</span>
     </button>
-    <div v-if="!summary || unfolded" class="txt" :class="{ pending, unfolded: summary }">
+    <template v-if="sectionBlocks">
+      <div v-for="(sec, si) in sectionBlocks" :key="si" class="txt partsec">
+        <div class="partname">{{ sec.label }}</div>
+        <template v-for="(b, bi) in sec.blocks" :key="bi">
+          <ul v-if="b.kind === 'ul'" class="md-ul">
+            <li v-for="(item, ii) in b.items" :key="ii"><component v-for="(sp, spi) in item" :key="spi" :is="tagOf(sp.kind)">{{ sp.text }}</component></li>
+          </ul>
+          <p v-else class="md-p"><component v-for="(sp, spi) in b.spans" :key="spi" :is="tagOf(sp.kind)">{{ sp.text }}</component></p>
+        </template>
+      </div>
+    </template>
+    <div v-else-if="!summary || unfolded" class="txt" :class="{ pending, unfolded: summary }">
       <template v-for="(b, bi) in blocks" :key="bi">
         <ul v-if="b.kind === 'ul'" class="md-ul">
           <li v-for="(item, ii) in b.items" :key="ii"><component v-for="(sp, si) in item" :key="si" :is="tagOf(sp.kind)">{{ sp.text }}</component><span v-if="live && bi === blocks.length - 1 && ii === b.items.length - 1" class="caret" /></li>
@@ -192,6 +210,10 @@ const tagOf = (kind: keyof typeof TAGS) => TAGS[kind];
 .txt em { font-style:italic; }
 .txt code { font:0.92em var(--mono); background:var(--surface-hover); padding:.1em .35em; border-radius:4px; }
 .txt.pending { color:var(--muted); }
+/* A message in parts: one header, each part under a quiet label, a hairline between. */
+.parttag { font-size:10px; color:var(--muted); }
+.partname { font-size:10px; font-weight:600; color:var(--muted); margin-bottom:2px; }
+.partsec + .partsec { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
 .mfoot { display:flex; flex-wrap:wrap; gap:8px; font:10px/1.5 var(--mono); color:var(--muted); margin-top:10px; }
 .cost { margin-left:auto; }
 .compact { padding:9px 12px; max-width:94%; }

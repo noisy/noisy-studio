@@ -71,13 +71,13 @@ class Replay:
         self.on_audio = on_audio
         return None, listener.input_device
 
-    def run(self, *steps: Step, mode: str = "batch") -> ListenerState:
+    def run(self, *steps: Step, mode: str = "batch", config: VadConfig = CONFIG) -> ListenerState:
         if mode == "fallback":
             self.provider.open_stream.side_effect = providers.STTError("connection refused")
         self.mode = "live" if mode == "fallback" else mode
         self.script = self._play(steps)
         self.finished = False
-        daemon.run(CONFIG)
+        daemon.run(config)
         assert self.finished, "daemon exited before consuming all frames"
         return self.state
 

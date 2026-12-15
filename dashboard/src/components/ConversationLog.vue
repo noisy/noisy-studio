@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useConversationFeed } from "../composables/useConversationFeed";
+import { partStacks } from "../messageParts";
 import type { Utterance } from "../types";
 import ActivityLine from "./ActivityLine.vue";
 import FeedRow from "./FeedRow.vue";
@@ -32,6 +33,9 @@ defineEmits<{
 const utterancesRef = computed(() => props.utterances);
 const { ordered, liveTail, settled, processed, pending } =
   useConversationFeed(utterancesRef);
+// A finished long message (#38) renders its parts as one stacked card.
+const stacking = computed(() => partStacks(props.utterances, settled.value));
+const shown = (list: Utterance[]) => list.filter((u) => !stacking.value.folded.has(u.id));
 
 // The card being spoken renders right above the busy line — quoting the
 // speech in the line too would double it (see ActivityLine).
@@ -47,12 +51,15 @@ const slot = ref<HTMLElement | null>(null);
 // only at the very bottom does the padding hold space for the overlay —
 // and it grows with the bubble as live transcription lengthens it.
 const SLOT_MIN_PX = 96; // one single-line bubble
+// The feed's own gap between cards, so the composer never touches the last
+// one - two of your cards in a row (a long message's parts) read as one.
+const SLOT_GAP_PX = 12;
 const padBottom = ref(SLOT_MIN_PX);
 let resizeObserver: ResizeObserver | undefined;
 onMounted(() => {
   if (typeof ResizeObserver !== "undefined" && slot.value) {
     resizeObserver = new ResizeObserver(() => {
-      padBottom.value = Math.max(SLOT_MIN_PX, slot.value?.offsetHeight ?? 0);
+      padBottom.value = Math.max(SLOT_MIN_PX, (slot.value?.offsetHeight ?? 0) + SLOT_GAP_PX);
     });
     resizeObserver.observe(slot.value);
   }
@@ -99,11 +106,12 @@ watch(
     <div ref="feed" class="feed" tabindex="0" role="region" aria-label="Conversation history" :style="{ paddingBottom: padBottom + 'px' }" @scroll="onFeedScroll">
       <p v-if="historyTrimmed" class="history-trimmed" role="note">Older messages are no longer kept. Showing recent history.</p>
       <FeedRow
-        v-for="utterance in processed"
+        v-for="utterance in shown(processed)"
         :tint="(speakerColors?.[utterance.speaker ?? ''] as 'normal'|'green'|'purple'|'red') ?? 'green'"
         :label="speakerLabels?.[utterance.speaker ?? ''] ?? ''"
         :key="utterance.id"
         :utterance="utterance"
+        :parts="stacking.stacks.get(utterance.id)"
         :playing="utterance.id === playingId"
         :paused="playbackPaused"
         @replay="$emit('replay', $event)"
@@ -115,11 +123,12 @@ watch(
            below still waits its turn. -->
       <ActivityLine :activity="activity" :playing-card-visible="playingCardVisible" />
       <FeedRow
-        v-for="utterance in pending"
+        v-for="utterance in shown(pending)"
         :tint="(speakerColors?.[utterance.speaker ?? ''] as 'normal'|'green'|'purple'|'red') ?? 'green'"
         :label="speakerLabels?.[utterance.speaker ?? ''] ?? ''"
         :key="utterance.id"
         :utterance="utterance"
+        :parts="stacking.stacks.get(utterance.id)"
         :playing="utterance.id === playingId"
         @replay="$emit('replay', $event)"
         @cancel="$emit('cancel', $event)"

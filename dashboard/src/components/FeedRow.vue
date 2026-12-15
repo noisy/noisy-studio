@@ -6,7 +6,8 @@ import RealtimeActionRow from "./RealtimeActionRow.vue";
 import UserBubble from "./UserBubble.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 
-const props = withDefaults(defineProps<{ utterance: Utterance; playing?: boolean; paused?: boolean; tint?: "normal" | "green" | "purple" | "red"; label?: string }>(), {
+// `parts`: the stacked parts of a finished long message (#38), shown as one card.
+const props = withDefaults(defineProps<{ utterance: Utterance; parts?: Utterance[]; playing?: boolean; paused?: boolean; tint?: "normal" | "green" | "purple" | "red"; label?: string }>(), {
   tint: "green",
   label: "",
   playing: false,
@@ -44,6 +45,7 @@ function sysTime(epochSeconds: number): string {
     v-else-if="utterance.role === 'user'"
     :class="{ live: utterance.live }"
     :utterance="utterance"
+    :parts="parts"
     @cancel="$emit('cancel', $event)"
   />
   <AgentBubble

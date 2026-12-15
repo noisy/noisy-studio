@@ -96,3 +96,29 @@ it("does not announce a final live caption as a queue pickup", () => {
   const final = { ...partial, status_code: "delivered" };
   expect(detectCues(snapshotUtterances([partial]), [final], false)).toEqual([]);
 });
+
+describe("a long message in parts (#38)", () => {
+  const part = (id: number, status: string, fields: Partial<Utterance>) => ({ ...utterance(id, "user", status), ...fields });
+
+  it("plays the part cue when the next part opens, not the end-of-message tick", () => {
+    const recording = [part(1, "recording…", {})];
+    const checkpoint = [
+      part(1, "transcribing (live)…", { message_id: 1, part: 1, final: false }),
+      part(2, "recording…", { message_id: 1, part: 2 }),
+    ];
+    const firstReady = [
+      part(1, "ready — awaiting pickup", { message_id: 1, part: 1, final: false }),
+      part(2, "recording…", { message_id: 1, part: 2 }),
+    ];
+
+    expect(detectCues(snapshotUtterances(recording), checkpoint, false)).toEqual(["part"]);
+    expect(detectCues(snapshotUtterances(checkpoint), firstReady, false)).toEqual([]);
+  });
+
+  it("ticks committed once the final part is transcribed", () => {
+    const transcribing = [part(2, "transcribing (live)…", { message_id: 1, part: 2, final: true })];
+    const ready = [part(2, "ready — awaiting pickup", { message_id: 1, part: 2, final: true })];
+
+    expect(detectCues(snapshotUtterances(transcribing), ready, false)).toEqual(["committed"]);
+  });
+});

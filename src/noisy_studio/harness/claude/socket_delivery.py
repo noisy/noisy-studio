@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 
+from noisy_studio.harness import message_parts
 from noisy_studio.harness.claude.socket_transport import Endpoint, send
 from noisy_studio.harness.provider import Availability, Receipt, Registration, Speech
 
@@ -132,6 +133,9 @@ class SocketDelivery:
                     parts.append(origin)
                     previous_origin = origin
                 parts.append(speech.text)
+            if message_parts.awaits_final([speech.text for speech in reserved]):
+                # A long message still being spoken (#38): hold until its final part.
+                parts.append(message_parts.HOLD_INSTRUCTION)
             message_ids = ', '.join(self.journal.key(speech) for speech in reserved)
             parts.append('[Receipt IDs: ' + message_ids + ']')
             text = '\n'.join(parts)
