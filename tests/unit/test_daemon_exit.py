@@ -117,6 +117,25 @@ def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch,
     assert (exited_while_wedged, exits, _restored_cards()) == (True, [0], RECOVERABLE_REPLY)
 
 
+def test_stalled_history_save_cannot_hold_the_exit_past_its_budget(monkeypatch, history_file, exits, state):
+    stalled = threading.Event()
+
+    def stalled_snapshot():
+        stalled.wait()
+        raise InjectedFailure("the disk came back too late")
+
+    monkeypatch.setattr(state, "snapshot_for_restart", stalled_snapshot)
+    monkeypatch.setattr(daemon, "EXIT_BUDGET_SECONDS", 0.2)
+    watcher = threading.Thread(target=daemon._shutdown_watcher, args=(state,), daemon=True)
+
+    watcher.start()
+    watcher.join(timeout=5)
+    exited_while_stalled = not watcher.is_alive()
+    stalled.set()
+
+    assert (exited_while_stalled, exits) == (True, [0])
+
+
 def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(monkeypatch, history_file, exits, state):
     state.set_recording(True)
     monkeypatch.setattr(daemon, "_parent_alive", lambda _pid: False)
