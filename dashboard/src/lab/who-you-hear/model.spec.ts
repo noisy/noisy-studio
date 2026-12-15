@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { initialWorld } from "./fixtures";
-import { hears, moveMic, newMessage, nextClip, pick, seatOn, setMode, unpick } from "./model";
+import { initialWorld, stageWorld } from "./fixtures";
+import { bringOnStage, heardBecause, hears, leaveStage, moveMic, newMessage, nextClip, offStage, openConversation, pick, seatOn, setMode, stageBadges, unpick } from "./model";
 
 const heard = (world: ReturnType<typeof initialWorld>) =>
   ["release", "uploads", "limits", "docs", "ci", "copy", "export"].filter((id) => hears(world, id));
@@ -48,5 +48,48 @@ describe("who you hear", () => {
     const full = pick(initialWorld(["limits"]), "ci", 3).world;
     const result = seatOn(full, "docs", "ci", 3);
     expect([result.steppedDown, result.world.picked]).toEqual(["ci", ["limits", "docs"]]);
+  });
+});
+
+describe("D: Focus | Stage | ADHD", () => {
+  it("hears the stage and the mic's conversation in Stage", () => {
+    expect(heard(stageWorld({ open: "docs" }))).toEqual(["release", "limits", "docs"]);
+  });
+
+  it("hears only the mic's conversation in Focus, and keeps the stage for later", () => {
+    const focus = setMode(stageWorld(), "focus");
+    expect([heard(focus), heard(setMode(focus, "stage"))]).toEqual([["release"], ["release", "limits"]]);
+  });
+
+  it("opens a conversation off stage without putting it on stage: the mic is why it is heard", () => {
+    const world = openConversation(stageWorld(), "ci");
+    expect([world.stage, heardBecause(world, "ci"), world.queue.map((clip) => clip.from)]).toEqual([["release", "limits"], "mic", ["limits", "ci", "ci"]]);
+  });
+
+  it("parks the opened conversation's line again when you open another one", () => {
+    const world = openConversation(stageWorld({ open: "ci" }), "release");
+    expect([world.queue.map((clip) => clip.from), world.waiting.ci]).toEqual([["limits"], 2]);
+  });
+
+  it("brings the mic's own conversation on stage, so it stays heard after the mic moves on", () => {
+    const world = openConversation(bringOnStage(stageWorld({ open: "ci" }), "ci"), "release");
+    expect([heardBecause(world, "ci"), world.stage]).toEqual(["stage", ["release", "limits", "ci"]]);
+  });
+
+  it("keeps a conversation that leaves the stage heard while the mic is on it", () => {
+    expect(heardBecause(leaveStage(stageWorld(), "release"), "release")).toBe("mic");
+  });
+
+  it("never brings a hand-muted conversation on stage", () => {
+    expect(bringOnStage(stageWorld(), "copy").stage).toEqual(["release", "limits"]);
+  });
+
+  it("counts the badges that do not fit but never hides the mic's", () => {
+    const world = stageWorld({ stage: ["release", "limits", "docs", "ci"], open: "ci" });
+    expect(stageBadges(world, 3)).toEqual({ shown: ["release", "ci"], more: ["limits", "docs"] });
+  });
+
+  it("offers every conversation not on stage, in list order", () => {
+    expect(offStage(stageWorld(), ["release", "uploads", "limits", "docs"])).toEqual(["uploads", "docs"]);
   });
 });

@@ -751,7 +751,7 @@ def test_late_streaming_partial_cannot_replace_a_final_transcript():
 def test_late_streaming_partial_cannot_reopen_a_cancelled_recording():
     state = ListenerState()
     utterance = state.create_utterance('user', 'recording…')
-    state.close_recording(utterance, cancelled=True)
+    state.close_recording(utterance, cancelled="cancel hotkey")
     cancelled = state.snapshot_utterances()
 
     state.update_transcription_partial(utterance, 'Late words')

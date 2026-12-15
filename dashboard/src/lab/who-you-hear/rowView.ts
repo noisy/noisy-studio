@@ -21,4 +21,5 @@ export interface RowView {
   actions: { id: string; label: string; title: string }[];
   badge: boolean; // outside its project: name it
   draggable: boolean;
+  talkHere?: boolean; // false in D, where opening a row moves the mic
 }

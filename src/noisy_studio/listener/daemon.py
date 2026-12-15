@@ -96,32 +96,6 @@ _EXIT_LOCK = threading.Lock()
 _exit_steps_thread: threading.Thread | None = None
 
 
-def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
-    """The held push-to-talk key wins over the echo mute (#61, #64).
-
-    Capture is muted while the agent speaks so the microphone does not hear
-    the speakers - and the capture loop dropped every frame while that mute
-    was set, even with the key physically held. The key responded, the hum
-    played, nothing was captured. Holding the key is a deliberate act, so
-    it preempts: stop native playback, park the cut clip
-    as UNHEARD so it can be replayed, lift the mute, and let this frame reach
-    the segmenter. Auto (VAD) detection never does this - a cough must not
-    cut the agent off. Returns True when a clip was actually interrupted.
-    """
-    from noisy_studio import playback
-
-    cut = state.interrupt_for_user(dictating=dictating, prepare_stop=playback.prepare_stop_all_players)
-    if cut.utterance_id and cut.resume_agent and cut.text:
-        try:
-            speech.submit(
-                state, cut.text, agent=cut.resume_agent, card=False,
-                source_id=cut.utterance_id, automatic_resume=True,
-            )
-        except Exception:
-            pass  # The card stays unheard and is replayable.
-    return bool(cut.utterance_id)
-
-
 def _load_history(state: ListenerState) -> set[int]:
     """Restore the history and the waiting transcripts. Returns the long
     messages the exit cut off mid-part, for _close_cut_off_messages (#38)."""
@@ -555,7 +529,9 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     stt_executor = ThreadPoolExecutor(max_workers=1)
     capture = NativeCapture(
         state, config, stt_executor,
-        barge_in=lambda dictating: _ptt_barge_in(state, dictating=dictating),
+        # Capture is muted while the agent speaks, so the microphone does
+        # not hear the speakers; a held key must still be heard (#61, #64).
+        barge_in=lambda dictating: speech.ptt_barge_in(state, dictating=dictating),
         archive=_archive_utterance_audio,
     )
     # Push dashboard snapshots independently of native audio capture.
