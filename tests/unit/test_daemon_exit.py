@@ -185,6 +185,30 @@ def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(mo
     assert (exits, _restored_cards()) == ([0], RECOVERABLE_REPLY)
 
 
+def test_watchdog_hard_stop_during_a_stalled_graceful_exit_exits_on_its_own_budget_without_saving_twice(
+    monkeypatch, history_file, exits, wedge, state,
+):
+    saving, stalled, saves = threading.Event(), wedge(), []
+
+    def stalled_snapshot():
+        saves.append("save")
+        saving.set()
+        stalled.wait()
+        raise InjectedFailure("the disk came back too late")
+
+    monkeypatch.setattr(state, "snapshot_for_restart", stalled_snapshot)
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(sleep=lambda _seconds: None))
+    monkeypatch.setattr(daemon, "_parent_alive", lambda _pid: False)
+    monkeypatch.setattr(daemon, "QUIT_EXIT_BUDGET_SECONDS", 0.2)
+    _in_exit_thread(daemon._shutdown_watcher, state)
+    assert saving.wait(5)
+
+    watchdog = _in_exit_thread(daemon._parent_watchdog, state, 4242)
+    watchdog.join(timeout=5)
+
+    assert (watchdog.is_alive(), exits, saves) == (False, [0], ["save"])
+
+
 # The real daemon in a child process, with everything that would reach the
 # microphone, the speakers, global hotkeys or the network replaced. The
 # periodic saver is slowed down so only the exit itself can save.

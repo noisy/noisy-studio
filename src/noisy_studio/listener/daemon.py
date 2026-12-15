@@ -82,14 +82,17 @@ PENDING_FILE = CONFIG_DIR / "pending.json"
 HISTORY_SAVE_SECONDS = 5.0
 # How often snoozed conversations are checked: a wake-up lands within this.
 SNOOZE_CHECK_SECONDS = 30.0
-# The parent watchdog hard-stops 5 s after scheduling an exit, so a graceful
-# exit must finish inside that. Audio teardown alone can take ~6 s (a 1 s
-# speech join plus a 5 s device guard); the budget cuts it, never the save.
+# Time limits for the exit; the save always runs first. Audio teardown alone
+# can take ~6 s (a 1 s speech join plus a 5 s device guard), so the budget
+# cuts it. A graceful exit gets 4 s: one claimed as soon as the parent is
+# gone ends inside the watchdog's 5 s grace.
 EXIT_BUDGET_SECONDS = 4.0
-# A forced stop gets 2 s, about what the app already waits on quit for its
-# analytics flush. The save itself takes well under 0.3 s even at 50,000 cards.
+# A forced stop (a quit, the watchdog's hard stop) gets 2 s, about what the
+# app already waits on quit for its analytics flush. The save itself takes
+# well under 0.3 s even at 50,000 cards.
 QUIT_EXIT_BUDGET_SECONDS = 2.0
 _EXIT_LOCK = threading.Lock()
+_exit_steps_thread: threading.Thread | None = None
 
 
 def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
@@ -356,22 +359,26 @@ def _exit_daemon(state: ListenerState, reason: str, budget: float) -> None:
     """The one way the daemon ends: save, tear down audio, then os._exit.
 
     The steps run on their own thread, so a stalled disk or a wedged audio
-    device cannot hold the process past `budget`, and each step's failure
-    is contained so the next one still runs (#217). Saving comes before
-    audio because only the save matters after exit. A second caller returns
-    at once: the first exit already ends the process within its budget.
+    device cannot hold the process up, and each step's failure is contained
+    so the next one still runs (#217). Saving comes before audio because
+    only the save matters after exit. Every caller waits for the steps at
+    most its own budget and then exits, so the earliest deadline wins: a
+    later caller (a quit during a graceful exit, the watchdog's hard stop)
+    neither runs the steps a second time nor waits longer than it may.
     """
-    if not _EXIT_LOCK.acquire(blocking=False):
-        return
+    global _exit_steps_thread
     try:
-        steps = threading.Thread(target=_exit_steps, args=(state, reason), name="daemon-exit", daemon=True)
-        steps.start()
+        with _EXIT_LOCK:
+            # Finished steps mean their caller is exiting this instant.
+            if _exit_steps_thread is None or not _exit_steps_thread.is_alive():
+                _exit_steps_thread = threading.Thread(
+                    target=_exit_steps, args=(state, reason), name="daemon-exit", daemon=True,
+                )
+                _exit_steps_thread.start()
+            steps = _exit_steps_thread
         steps.join(budget)
     finally:
-        try:
-            os._exit(0)  # bypasses run()'s finally; the steps above replace it
-        finally:
-            _EXIT_LOCK.release()  # reached only where tests substitute os._exit
+        os._exit(0)  # bypasses run()'s finally; the steps above replace it
 
 
 def _exit_steps(state: ListenerState, reason: str) -> None:
@@ -414,7 +421,9 @@ def _parent_watchdog(state: ListenerState, parent: int) -> None:
         time.sleep(2)
     state.schedule_shutdown(0)
     _log_quietly("[daemon] parent process gone - shutting down")
-    time.sleep(5)  # the shutdown watcher lets a recording finish; then hard stop
+    # The shutdown watcher lets a recording finish. Then a hard stop at most
+    # QUIT_EXIT_BUDGET_SECONDS later, 7 s in all, even with an exit under way.
+    time.sleep(5)
     _exit_daemon(state, "hard stop: the parent is gone and the listener is still busy", QUIT_EXIT_BUDGET_SECONDS)
 
 
