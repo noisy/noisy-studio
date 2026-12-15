@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-failed' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -60,12 +60,19 @@ export async function getCharacter() { return clone(character); }
 export async function getEvents(sinceSeq=0) { return scenario==='error' && sinceSeq < 1 ? [{seq:1,ts:Date.now()/1000,kind:'tts_error',detail:'Voice service unavailable. Retry playback when the connection returns.'}] : []; }
 export async function setMuted(muted:boolean) { status.muted=muted; }
 export async function setVoiceMuted(muted:boolean) { status.voice_muted=muted; }
-export async function setMode(mode:'batch'|'live') { status.mode=mode; }
-export async function setSettings(patch:SettingsPatch) { Object.assign(status,patch); }
+function checkStorage() {
+  if (scenario === 'settings-failed') throw Object.assign(new Error('Storage unavailable'), {status:503});
+}
+export async function setMode(mode:'batch'|'live') { checkStorage(); status.mode=mode; }
+export async function setSettings(patch:SettingsPatch) {
+  checkStorage();
+  Object.assign(status,patch);
+}
 export async function setCharacter(patch:Partial<Character>) { Object.assign(character,patch); }
 export async function setAgentMuted(agent:string,muted:boolean) { status.muted_agents=muted ? [...status.muted_agents!,agent] : status.muted_agents!.filter(a=>a!==agent); }
 // Focus: every conversation but the mic's is silenced (the daemon's rule, mirrored).
-export async function setListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
+export async function setListeningMode(mode:ListeningMode) { checkStorage(); applyListeningMode(mode); }
+function applyListeningMode(mode:ListeningMode) { status.listening_mode=mode; status.silenced_agents=mode==='focus' ? Object.keys(status.agents).filter(a=>a!==status.active_agent) : [...status.muted_agents!]; }
 export async function setRealtime(agent:string,on:boolean) {
   const sessions={...(status.realtime_sessions ?? {})};
   if(on){ Object.values(sessions).forEach(s=>{s.state='parked';}); sessions[agent]={agent,state:'live',context_tokens:4000,context_limit_tokens:128000,minutes:0,cost_usd:0,closing_in:null}; }
@@ -77,7 +84,7 @@ export async function forgetRealtimeContext(agent:string, id:string) { const s=s
 // Answers like the daemon: the conversation now active (TaskReview checks it).
 export async function setActiveAgent(name:string) {
   if (scenario === 'switch-failed') throw new Error('Switch failed');
-  status.active_agent=name; if(status.listening_mode) await setListeningMode(status.listening_mode); return status.active_agent; }
+  status.active_agent=name; if(status.listening_mode) applyListeningMode(status.listening_mode); return status.active_agent; }
 export async function dismissAgent(name:string) { delete status.agents[name]; delete status.agent_labels[name]; }
 export async function setConversationHotkey(conversation:string, chord:string|null): Promise<ConversationHotkeyResult> { const meta=status.agents_meta?.[conversation]; if(meta) meta.talk_key=chord||null; return {conversation, talk_key:chord||null, moved_from:null, problem:null}; }
 export async function snoozeAgent(name:string, until:number|null) { if(until!==null) await dismissAgent(name); }

@@ -15,7 +15,9 @@ async function getJson<T>(path: string): Promise<T> {
 
 async function post(path: string, body: object): Promise<void> {
   const response = await fetch(path, { method: "POST", body: JSON.stringify(body) });
-  if (!response.ok) throw new Error(`POST ${path} → HTTP ${response.status}`);
+  if (!response.ok) {
+    throw Object.assign(new Error(`POST ${path} → HTTP ${response.status}`), { status: response.status });
+  }
 }
 
 async function postJson<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {

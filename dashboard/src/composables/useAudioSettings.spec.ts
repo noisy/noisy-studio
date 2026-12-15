@@ -1,0 +1,60 @@
+import { ref } from "vue";
+import { beforeEach, expect, it, vi } from "vitest";
+import { setListeningMode, setMode, setSettings } from "../api/client";
+import { useAudioSettings } from "./useAudioSettings";
+
+vi.mock("../api/client", () => ({
+  setSettings: vi.fn(async () => {}), setMode: vi.fn(async () => {}), setListeningMode: vi.fn(async () => {}),
+}));
+beforeEach(() => vi.clearAllMocks());
+
+it.each([
+  ["microphone", "Mic 1", { input_device: "Mic 1" }],
+  ["language", "pl", { language: "pl" }],
+  ["turn", "ptt", { detection_mode: "ptt" }],
+  ["agent", "batch", { tts_mode: "batch" }],
+  ["speed", "1.25", { default_speed: 1.25 }],
+  ["length", "60000", { max_utterance_ms: 60000 }],
+  ["silence", "1200", { end_silence_ms: 1200 }],
+  ["liveSilence", "0", { realtime_end_silence_ms: 0 }],
+  ["sensitivity", "65", { mic_sensitivity: 65 }],
+  ["smart", "0.7", { smart_turn: 0.7 }],
+  ["liveIdle", "10", { realtime_idle_minutes: 10 }],
+  ["liveDelivery", "pauses", { realtime_delivery: "pauses" }],
+] as const)("maps %s to its typed setting", async (id, value, patch) => {
+  await useAudioSettings(ref(false), vi.fn()).changeAudio({ id, value });
+  expect(vi.mocked(setSettings).mock.calls).toEqual([[patch]]);
+});
+
+it("routes recognition and local cues outside the settings patch", async () => {
+  const cues = ref(false);
+  const { changeAudio } = useAudioSettings(cues, vi.fn());
+  await changeAudio({ id: "recognition", value: "live" });
+  await changeAudio({ id: "cues", value: "on" });
+  expect(setSettings).not.toHaveBeenCalled();
+  expect(setMode).toHaveBeenCalledWith("live");
+  expect(cues.value).toBe(true);
+});
+
+it("reports failed preferences, modes and shortcuts without exposing error details", async () => {
+  const report = vi.fn();
+  const audio = useAudioSettings(ref(false), report);
+  const error = new Error("private-path");
+  vi.mocked(setSettings).mockRejectedValueOnce(error).mockRejectedValueOnce(error);
+  vi.mocked(setListeningMode).mockRejectedValueOnce(error);
+  vi.mocked(setMode).mockRejectedValueOnce(error);
+  await audio.pickMic("Mic 1");
+  await audio.setHotkey("hold", "F8");
+  await audio.pickListeningMode("focus");
+  await audio.changeAudio({ id: "recognition", value: "batch" });
+  expect(report).toHaveBeenCalledTimes(4);
+  expect(report).toHaveBeenCalledWith("preference_error", expect.stringContaining("retry"));
+  expect(JSON.stringify(report.mock.calls)).not.toContain(error.message);
+});
+
+it.each([[400, "preference_error"], [503, "settings_error"]] as const)("classifies HTTP %s failures", async (status, kind) => {
+  const report = vi.fn();
+  vi.mocked(setSettings).mockRejectedValueOnce(Object.assign(new Error(), { status }));
+  await useAudioSettings(ref(false), report).pickMic("Mic 1");
+  expect(report).toHaveBeenCalledWith(kind, expect.any(String));
+});

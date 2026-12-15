@@ -268,6 +268,8 @@ export interface RealtimeContextPart {
 }
 
 export interface SettingsPatch {
+  default_speed?: number;
+  realtime_end_silence_ms?: number;
   keyterms?: string[];
   hotkeys?: Record<string, string>; // {action: chord}, "" clears (#104)
   tts_mode?: "batch" | "live";
