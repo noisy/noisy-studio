@@ -2,7 +2,7 @@ import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import type { DaemonState } from "./useDaemonState";
-import { resetDaemonState, useDaemonState } from "./useDaemonState";
+import { resetDaemonState, STATUS_READ_LIMIT_MS, useDaemonState } from "./useDaemonState";
 import { SWITCH_TIMEOUT_MS } from "../api/client";
 
 const STATUS = {
@@ -623,5 +623,40 @@ it("probes a silent stream, keeps stale state, refuses close and replays only th
   failing = false;
   await vi.advanceTimersByTimeAsync(400);
   expect(posts).toEqual(['/reorder-agents{"order":["agent-b","agent-a"]}']);
+  unmount();
+});
+
+const FIRST_READ_MS = 20000; // let the first (polled) read land before the stream opens
+const QUIET_MS = 6000; // the stream's silence before a probe read
+function slowStatus(answerMs: number) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.startsWith("/status")) await new Promise(resolve => setTimeout(resolve, answerMs));
+    return jsonResponse({ ...STATUS, utterances: [], events: [], character: {} });
+  }));
+}
+async function liveStream() {
+  const daemon = mountComposable();
+  await vi.advanceTimersByTimeAsync(FIRST_READ_MS);
+  FakeSocket.opened[0].deliver({ type: "snapshot", v: 2, seq: 1, status: STATUS, utterances: [] });
+  return daemon;
+}
+
+it("keeps a live stream through a status read slower than the old 3 s limit", async () => {
+  slowStatus(5000);
+  const { state, unmount } = await liveStream();
+  await vi.advanceTimersByTimeAsync(QUIET_MS + 5500);
+
+  expect([state.offline.value, FakeSocket.opened.length, FakeSocket.opened[0].closed]).toEqual([false, 1, false]);
+  unmount();
+});
+
+it("goes offline after the status limit, and counts a late answer as contact", async () => {
+  slowStatus(STATUS_READ_LIMIT_MS + 2000);
+  const { state, unmount } = await liveStream();
+  await vi.advanceTimersByTimeAsync(QUIET_MS + STATUS_READ_LIMIT_MS + 100);
+  const atLimit = [state.offline.value, FakeSocket.opened[0].closed];
+  await vi.advanceTimersByTimeAsync(2000); // the probe's own answer, late
+
+  expect([...atLimit, state.offline.value]).toEqual([true, true, false]);
   unmount();
 });

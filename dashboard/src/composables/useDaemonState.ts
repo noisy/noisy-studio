@@ -15,6 +15,11 @@ import { conversationCharacter } from "./conversationCharacter";
 import { conversationTimeline } from "./conversationTimeline";
 
 const ERROR_LOG_SIZE = 20;
+/** How long one status read may take before the daemon counts as gone. A busy
+ * daemon (a transcription, a long synthesis) can answer slowly; marking it
+ * offline tears down a healthy stream. A refused connection still counts at
+ * once, and an answer that arrives after the limit still counts as contact. */
+export const STATUS_READ_LIMIT_MS = 8000;
 
 export interface DaemonState {
   intents: Intents;
@@ -192,8 +197,8 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     }
     const read = ++readSequence;
     const deadline = setTimeout(() => {
-      if (read > appliedThrough) lostContact(read);
-    }, 3000);
+      if (read > appliedThrough) lostContact();
+    }, STATUS_READ_LIMIT_MS);
     try {
       const s = await getStatus();
       if (read <= appliedThrough) return;
@@ -205,7 +210,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
       apply(s, all);
       if (!streamLive || !eventsViaStream) await pullEvents();
     } catch {
-      if (read > appliedThrough) lostContact(read);
+      if (read > appliedThrough) lostContact();
     } finally {
       clearTimeout(deadline);
     }
@@ -220,8 +225,8 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     clearTimeout(probe);
     if (streamLive) probe = setTimeout(() => void tick(true), QUIET_MS);
   }
-  function lostContact(read: number) {
-    appliedThrough = read;
+  // Reads already in flight stay valid: a late answer brings the replica back.
+  function lostContact() {
     offline.value = true;
     if (streamLive) {
       stream?.close();
