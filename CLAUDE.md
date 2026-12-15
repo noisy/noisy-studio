@@ -20,7 +20,7 @@ Never kill the daemon. Verify the microphone after restarting.
 
 ## Checks
 
-Run `uv run pytest tests/unit tests/harness -q` for Python changes. Run dashboard
+Run `uv run pytest tests/unit tests/harness -q -n auto` for Python changes. Run dashboard
 checks/build for frontend changes. Any component behavior change must update
 its Storybook scenarios in the same commit. Use focused, meaningful tests.
 Frozen integrations also have a real protocol smoke check in the release job.
