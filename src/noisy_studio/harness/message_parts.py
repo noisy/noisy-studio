@@ -9,6 +9,13 @@ A message in one part carries no marker: it reads exactly as before.
 
 import re
 
+# For a transport that renders its own wording (the Claude inbox); the hooks
+# phrase it per moment in hook_common.
+HOLD_INSTRUCTION = (
+    "This is only part of a longer message the user is still speaking: do not "
+    "act on it or answer it yet. Wait for the final part, then answer the whole message."
+)
+
 _CONTINUES = re.compile(r"\(part \d+ of a longer message, continues\)")
 _MARKED = re.compile(r"\(part \d+(?: of a longer message, continues|, final)\)")
 

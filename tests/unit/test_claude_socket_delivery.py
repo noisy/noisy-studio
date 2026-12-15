@@ -3,6 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from noisy_studio.harness.claude.journal import Journal
+from noisy_studio.harness.message_parts import HOLD_INSTRUCTION
 from noisy_studio.harness.claude.socket_delivery import SocketDelivery
 from noisy_studio.harness.claude.socket_transport import WriteResult
 from noisy_studio.harness.provider import Registration, Speech
@@ -232,3 +233,20 @@ def test_expiry_migrates_old_sent_entries_without_rewriting_other_outcomes(tmp_p
     assert [(speech.utterance_id, receipt.state) for speech, receipt in expired] == [(1, 'unknown')]
     assert [receipt.state for _, receipt in journal.entries()] == ['unknown', 'queued', 'confirmed', 'uncertain', 'unavailable']
     assert journal.expire_sent(200, 'No receipt available') == []
+
+
+@pytest.mark.parametrize(('texts', 'holds'), [
+    (['(part 1 of a longer message, continues) first half'], True),
+    (['(part 1 of a longer message, continues) first half', '(part 2, final) second half'], False),
+    (['plain words'], False),
+], ids=['a continuing part', 'the final part', 'a message in one part'])
+def test_a_batch_ending_on_a_continuing_part_tells_claude_to_wait(delivery_world, texts, holds):
+    delivery, _journal, sender, now, record, _receipts = delivery_world
+    for index, text in enumerate(texts, start=1):
+        delivery.submit(Speech(index, SESSION_1, text, 100))
+    now[0] = 104
+
+    delivery.flush(record)
+
+    body = sender.call_args.args[1].split('\n[Receipt IDs:')[0]
+    assert (body.endswith(HOLD_INSTRUCTION), body.count(HOLD_INSTRUCTION)) == (holds, int(holds))
