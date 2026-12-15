@@ -1485,12 +1485,9 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 state.add_event("muted" if muted else "unmuted")
                 self._respond({"muted": muted})
             elif self.path == "/event":
-                body = self._read_json_body()
-                kind = str(body.get("kind", "event"))
-                detail = str(body.get("detail", ""))
-                state.add_event(kind, detail)
-                self._track_speak_utterance(kind, detail, body)
-                self._respond({"ok": True})
+                self._respond(self._add_event(self._read_json_body()))
+            elif self.path == "/warnings":
+                self._respond(*warning_log.record_report(self._read_json_body()))
             else:
                 self._respond({"error": "not found"}, status=404)
 
@@ -1620,6 +1617,13 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 self._respond({"queued": True, "held_for_user": True})
                 return
             self._respond({"voice": voice})
+
+        def _add_event(self, body: dict) -> dict:
+            kind = str(body.get("kind", "event"))
+            detail = str(body.get("detail", ""))
+            state.add_event(kind, detail)
+            self._track_speak_utterance(kind, detail, body)
+            return {"ok": True}
 
         def _track_speak_utterance(self, kind: str, detail: str, body: dict) -> None:
             # The speaking agent tags its own utterance so it lands in that
