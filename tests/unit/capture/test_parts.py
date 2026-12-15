@@ -1,7 +1,10 @@
 """A long message is handed out in parts while recording goes on (#38)."""
 
+from unittest.mock import Mock, call
+
 import pytest
 
+from noisy_studio import providers
 from noisy_studio.listener.vad import VadConfig
 
 from .replay import CONFIG, signal, silence
@@ -104,3 +107,34 @@ def test_scratching_a_message_in_one_part_sends_nothing(replay):
     state = replay.run(signal(20), scratch, silence(75), config=SHORT_PARTS)
 
     assert state.drain("agent1") == []
+
+
+def test_dictation_inserts_its_parts_in_order_with_no_marker(replay):
+    def begin(state):
+        state.set_dictation_session(1)
+        state.refresh_ptt_hold()
+
+    def end(state):
+        state.set_dictation_session(0)
+        state.release_ptt()
+
+    replay.provider.transcribe.side_effect = ["first half", "second half"]
+    state = replay.run(begin, signal(30), end, silence(1), config=SHORT_PARTS)
+
+    assert replay.dictation.deliver.call_args_list == [call("first half", 1, 1), call("second half", 2, 1)]
+    assert (state.drain("agent1"), [u["agent"] for u in state.utterances()]) == ([], ["", ""])
+
+
+def test_in_live_mode_each_part_streams_its_own_frames_and_the_boundary_frame_once(replay):
+    streams = [Mock(spec=providers.STTStreamSession), Mock(spec=providers.STTStreamSession)]
+    for stream in streams:
+        stream.finish.return_value = "heard"
+    replay.provider.open_stream.side_effect = streams
+    speech = signal(30)
+
+    replay.run(silence(4), speech, silence(75), mode="live", config=SHORT_PARTS)
+
+    sent = [b"".join(c.args[0] for c in stream.send.call_args_list) for stream in streams]
+    # Part 1 is the first 20 frames (4 of pre-roll silence, 16 spoken); part
+    # 2 opens on the 17th spoken frame. The message's closing frame goes to neither.
+    assert sent == [silence(4).tobytes() + speech[:16].tobytes(), speech[16:].tobytes() + silence(66).tobytes()]
