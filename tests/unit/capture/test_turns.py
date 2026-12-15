@@ -138,7 +138,7 @@ def test_a_late_end_of_turn_from_the_previous_stream_cannot_shorten_the_next_tur
     late = (previous_streams_end_of_turn,) if delivered == "once the next card exists" else ()
 
     state = replay.run(
-        lambda s: s.set_smart_turn(0.5), signal(20), *end, *idle,
+        lambda s: s.apply_tuning({"smart_turn": 0.5}), signal(20), *end, *idle,
         signal(10, seed=2), *late, silence(15), signal(10, seed=3), silence(75), mode="live",
     )
 

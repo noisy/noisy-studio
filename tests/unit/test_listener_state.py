@@ -4,6 +4,7 @@ import time
 import pytest
 
 from noisy_studio.listener import state as state_module
+from noisy_studio.listener import tuning
 from noisy_studio.listener.state import VOICE_POOL, ListenerState
 
 
@@ -204,10 +205,10 @@ def test_ptt_lease_expires_without_renewal(monkeypatch):
 
 
 def test_detection_mode_accepts_only_known_values():
-    state = ListenerState()
-    assert state.set_detection_mode("ptt") == "ptt"
-    assert state.set_detection_mode("nonsense") == "ptt"
-    assert state.set_detection_mode("auto") == "auto"
+    # What settings changes go through: an unknown mode is refused, not ignored.
+    assert tuning.parse_patch({"detection_mode": "ptt"}) == {"detection_mode": "ptt"}
+    with pytest.raises(ValueError, match="detection_mode must be one of auto, ptt"):
+        tuning.parse_patch({"detection_mode": "nonsense"})
 
 
 def test_wait_for_user_silence_skips_grace_when_user_finished_long_ago():
@@ -357,10 +358,9 @@ def test_restore_active_agent_survives_the_first_to_register_race():
 def test_mic_sensitivity_defaults_to_mid_and_clamps():
     state = ListenerState()
 
-    assert state.mic_sensitivity == 50
-    assert state.set_mic_sensitivity(250) == 100
-    assert state.set_mic_sensitivity(-5) == 0
-    assert state.set_mic_sensitivity(75) == 75
+    kept = [tuning.parse_patch({"mic_sensitivity": asked})["mic_sensitivity"] for asked in (250, -5, 75)]
+
+    assert (state.mic_sensitivity, kept) == (50, [100, 0, 75])
 
 
 
@@ -763,7 +763,7 @@ def test_late_streaming_partial_cannot_reopen_a_cancelled_recording():
 def test_ptt_before_capture_waits_for_release_or_expiry_then_grace(monkeypatch, release):
     monkeypatch.setattr(state_module, "PTT_LEASE_SECONDS", 0.15)
     state = ListenerState()
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     state.set_paused(True)
     state.refresh_ptt_hold()
     done = threading.Event()
@@ -784,7 +784,7 @@ def test_lease_renewal_and_immediate_new_turn_extend_the_hold(monkeypatch):
     now = [10.0]
     monkeypatch.setattr(state_module.time, "monotonic", lambda: now[0])
     state = ListenerState()
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     state.refresh_ptt_hold()
     now[0] += state_module.PTT_LEASE_SECONDS / 2
     state.refresh_ptt_hold()
@@ -829,7 +829,7 @@ def test_restart_during_explicit_replay_preserves_prior_dismissal():
 def test_end_silence_stays_between_half_a_second_and_ten_seconds(asked, kept):
     # Zero ended an Auto turn at every pause between words (one-word messages);
     # a saved value that low is raised the same way when it is restored.
-    assert ListenerState().set_end_silence_ms(asked) == kept
+    assert tuning.parse_patch({"end_silence_ms": asked}) == {"end_silence_ms": kept}
 
 
 @pytest.mark.parametrize(("asked", "kept"), [(0, 0), (300, 300), (60000, 10000)])
@@ -837,7 +837,9 @@ def test_real_time_end_silence_has_its_own_range_with_zero_allowed(asked, kept):
     state = ListenerState()
     default = state.realtime_end_silence_ms
 
-    assert (default, state.set_realtime_end_silence_ms(asked), state.end_silence_ms) == (500, kept, 2000)
+    state.apply_tuning(tuning.parse_patch({"realtime_end_silence_ms": asked}))
+
+    assert (default, state.realtime_end_silence_ms, state.end_silence_ms) == (500, kept, 2000)
 
 
 @pytest.mark.parametrize(("asked", "kept"), [(0.5, 0.7), (1.0, 1.0), (3, 1.5)])
@@ -845,14 +847,16 @@ def test_default_speed_starts_at_one_point_two_and_stays_in_the_voice_range(aske
     state = ListenerState()
     default = state.default_speed
 
-    assert (default, state.set_default_speed(asked)) == (1.2, kept)
+    state.apply_tuning(tuning.parse_patch({"default_speed": asked}))
+
+    assert (default, state.default_speed) == (1.2, kept)
 
 
 def test_a_new_conversation_starts_at_the_default_speed_of_that_moment():
     # Changing the default moves no conversation that already has a speed.
     state = ListenerState()
     state.set_character({"speed": 0.9}, "older")
-    state.set_default_speed(1.4)
+    state.apply_tuning({"default_speed": 1.4})
 
     assert (state.character("older")["speed"], state.character("newer")["speed"]) == (0.9, 1.4)
 
@@ -862,16 +866,14 @@ def test_key_terms_keep_what_grok_accepts():
     # characters (dropped, not cut), at most 100; anything not text is ignored.
     asked = ["  merge   request ", "Kubernetes", "kubernetes", "", 7, "x" * 51, *[f"term {i}" for i in range(120)]]
 
-    kept = ListenerState().set_keyterms(asked)
+    kept = tuning.parse_patch({"keyterms": asked})["keyterms"]
 
     assert (kept[:3], len(kept)) == (["merge request", "Kubernetes", "term 0"], 100)
 
 
 def test_key_terms_must_be_a_list():
-    state = ListenerState()
-    state.set_keyterms(["Kubernetes"])
-
-    assert (state.set_keyterms("Kubernetes, merge request"), state.keyterms) == ([], [])
+    with pytest.raises(ValueError, match="keyterms must be a list"):
+        tuning.parse_patch({"keyterms": "Kubernetes, merge request"})
 
 
 def test_hidden_listener_cannot_pick_up_unstamped_speech_when_no_agent_is_active():
@@ -903,7 +905,7 @@ def test_turn_leaves_interrupted_agent_before_its_worker_releases_playback(monke
     clip = state.create_utterance("claude", "queued", agent="agent1")
     state.wait_for_user_silence(playback_id=clip)
     assert state.begin_playback(clip, "agent1")
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     state.refresh_ptt_hold()
     assert state.turn_snapshot()["turn"] == {"state": "handover", "playback_active": True, "owner": "agent1"}
     state.interrupt_for_user(dictating=False, prepare_stop=lambda: lambda: None)

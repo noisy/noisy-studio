@@ -491,7 +491,7 @@ def test_resolve_options_uses_the_speaking_agents_character():
 def test_output_status_matches_the_playback_path(monkeypatch, supports_streaming, preference, override, expected):
     from types import SimpleNamespace
     state = ListenerState()
-    state.set_tts_mode(preference)
+    state.apply_tuning({"tts_mode": preference})
     monkeypatch.setenv(speech.TTS_MODE_ENV_VAR, override)
     monkeypatch.setattr(speech.providers, 'active_tts', lambda: SimpleNamespace(supports_streaming=supports_streaming))
 
@@ -500,7 +500,7 @@ def test_output_status_matches_the_playback_path(monkeypatch, supports_streaming
 
 def test_ptt_barge_in_before_capture_holds_queued_clip_through_recording_and_grace(monkeypatch, batch_pipeline):
     state = ListenerState()
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     state.set_paused(True)
     state.refresh_ptt_hold()
     _install_fake_synth(monkeypatch, [])
@@ -591,7 +591,7 @@ def test_ptt_interrupt_during_stream_connection_cancels_the_late_player(monkeypa
     from unittest.mock import Mock
     from noisy_studio import playback
     state = ListenerState()
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     connecting = threading.Event()
     continue_connection = threading.Event()
     process = Mock()
@@ -622,7 +622,7 @@ def test_ptt_interrupt_during_stream_connection_cancels_the_late_player(monkeypa
 def test_ptt_between_turn_hold_and_playback_scope_prevents_player_start(monkeypatch, batch_pipeline):
     from unittest.mock import AsyncMock
     state = ListenerState()
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     _install_fake_synth(monkeypatch, [])
     play = AsyncMock()
 

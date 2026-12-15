@@ -104,8 +104,8 @@ def test_open_turn_keeps_its_recognizer_when_readiness_changes(replay, monkeypat
 
 def test_ptt_ignores_idle_audio_holds_through_silence_and_keeps_release_audio(replay):
     def ptt(state):
-        state.set_detection_mode("ptt")
-        state.set_end_silence_ms(600)
+        state.apply_tuning({"detection_mode": "ptt"})
+        state.apply_tuning({"end_silence_ms": 600})
 
     first, pause, last = signal(20, seed=2), silence(25), signal(4, seed=3)
     state = replay.run(

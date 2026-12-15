@@ -38,12 +38,12 @@ def test_ptt_hold_barges_in_on_playback_only_in_ptt_mode(monkeypatch):
         connection.close()
 
     try:
-        state.set_detection_mode("auto")
+        state.apply_tuning({"detection_mode": "auto"})
         post_ptt_held()
         assert stops == []  # auto: noise must not cancel Claude's speech
 
         state.release_ptt()
-        state.set_detection_mode("ptt")
+        state.apply_tuning({"detection_mode": "ptt"})
         post_ptt_held()
         assert stops == [1]  # ptt: the held button outranks playback
         post_ptt_held()

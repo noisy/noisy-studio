@@ -8,7 +8,7 @@ from .replay import CONFIG, signal, silence
 
 
 def hold_during_playback(state):
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     clip = state.create_utterance("claude", "playing…", text="reply", agent="agent1")
     state.set_playing_utterance_id(clip)
     state.set_paused(True)

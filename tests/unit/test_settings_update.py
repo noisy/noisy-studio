@@ -14,7 +14,7 @@ def settings(tmp_path, monkeypatch):
     path = tmp_path / "settings.json"
     monkeypatch.setattr(http_api, "SETTINGS_FILE", path)
     state = ListenerState()
-    state.set_detection_mode("ptt")
+    state.apply_tuning({"detection_mode": "ptt"})
     state.set_language("pl")
     state.hotkey_listener = Mock()
     http_api.save_settings(state)

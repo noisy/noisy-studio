@@ -407,7 +407,7 @@ def test_an_idle_session_is_warned_once_with_a_chime_and_keep_open_starts_the_li
 
 def test_at_pauses_the_live_talk_goes_to_the_reasoning_model_in_one_batch(two_conversations):
     manager, state, providers, clock = two_conversations
-    state.set_realtime_delivery(REALTIME_DELIVERY_PAUSES)
+    state.apply_tuning({"realtime_delivery": REALTIME_DELIVERY_PAUSES})
     manager.start("mri")
     session = _session_of(providers, 0)
     session.on_event(UserTranscript("Jak idzie?"))
@@ -440,7 +440,7 @@ def test_an_answer_a_session_never_voiced_goes_back_to_catch_up_when_it_ends(two
 
 def test_at_pauses_a_batch_with_only_the_models_words_is_not_sent_back(two_conversations):
     manager, state, providers, clock = two_conversations
-    state.set_realtime_delivery(REALTIME_DELIVERY_PAUSES)
+    state.apply_tuning({"realtime_delivery": REALTIME_DELIVERY_PAUSES})
     manager.start("mri")
     session = _session_of(providers, 0)
     session.on_event(ReplyStarted())
@@ -683,12 +683,12 @@ def test_the_session_starts_with_the_conversations_character_and_voice_and_follo
 
 def test_real_time_end_silence_reaches_new_and_open_sessions_zero_included_and_auto_has_its_own(daemon):
     manager, state, provider, _speakers = daemon
-    state.set_realtime_end_silence_ms(4000)
+    state.apply_tuning({"realtime_end_silence_ms": 4000})
     manager.start("mri")
     session = _connected(provider)
 
-    state.set_end_silence_ms(2000)  # Auto's: not the session's
-    state.set_realtime_end_silence_ms(0)  # allowed, to be tried out
+    state.apply_tuning({"end_silence_ms": 2000})  # Auto's: not the session's
+    state.apply_tuning({"realtime_end_silence_ms": 0})  # allowed, to be tried out
     manager.tick()
 
     assert (session.config.end_silence_ms, [call for call in session.calls if call[0] == "end_silence"]) == (

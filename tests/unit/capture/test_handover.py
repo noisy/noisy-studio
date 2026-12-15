@@ -27,7 +27,7 @@ def test_auto_keeps_open_turn_but_excludes_echo_even_with_a_key_lease(replay):
 def test_echo_tail_without_a_clip_releases_first_frame_without_reporting_a_cut(replay):
     def hold(state):
         state.set_paused(True)
-        state.set_detection_mode("ptt")
+        state.apply_tuning({"detection_mode": "ptt"})
         state.refresh_ptt_hold()
 
     speech = signal(20)
@@ -41,7 +41,7 @@ def test_echo_tail_without_a_clip_releases_first_frame_without_reporting_a_cut(r
 def test_mute_during_playback_stop_blocks_the_very_same_frame(replay):
     def hold(state):
         play(state, "agent1")
-        state.set_detection_mode("ptt")
+        state.apply_tuning({"detection_mode": "ptt"})
         state.refresh_ptt_hold()
 
     def unmute(state):
@@ -69,7 +69,7 @@ def test_interrupted_clip_resumes_only_for_an_identified_non_addressee(replay, o
         if dictating:
             state.set_dictation_session(1)
         else:
-            state.set_detection_mode("ptt")
+            state.apply_tuning({"detection_mode": "ptt"})
         state.refresh_ptt_hold()
 
     def release(state):
@@ -113,7 +113,7 @@ def player_killed_once(replay, owner):
 def test_a_remote_push_to_talk_resumes_another_conversations_clip_exactly_once(replay, post, order):
     def press(state):
         play(state, "agent2")
-        state.set_detection_mode("ptt")
+        state.apply_tuning({"detection_mode": "ptt"})
         player_killed_once(replay, "agent2")
         if order == "capture records the clip first":
             state.refresh_ptt_hold()  # the held hotkey: capture cuts on the next frame
@@ -139,7 +139,7 @@ def test_a_remote_push_to_talk_resumes_another_conversations_clip_exactly_once(r
 def test_a_clip_dismissed_with_the_stop_button_stays_dismissed_after_a_remote_press(replay, post):
     def stop_then_press(state):
         play(state, "agent2")
-        state.set_detection_mode("ptt")
+        state.apply_tuning({"detection_mode": "ptt"})
         player_killed_once(replay, "agent2")
         post("/interrupt")
         post("/ptt", {"held": True})

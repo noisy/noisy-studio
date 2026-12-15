@@ -24,7 +24,7 @@ from noisy_studio.listener.turn_machine import (
     user_interrupt, user_turn_wait_seconds,
 )
 from noisy_studio.listener.tuning import (
-    MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_MODES, REALTIME_DELIVERY_OFF,
+    MIN_SPEED, MAX_SPEED, REALTIME_DELIVERY_OFF,
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
 from noisy_studio.listener.utterance_status import (
@@ -598,10 +598,6 @@ class ListenerState:
         with self._lock:
             return self._tts_mode
 
-    def set_tts_mode(self, mode: str) -> None:
-        with self._lock:
-            self._tts_mode = mode
-
     def apply_tuning(self, patch: dict) -> None:
         """Publish the validated, persisted fields together under the audio lock."""
         with self._lock:
@@ -621,20 +617,10 @@ class ListenerState:
         with self._lock:
             return self._end_silence_ms
 
-    def set_end_silence_ms(self, value: int) -> int:
-        with self._lock:
-            self._end_silence_ms = tuning.end_silence_ms(value)
-            return self._end_silence_ms
-
     @property
     def realtime_end_silence_ms(self) -> int:
         """The pause that ends your turn in a real-time session (Auto has its own)."""
         with self._lock:
-            return self._realtime_end_silence_ms
-
-    def set_realtime_end_silence_ms(self, value: int) -> int:
-        with self._lock:
-            self._realtime_end_silence_ms = tuning.realtime_end_silence_ms(value)
             return self._realtime_end_silence_ms
 
     @property
@@ -643,20 +629,10 @@ class ListenerState:
         with self._lock:
             return list(self._keyterms)
 
-    def set_keyterms(self, values: object) -> list[str]:
-        with self._lock:
-            self._keyterms = tuning.keyterms(values)
-            return list(self._keyterms)
-
     @property
     def default_speed(self) -> float:
         """The speed a new conversation starts at; each keeps its own after."""
         with self._lock:
-            return self._default_speed
-
-    def set_default_speed(self, value: float) -> float:
-        with self._lock:
-            self._default_speed = tuning.default_speed(value)
             return self._default_speed
 
     def set_diagnostic_checks(self, checks: dict | None) -> None:
@@ -681,19 +657,9 @@ class ListenerState:
         with self._lock:
             return self._mic_sensitivity
 
-    def set_mic_sensitivity(self, value: int) -> int:
-        with self._lock:
-            self._mic_sensitivity = tuning.mic_sensitivity(value)
-            return self._mic_sensitivity
-
     @property
     def smart_turn(self) -> float:
         with self._lock:
-            return self._smart_turn
-
-    def set_smart_turn(self, value: float) -> float:
-        with self._lock:
-            self._smart_turn = tuning.smart_turn(value)
             return self._smart_turn
 
     @property
@@ -728,12 +694,6 @@ class ListenerState:
     @property
     def detection_mode(self) -> str:
         with self._lock:
-            return self._detection_mode
-
-    def set_detection_mode(self, mode: str) -> str:
-        with self._lock:
-            if mode in ("auto", "ptt"):
-                self._detection_mode = mode
             return self._detection_mode
 
     @property
@@ -1568,12 +1528,6 @@ class ListenerState:
     @property
     def realtime_delivery(self) -> str:
         with self._lock:
-            return self._realtime_delivery
-
-    def set_realtime_delivery(self, mode: str) -> str:
-        with self._lock:
-            if mode in REALTIME_DELIVERY_MODES:
-                self._realtime_delivery = mode
             return self._realtime_delivery
 
     def agent_muted(self, agent: str | None) -> bool:

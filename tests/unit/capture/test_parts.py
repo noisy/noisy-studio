@@ -187,7 +187,7 @@ def test_only_the_open_parts_stream_can_close_it_at_a_turn_end(replay, signallin
         replay.provider.open_stream.call_args_list[signalling_part - 1].kwargs["on_turn_end"]()
 
     early, late = (turn_end_from_part, None) if before_split else (None, turn_end_from_part)
-    steps = [lambda s: s.set_smart_turn(0.5), signal(32), early, silence(12), signal(5, seed=2),
+    steps = [lambda s: s.apply_tuning({"smart_turn": 0.5}), signal(32), early, silence(12), signal(5, seed=2),
              late, silence(15), signal(5, seed=3), silence(75)]
     state = replay.run(*filter(lambda step: step is not None, steps), mode="live", config=PAUSED_PARTS)
 
