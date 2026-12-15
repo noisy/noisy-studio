@@ -79,3 +79,7 @@ export const CharacterPending = story('settings-pending');
 export const CharacterRefused = story('settings-failed');
 export const AudioPending = story('settings-pending');
 export const AudioRefused = story('settings-failed');
+
+// Replay any agent bubble, then use its transport controls.
+export const ReplayPending = story('settings-pending');
+export const ReplayRefused = story('settings-failed');

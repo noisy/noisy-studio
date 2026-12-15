@@ -103,11 +103,14 @@ export async function reorderAgents(names:string[]) { names.forEach((name,i)=>{s
 export async function setPtt(held:boolean) { status.ptt_held=held; status.recording=held; }
 export async function cancelTranscript(id:number) { messages=messages.filter(m=>m.id!==id); }
 export async function sendConversationMessage(agent:string, text:string) { const now=Date.now()/1000, id=Math.max(0,...messages.map(m=>m.id))+1; messages.push({id,role:'user',text,status:'delivered to Codex',detail:'Typed',cost_usd:0,agent,started_at:now,updated_at:now,committed_at:now}); return {utterance_id:id}; }
-export async function speakText(_text:string,id:number) { status.playing_utterance_id=id; status.claude_speaking=true; status.speaking_agents=['codex']; }
+export async function speakText(_text:string,id:number) { await checkStorage(); status.playing_utterance_id=id; status.claude_speaking=true; status.speaking_agents=['codex']; }
 export async function stopPlayback() { status.playing_utterance_id=0; status.claude_speaking=false; status.speaking_agents=[]; }
 export const interruptPlayback=stopPlayback;
-let paused=false;
-export async function togglePlaybackPause() { paused=!paused; return {paused}; }
+export async function togglePlaybackPause() {
+  await checkStorage();
+  status.playback_paused = !status.playback_paused;
+  return {paused: status.playback_paused};
+}
 export async function skipUnheard() { const parked=messages.filter(m=>m.status==='unheard'); parked.forEach(m=>m.status='skipped — dismissed by you'); return {skipped:parked.length}; }
 export async function summarizeUnheard() { const parked=messages.filter(m=>m.status==='unheard'); parked.forEach(m=>m.status='skipped — summarized for you'); return {summarized:parked.length}; }
 export async function scheduleShutdown(seconds=300) { status.shutdown_at=Date.now()/1000+seconds; return {shutdown_at:status.shutdown_at}; }

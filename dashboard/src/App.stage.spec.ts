@@ -104,3 +104,15 @@ it("previews mute on the header while offline without sending a command", async 
   expect(intents.labels.value).toEqual(["Agent audio"]);
   wrapper.unmount();
 });
+
+it("renders an externally paused clip from the snapshot", async () => {
+  const status = ref({ ...await getStatus(), playing_utterance_id: 4, playback_paused: true });
+  daemon.status = status;
+  const wrapper = shallowMount(App, MOUNT);
+  const log = wrapper.getComponent({ name: "ConversationLog" });
+  expect(log.props("playbackPaused")).toBe(true);
+  status.value.playback_paused = false;
+  await wrapper.vm.$nextTick();
+  expect(log.props("playbackPaused")).toBe(false);
+  wrapper.unmount();
+});

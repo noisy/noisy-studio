@@ -7,7 +7,7 @@ type Intent = {
   key: string;
   group?: string;
   onFailure?: (detail: string) => void;
-  send: () => Promise<unknown>;
+  send: (check: () => void) => Promise<unknown>;
   preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
   // Commands without a durable snapshot field (e.g. queueing speech) have
   // only the command acknowledgement. Never infer playback from acceptance.
@@ -101,7 +101,9 @@ export function createIntents(
     }
     async function send() {
       try {
-        await intent.send();
+        await intent.send(() => {
+          if (done || offline.value) throw new Error(done ? TIMEOUT : OFFLINE);
+        });
         if (done) return;
         if (!intent.confirms || pending.get(key) !== entry) return settle();
         entry!.cancelWait = () => clearTimeout(timer);

@@ -2,10 +2,9 @@
 import "./styles/dashboard.css";
 import { usePushToTalk } from "./composables/usePushToTalk";
 import { provide, computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission } from "./api/client";
+import { getDevices, runDiagnostics, saveApiKey, type DiagnosticChecks, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission } from "./api/client";
 import type { InputDevice } from "./types";
-import { replaySpeechText } from "./components/bubbleStatus";
-import type { Character, Utterance } from "./types";
+import { usePlayback } from "./composables/usePlayback";
 import ActivityLine from "./components/ActivityLine.vue";
 import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
@@ -95,23 +94,11 @@ const props = withDefaults(defineProps<{ instancePort?: string }>(), {
 const isDevInstance = computed(() => props.instancePort !== "" && props.instancePort !== "9765");
 
 const swallow = () => {};
-// The button toggles: playing this very bubble → stop it (the queue moves
-// on by itself); otherwise queue a replay that outranks current playback.
-const replay = (utterance: Utterance) => {
-  if (status.value?.playing_utterance_id === utterance.id) {
-    stopPlayback().catch(swallow);
-    return;
-  }
-  speakText(
-    replaySpeechText(utterance.text), utterance.id, viewedAgent.value ?? undefined,
-  ).catch(swallow);
-};
-const cancel = (utterance: Utterance) => cancelTranscript(utterance.id).catch(swallow);
-
+const { replay, cancel, pausePlayback, skipPlayback } = usePlayback(intents, viewedAgent);
 const { changeAudio, pickListeningMode, setHotkey, pickMic, toggleMute, toggleVoiceMute, toggleAgentMute } =
   useAudioSettings(cuesEnabled, intents);
 const realtime = useRealtimeFront(status, viewedAgent);
-const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent);
+const { unheard, catchUp, skipAll, summarize, canSummarize } = useUnheardBacklog(status, utterances, viewedAgent, intents);
 
 const { startPtt, stopPtt } = usePushToTalk(status, taskReviewOpen);
 
@@ -219,24 +206,6 @@ onMounted(loadDevices);
 watch(showSettings, (open) => { if (open) loadDevices(); });
 useTabStatus(status);
 const speakers = computed(() => speakingAgents(status.value));
-const playbackPaused = ref(false);
-const pausePlayback = async () => {
-  try { playbackPaused.value = (await togglePlaybackPause()).paused; }
-  catch { /* daemon unreachable */ }
-};
-// A new clip means the pause belonged to the previous one - reset, or the
-// playing bubble would show a resume icon for audio that is running.
-watch(
-  () => status.value?.playing_utterance_id ?? 0,
-  () => {
-    playbackPaused.value = false;
-  },
-);
-
-const skipPlayback = () => {
-  playbackPaused.value = false;
-  interruptPlayback().catch(swallow);
-};
 // Ticking countdown for the shutdown banner (0.5 s poll keeps it honest).
 const nowTick = ref(Date.now());
 const shutdownTimer = setInterval(() => (nowTick.value = Date.now()), 500);
@@ -445,7 +414,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
                 :speaker-colors="status?.speaker_colors ?? {}"
                 :speaker-labels="status?.speaker_labels ?? {}"
                 :playing-id="status?.playing_utterance_id ?? 0"
-                :playback-paused="playbackPaused"
+                :playback-paused="!!status?.playback_paused"
                 :activity="status?.activity?.[viewedAgent ?? ''] ?? null"
                 @replay="replay"
                 @cancel="cancel"

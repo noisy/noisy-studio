@@ -231,20 +231,21 @@ export function sendConversationMessage(agent: string, text: string): Promise<{ 
 }
 
 /** Recall a transcript that still waits in the queue (AWAITING CLAUDE). */
-export function cancelTranscript(utteranceId: number): Promise<void> {
-  return post("/cancel", { utterance_id: utteranceId });
+export async function cancelTranscript(utteranceId: number): Promise<void> {
+  const result = await postJson<{ cancelled: boolean }>("/cancel", { utterance_id: utteranceId });
+  if (!result.cancelled) throw new Error("This transcript can no longer be recalled.");
 }
 
 /** Replay a spoken message: no new card in the log, the user's click
  * outranks whatever is playing, and source_id ties the playback back to
  * the original bubble (so it can offer STOP while playing). */
-export function speakText(
+export async function speakText(
   text: string,
   sourceId: number,
   agent?: string,
   options?: { interrupt?: boolean },
 ): Promise<void> {
-  return post("/speak", {
+  const result = await postJson<{ skipped?: boolean }>("/speak", {
     text,
     wait: false,
     card: false,
@@ -254,11 +255,7 @@ export function speakText(
     source_id: sourceId,
     ...(agent ? { agent } : {}),
   });
-}
-
-/** Stop whatever is on the speakers; queued speech continues on its own. */
-export function stopPlayback(): Promise<void> {
-  return post("/interrupt", {});
+  if (result.skipped) throw new Error("This message is already queued or playing.");
 }
 
 /** Voice-provider switching (issues #36/#37): the catalog describes every

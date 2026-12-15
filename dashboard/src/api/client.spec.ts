@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getCharacter, getStatus, getUtterances, setMode, setMuted } from "./client";
+import { cancelTranscript, speakText, getCharacter, getStatus, getUtterances, setMode, setMuted } from "./client";
 
 function stubFetch(json: unknown) {
   const mock = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(json) });
@@ -52,4 +52,11 @@ describe("api client", () => {
 
     await expect(setMode("live")).rejects.toMatchObject({ status: 500, message: expect.stringContaining("HTTP 500") });
   });
+});
+
+it("recognizes refused recall and duplicate replay in successful responses", async () => {
+  stubFetch({ cancelled: false });
+  await expect(cancelTranscript(1)).rejects.toThrow("no longer be recalled");
+  stubFetch({ skipped: true });
+  await expect(speakText("message", 2)).rejects.toThrow("already queued");
 });

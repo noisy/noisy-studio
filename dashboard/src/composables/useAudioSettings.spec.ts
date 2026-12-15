@@ -8,7 +8,7 @@ vi.mock("../api/client", () => ({
   setSettings: vi.fn(async () => ({})), setMode: vi.fn(async () => {}), setListeningMode: vi.fn(async () => {}),
 }));
 beforeEach(() => vi.clearAllMocks());
-const route = { status: computed(() => null), run: async ({send}: {send: () => Promise<unknown>}) => { await send(); return true; } };
+const route = { status: computed(() => null), run: async ({send}: {send: (check: () => void) => Promise<unknown>}) => { await send(vi.fn()); return true; } };
 const commands = (report: ReturnType<typeof vi.fn>) => createIntents(ref(null), ref(false), report, vi.fn());
 
 it.each([
