@@ -27,6 +27,12 @@ export const messagePartStates = {
     user(2, { ...continuing, text: firstWords, detail: '170.0s audio', committed_at: 1172 }),
     user(3, { message_id: 2, part: 2, status: 'transcribing (live)…', text: lastWords.slice(0, 40) }),
   ],
+  /** The last part is out of the mic but still transcribed: no stack yet. */
+  FinalPartTranscribing: [
+    reply,
+    user(2, { ...continuing, text: firstWords, detail: '170.0s audio', committed_at: 1172 }),
+    user(3, { message_id: 2, part: 2, final: true, status: 'transcribing (Replay)…', text: '' }),
+  ],
   /** Finished: both parts stacked under one header at the last part's place. */
   Stacked: [
     reply,

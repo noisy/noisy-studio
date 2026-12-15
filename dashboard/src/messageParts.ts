@@ -1,10 +1,12 @@
 /** A long voice message handed out in parts (#38): how its cards read.
 
 While the user is still talking, each part is its own card, the earlier
-ones marked "continues…". Once the message is finished - one of its parts
-is final, even a scratched one - its parts stack under ONE header at the
-last part's place, where the whole message entered the conversation.
+ones marked "continues…". Once the message is finished - its final part,
+even a scratched one, is out of recording and transcription - its parts
+stack under ONE header at the last part's place, where the whole message
+entered the conversation.
 A message in one part has no part fields and is untouched here. */
+import { statusToState } from "./machines/chat";
 import type { Utterance } from "./types";
 
 /** The tag a single part's card wears: "Part 1 · continues…", "Part 2". */
@@ -27,7 +29,8 @@ export interface PartStacks {
  * @param shown the cards the feed renders outside the composer.
  */
 export function partStacks(all: Utterance[], shown: Utterance[]): PartStacks {
-  const finished = new Set(all.filter((u) => u.part && u.final === true).map((u) => u.message_id));
+  const settled = (u: Utterance) => !["recording", "transcribing"].includes(statusToState("user", u) ?? "");
+  const finished = new Set(all.filter((u) => u.part && u.final === true && settled(u)).map((u) => u.message_id));
   const groups = new Map<number, Utterance[]>();
   for (const u of shown) {
     if (u.role !== "user" || !u.part || u.message_id === undefined || !finished.has(u.message_id)) continue;

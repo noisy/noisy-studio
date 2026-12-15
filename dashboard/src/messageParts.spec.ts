@@ -23,6 +23,12 @@ describe("partStacks", () => {
     expect(partStacks(Continues, users(Continues))).toEqual({ stacks: new Map(), folded: new Set() });
   });
 
+  it("waits for the final part to be transcribed before stacking", () => {
+    const { FinalPartTranscribing } = messagePartStates;
+
+    expect(partStacks(FinalPartTranscribing, users(FinalPartTranscribing).filter((u) => u.part === 1)).stacks.size).toBe(0);
+  });
+
   it("stacks a finished message at its last part, in part order", () => {
     const { Stacked } = messagePartStates;
     const { stacks, folded } = partStacks(Stacked, [...users(Stacked)].reverse());

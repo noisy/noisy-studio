@@ -250,6 +250,12 @@ describe("a long message in parts (#38)", () => {
     expect(wrapper.find(".feed .msg.accent-amber .st").text()).toBe("◌ TRANSCRIBING");
   });
 
+  it("keeps part 1 on its own, still continuing, while the final part is transcribed", () => {
+    const wrapper = mount(ConversationLog, { props: { utterances: messagePartStates.FinalPartTranscribing } });
+
+    expect([tags(wrapper), wrapper.findAll(".partname")]).toEqual([["Part 1 · continues…", "Part 2"], []]);
+  });
+
   it("stacks a finished message's parts under one header", () => {
     const wrapper = mount(ConversationLog, { props: { utterances: messagePartStates.Stacked } });
     const you = wrapper.findAll(".msg.accent-amber");

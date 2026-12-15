@@ -151,5 +151,6 @@ export const AwaitingAgentCard: StoryObj<typeof ConversationLog> = { args: { utt
 import { messagePartStates } from '../storybook/messagePartStates';
 export const LongMessagePartInProgress: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.PartInProgress } };
 export const LongMessageContinues: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.Continues } };
+export const LongMessageFinalPartTranscribing: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.FinalPartTranscribing } };
 export const LongMessageStacked: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.Stacked } };
 export const LongMessageLastPartScratched: StoryObj<typeof ConversationLog> = { ...Feed, args: { utterances: messagePartStates.LastPartScratched } };
