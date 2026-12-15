@@ -13,6 +13,8 @@ Protocol v2 (requested with ``/state?v=2``):
   diffed key by key, anything else is replaced whole), ``utterances``
   (``{"remove": [ids], "upsert": [items]}`` or ``{"replace": [...]}``) and
   ``events`` (new log entries). A client that sees a seq gap reconnects.
+  A lagging client can also receive a new snapshot to reset its baseline.
+  As on reconnect, this includes only events still in the daemon's log.
 
 Protocol v1 (no ``v``): a full snapshot on every change, as before, so a
 dashboard bundle older than the daemon keeps working.
@@ -26,6 +28,7 @@ import json
 import os
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -35,6 +38,7 @@ STATE_PATH = "/state"   # same port, this path: the pushed state stream (#73)
 STATE_PROTOCOL_VERSION = 2
 LEGACY_PROTOCOL_VERSION = 1
 STATE_PUSH_INTERVAL_SECONDS = 0.1
+MAX_PENDING_UPDATES = 8
 # Fields that change on every tick by nature (clocks, meter levels). A change
 # in ONLY these is not "something happened"; they ride along with real
 # changes and otherwise refresh at this relaxed cadence.
@@ -112,27 +116,62 @@ class StateBroadcaster:
         self._event_seq = 0
         self._seq = 0
         self._volatile_sent_at = 0.0
+        self._refresh_errors = 0
+        self._last_success_at: float | None = None
 
-    def attach(self, ws, version: int) -> bool:
-        """Bring the shared state up to date, then hand the newcomer all of
-        it. False when the socket died before it got its snapshot."""
+    def health(self) -> dict:
+        """Reader diagnostics stay out of /status to avoid triggering their own patches."""
         with self._lock:
-            self._refresh()
+            return {"clients": len(self._clients), "refresh_errors": self._refresh_errors,
+                    "last_success_at": self._last_success_at}
+
+    def attach(self, client, version: int) -> bool:
+        """Bring the shared state up to date, then hand the newcomer all of
+        it. Clients must accept messages without waiting for network I/O."""
+        with self._lock:
             try:
-                ws.send(json.dumps(self._full_message(version, with_events=True)))
+                self._refresh()
+                initial = json.dumps(self._full_message(version, with_events=True))
+            except Exception:
+                self._refresh_errors += 1
+                return False
+            self._last_success_at = time.time()
+            try:
+                client.offer(initial)
             except Exception:
                 return False
-            self._clients[ws] = version
+            self._clients[client] = version
             return True
 
-    def detach(self, ws) -> None:
+    def detach(self, client) -> None:
         with self._lock:
-            self._clients.pop(ws, None)
+            self._clients.pop(client, None)
+
+    def resync(self, client: _Outbox) -> bool:
+        # The snapshot and the next patch must agree on their sequence.
+        # Only build this once the stalled writer is ready to send again.
+        with self._lock:
+            version = self._clients.get(client)
+            if version is None:
+                return False
+            try:
+                snapshot = json.dumps(self._full_message(version, with_events=True))
+            except Exception:
+                self._refresh_errors += 1
+                return False
+            client.replace(snapshot)
+            return True
 
     def tick(self) -> None:
         with self._lock:
-            if self._clients:
+            if not self._clients:
+                return
+            try:
                 self._refresh()
+            except Exception:  # retry on the next tick without advancing the baseline
+                self._refresh_errors += 1
+            else:
+                self._last_success_at = time.time()
 
     @property
     def client_count(self) -> int:
@@ -153,17 +192,24 @@ class StateBroadcaster:
         volatile_due = now - self._volatile_sent_at >= STATE_VOLATILE_INTERVAL_SECONDS
         if not (meaningful or utterance_patch or events or (ops and volatile_due)):
             return  # nothing worth a message; the base keeps the old clocks
-        self._adopt(status, utterances, events)
-        self._volatile_sent_at = now
-        self._seq += 1
-        patch: dict[str, Any] = {"type": "patch", "v": STATE_PROTOCOL_VERSION, "seq": self._seq}
+        patch: dict[str, Any] = {"type": "patch", "v": STATE_PROTOCOL_VERSION, "seq": self._seq + 1}
         if ops:
             patch["status"] = ops
         if utterance_patch:
             patch["utterances"] = utterance_patch
         if events:
             patch["events"] = events
-        self._broadcast(patch)
+        # Encode every required version before committing. A serialization
+        # failure must not consume events, advance seq or update half the clients.
+        encoded = {
+            version: json.dumps(patch if version >= STATE_PROTOCOL_VERSION else
+                                {"type": "snapshot", "status": status, "utterances": utterances})
+            for version in set(self._clients.values())
+        }
+        self._adopt(status, utterances, events)
+        self._volatile_sent_at = now
+        self._seq += 1
+        self._broadcast(encoded)
 
     def _adopt(self, status: dict, utterances: list[dict], events: list[dict]) -> None:
         self._status, self._utterances = status, utterances
@@ -182,16 +228,66 @@ class StateBroadcaster:
                                      if e.get("seq", 0) <= self._event_seq]
         return message
 
-    def _broadcast(self, patch: dict) -> None:
-        encoded: dict[int, str] = {}  # serialize once per protocol version
-        for ws, version in list(self._clients.items()):
-            if version not in encoded:
-                message = patch if version >= STATE_PROTOCOL_VERSION else self._full_message(version)
-                encoded[version] = json.dumps(message)
+    def _broadcast(self, encoded: dict[int, str]) -> None:
+        for client, version in list(self._clients.items()):
             try:
-                ws.send(encoded[version])
+                client.offer(encoded[version])
             except Exception:  # the dashboard went away mid-send
-                self._clients.pop(ws, None)
+                self._clients.pop(client, None)
+
+
+class _Outbox:
+    """One bounded queue per connection. Only its writer calls socket.send."""
+
+    def __init__(self, version: int):
+        self._legacy = version == LEGACY_PROTOCOL_VERSION
+        self._ready = threading.Condition()
+        self._pending: deque[str] = deque()
+        self._resync = False
+        self._closed = False
+
+    def offer(self, payload: str) -> None:
+        with self._ready:
+            if self._closed or self._resync:
+                return
+            if self._legacy:
+                self._pending.clear()  # every v1 message is already a snapshot
+            if len(self._pending) >= MAX_PENDING_UPDATES:
+                self._pending.clear()
+                self._resync = True
+            else:
+                self._pending.append(payload)
+            self._ready.notify()
+
+    def replace(self, snapshot: str) -> None:
+        with self._ready:
+            self._resync = False
+            self._pending.append(snapshot)
+
+    def close(self) -> None:
+        with self._ready:
+            self._closed = True
+            self._pending.clear()
+            self._ready.notify()
+
+    def write(self, ws, broadcaster: StateBroadcaster) -> None:
+        try:
+            while True:
+                with self._ready:
+                    self._ready.wait_for(lambda: self._pending or self._resync or self._closed)
+                    if self._closed:
+                        return
+                    payload = None if self._resync else self._pending.popleft()
+                # Never take the broadcaster lock or do I/O under the queue lock.
+                if payload is None:
+                    if not broadcaster.resync(self):
+                        break
+                else:
+                    ws.send(payload)
+        except Exception:  # peer disconnected during a send
+            pass
+        broadcaster.detach(self)
+        ws.close()
 
 
 class StateStream:
@@ -203,9 +299,12 @@ class StateStream:
         if version is None:
             ws.close(code=1008, reason='Only dashboard state updates are supported')
             return
-        if not self.broadcaster.attach(ws, version):
+        client = _Outbox(version)
+        if not self.broadcaster.attach(client, version):
             return
+        writer = threading.Thread(target=client.write, args=(ws, self.broadcaster), daemon=True, name="state-writer")
         try:
+            writer.start()
             while True:
                 # Client messages are heartbeats or nothing; a closed socket
                 # raises here and ends the connection.
@@ -213,15 +312,13 @@ class StateStream:
         except Exception:
             pass
         finally:
-            self.broadcaster.detach(ws)
+            client.close()
+            self.broadcaster.detach(client)
 
     def run_ticker(self) -> None:  # pragma: no cover — thread shell
         while True:
             time.sleep(STATE_PUSH_INTERVAL_SECONDS)
-            try:
-                self.broadcaster.tick()
-            except Exception:  # a broken builder must not kill the stream
-                continue
+            self.broadcaster.tick()
 
     def serve_forever(self, port: int) -> None:  # pragma: no cover — thread shell
         from websockets.sync.server import serve
