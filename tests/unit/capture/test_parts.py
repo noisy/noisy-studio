@@ -191,3 +191,15 @@ def test_only_the_open_parts_stream_can_close_it_at_a_turn_end(replay, signallin
     )
 
     assert [(u.get("message_id"), u.get("part"), u.get("final")) for u in state.utterances()] == cards
+
+
+def test_a_lost_earlier_part_leaves_a_note_in_its_place(replay):
+    replay.provider.transcribe.side_effect = [httpx.ReadTimeout("timed out"), "second half"]
+
+    state = replay.run(signal(30), silence(75), config=SHORT_PARTS)
+
+    assert [t.text for t in state.drain("agent1")] == [
+        "(part 1 of a longer message, continues) [Noisy Studio: this part could not be transcribed. "
+        "The rest of the message follows.]",
+        "(part 2, final) second half",
+    ]

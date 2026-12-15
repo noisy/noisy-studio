@@ -50,7 +50,10 @@ def awaits_final(texts: list[str]) -> bool:
     return False
 
 
-def closing_note(part: int, why: str) -> str:
-    """What the agent gets when a message's last part brought no words, so
-    it never waits for a final part that will not come."""
-    return f"{marker(part, True)} [Noisy Studio: {why}. The message ends with the parts before it.]"
+def lost_part_note(part: int, final: bool, why: str) -> str:
+    """What the agent gets in place of a part that brought no words: after
+    a lost last part it never waits for a final part that will not come,
+    and a lost earlier part does not vanish without a word."""
+    if final:
+        return f"{marker(part, True)} [Noisy Studio: {why}. The message ends with the parts before it.]"
+    return f"{marker(part, False)} [Noisy Studio: {why}. The rest of the message follows.]"
