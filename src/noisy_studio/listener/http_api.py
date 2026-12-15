@@ -573,6 +573,7 @@ def status_payload(state: ListenerState) -> dict:
     from noisy_studio import providers as _providers
     from noisy_studio.providers import selection
 
+    hotkeys, dictation = _hotkeys_snapshot(state), _dictation_snapshot(state)
     return {
                             **state.turn_snapshot(),
                             **settings.status_fields(state),
@@ -608,10 +609,14 @@ def status_payload(state: ListenerState) -> dict:
                             # What is actually open right now; differs from
                             # input_device while the pick is unavailable (#41).
                             "active_input_device": state.active_input_device,
-                            "hotkeys": _hotkeys_snapshot(state),
+                            "hotkeys": hotkeys,
                             # Dictate anywhere: whether macOS lets us paste
                             # (Accessibility) and whether a session is on.
-                            "dictation": _dictation_snapshot(state),
+                            "dictation": dictation,
+                            # What only the user can fix, open until it works
+                            # again - the footer's status (attention.py).
+                            "attention": state.attention.codes(
+                                hotkeys, dictation, unreadable=bool(state.unreadable_hotkeys)),
                             "activity": state.activity,
                             "nudge_clocks": state.nudge_clocks(),
                             "diagnostic_checks": state.diagnostic_checks,

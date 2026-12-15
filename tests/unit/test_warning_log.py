@@ -110,7 +110,7 @@ def test_the_trail_is_capped_and_rotated(trail, monkeypatch, tmp_path):
 def test_writing_the_trail_never_raises(monkeypatch):
     monkeypatch.setattr(warning_log, "_get_logger", lambda: (_ for _ in ()).throw(OSError("disk full")))
 
-    assert warning_log.record("stt_error", "HTTP 500") == {}
+    assert warning_log.record("stt_error", "HTTP 500") == {"http_status": 500}
 
 
 # -- nothing private gets through --------------------------------------------

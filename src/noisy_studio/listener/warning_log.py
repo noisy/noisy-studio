@@ -173,8 +173,9 @@ def _violation(text: str) -> dict:
 
 def record(kind: str, text: str = "", *, error: BaseException | None = None,
            source: str | None = None, line: int | None = None) -> dict:
-    """Append one warning; returns the detail that was kept. Called inside an
+    """Append one warning; returns its detail, written or not. Called inside an
     `except` block it names the exception being handled by itself."""
+    detail: dict = {}
     try:
         if error is None:
             error = sys.exc_info()[1]
@@ -188,9 +189,9 @@ def record(kind: str, text: str = "", *, error: BaseException | None = None,
             "t": round(time.time(), 3), "version": DAEMON_VERSION, "kind": kind,
             "source": source or _calling_module(), "detail": detail,
         }))
-        return detail
     except Exception:  # noqa: BLE001 - the trail must never break what it watches
-        return {}
+        pass
+    return detail
 
 
 def record_report(body: object) -> tuple[dict, int]:

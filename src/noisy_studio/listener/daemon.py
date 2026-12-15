@@ -156,10 +156,12 @@ def _save_history(state: ListenerState, last_saved: str | None = "") -> str | No
             pending_temporary.write_text(json.dumps(snapshot["pending"]))
             pending_temporary.replace(PENDING_FILE)
         except OSError:
+            state.attention.open("history", "history_unsaved")
             if last_saved is not None:  # one warning per run of consecutive failures
                 state.add_event("history_save_error", "Could not save conversation history. Check available storage.")
                 _log("[history] could not save conversation history")
             return None
+        state.attention.resolve("history")
         return encoded
 
 
@@ -169,6 +171,7 @@ def _history_saver(state: ListenerState) -> None:
     while True:
         timer.wait(HISTORY_SAVE_SECONDS)
         last_saved = _save_history(state, last_saved)
+        settings.retry_unsaved(state, SETTINGS_FILE)
 
 
 def _snooze_waker(state: ListenerState) -> None:
@@ -268,6 +271,7 @@ def _open_selected_input_stream(
             input_stream.close()
         if not selected:
             _log(f"[mic] no native microphone available ({error}) — will retry")
+            state.attention.open("microphone", "no_microphone")
             state.add_event("mic_error", "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
             return None, ""
         _log(f"[mic] cannot open '{selected}': {error} — using system default for now, will retry")
@@ -600,6 +604,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                     active_input, active_device = result
                 else:
                     active_input, active_device = None, ""
+                    state.attention.open("microphone", "microphone_stuck")
                     state.add_event(
                         "mic_error",
                         "The audio system is not responding; Noisy Studio keeps retrying. "
@@ -623,11 +628,14 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                         # pick. Every reopen also retries the pick, so one
                         # branch covers both, backing off while nothing works.
                         stall_streak += 1
+                        if active_input is not None and stall_streak > 1:  # one reopen often cures it
+                            state.attention.open("microphone", "microphone_stuck")
                         reason = "no audio frames (stream stalled)" if active_input is not None else "no input stream"
                         suffix = f", attempt {stall_streak}" if stall_streak > 1 else ""
                         reopen_input(f"{reason}{suffix}", kind="mic_error")
                     continue
                 stall_streak = 0
+                state.attention.resolve("microphone")  # it delivers sound
                 now = time.monotonic()
                 if state.input_device != wanted_device:
                     reopen_input("microphone switched")
