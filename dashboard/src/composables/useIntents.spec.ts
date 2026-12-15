@@ -88,3 +88,12 @@ it("a superseded confirmation timer cannot resend a newer write", async () => {
   s.apply("it");
   expect(s.post.mock.calls).toEqual([["it"], ["pl"]]);
 });
+
+it("never hides an unrelated refusal during an automatic renewal", async () => {
+  const s = setup();
+  s.offline.value = true;
+  await s.run({ key: "stop", label: "Stop", policy: "refuse", send: vi.fn() });
+  s.apply("en");
+  await s.run({ key: "hold", label: "Hold", policy: "refuse", send: vi.fn() });
+  expect(s.failure.value).toContain("Stop");
+});

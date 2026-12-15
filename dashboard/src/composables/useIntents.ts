@@ -6,6 +6,8 @@ type Intent = {
   policy: "queue" | "refuse";
   key: string;
   group?: string;
+  // Rapid recipient switches supersede each other, but cannot replay offline.
+  replace?: boolean;
   onFailure?: (detail: string) => void;
   send: (check: () => void) => Promise<unknown>;
   preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
@@ -30,6 +32,7 @@ export function createIntents(
   const pending = shallowReactive(new Map<string, Entry>());
   const sending = new Set<string>();
   const failure = ref("");
+  let failedKey = "";
   const labels = computed(() => [...new Set([...pending.values()].map(e => e.intent.label))]);
   const status = computed(() => {
     let shown = replica.value;
@@ -43,6 +46,7 @@ export function createIntents(
     const storage = reason instanceof Error && "status" in reason && reason.status === 503 && intent.kind === "preference_error";
     const detail = typeof reason === "string" ? reason : intent.failure?.(reason)
       ?? (reason instanceof Error ? reason.message : "The voice service refused the request.");
+    failedKey = intent.key;
     failure.value = `${intent.label} · ${detail}`;
     intent.onFailure?.(detail);
     report(storage ? "settings_error" : intent.kind ?? "command_error", failure.value);
@@ -52,12 +56,12 @@ export function createIntents(
   // replaces the old one, including during an offline interval.
   function run(intent: Intent): Promise<boolean> {
     const { key } = intent;
-    failure.value = "";
+    if (failedKey === key) failure.value = "";
     if (offline.value && intent.policy === "refuse") {
       fail(intent, OFFLINE);
       return Promise.resolve(false);
     }
-    if (pending.has(key) && intent.policy === "refuse") {
+    if (pending.has(key) && intent.policy === "refuse" && !intent.replace) {
       fail(intent, "Already pending.");
       return Promise.resolve(false);
     }
@@ -71,11 +75,20 @@ export function createIntents(
   }
 
   function dispatch(key: string) {
-    const entry = pending.get(key);
-    if (!entry || entry.check || offline.value) return;
+    const current = pending.get(key);
+    if (!current || current.check) return;
+    const entry = current;
     const group = entry.intent.group ?? key;
     if (sending.has(group)) return;
     const { intent } = entry;
+    if (offline.value) {
+      if (intent.policy === "refuse") {
+        pending.delete(key);
+        fail(intent, OFFLINE);
+        entry.finish(false);
+      }
+      return;
+    }
     sending.add(group);
     let released = false;
     function release() {
@@ -87,6 +100,8 @@ export function createIntents(
       }
     }
     const before = replica.value;
+    let acknowledged = false;
+    let observed = false;
     let done = false;
     const timer = setTimeout(() => settle(TIMEOUT), intent.timeout ?? CONFIRM_MS);
     function settle(error?: unknown) {
@@ -97,22 +112,27 @@ export function createIntents(
       pending.delete(key);
       release();
       if (error !== undefined) fail(intent, error);
-      entry!.finish(error === undefined);
+      entry.finish(error === undefined);
     }
+    // A stream frame can win the race with HTTP. Remember a matching
+    // change even if another window changes the value again before the ACK.
+    const confirms = intent.confirms;
+    if (confirms) entry.check = () => {
+      const snapshot = replica.value;
+      if (snapshot && snapshot !== before && confirms(snapshot)) observed = true;
+      if (acknowledged && observed) settle();
+    };
     async function send() {
       try {
         await intent.send(() => {
           if (done || offline.value) throw new Error(done ? TIMEOUT : OFFLINE);
         });
         if (done) return;
-        if (!intent.confirms || pending.get(key) !== entry) return settle();
-        entry!.cancelWait = () => clearTimeout(timer);
-        entry!.check = () => {
-          const snapshot = replica.value;
-          if (snapshot && snapshot !== before && intent.confirms!(snapshot)) settle();
-        };
+        if (!entry.check || pending.get(key) !== entry) return settle();
+        acknowledged = true;
+        entry.cancelWait = () => clearTimeout(timer);
         release();
-        entry!.check();
+        entry.check();
         if (!done) reconcile(); // unchanged value on a quiet stream
       } catch (reason) {
         settle(reason ?? "The request failed.");

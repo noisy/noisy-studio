@@ -514,6 +514,20 @@ describe("voice recipient synchronization", () => {
     unmount();
   });
 
+  it("keeps a switch pending until the replica confirms the recipient", async () => {
+    const { state, unmount } = daemon(async name => name);
+    await flush();
+    state.selectAgent("agent-b");
+    await flush();
+    expect(state.viewedAgent.value).toBe("agent-b");
+    expect(state.status.value?.active_agent).toBe("agent-a");
+    expect(state.intents.labels.value).toEqual(["Switch conversation"]);
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(state.viewedAgent.value).toBe("agent-a");
+    expect(state.errors.value.at(-1)?.kind).toBe("tab_switch_failed");
+    unmount();
+  });
+
   it("serializes clicks and skips superseded requests", async () => {
     let finish!: () => void;
     const send = vi.fn((name: string) => new Promise<string>(resolve => { finish = () => resolve(name); }));

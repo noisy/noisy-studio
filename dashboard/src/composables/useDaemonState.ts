@@ -112,8 +112,6 @@ function createDaemonState(pollMs: number): SharedDaemonState {
    * follows the daemon; a click is an optimistic preview that holds only
    * until the daemon has answered, and status polled before that answer is
    * not allowed to overwrite it. */
-  let selecting = false;
-  let nextSelection: string | null = null;
   let readSequence = 0;
   let appliedThrough = 0;
   function invalidateReads() {
@@ -156,7 +154,7 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     intents.applied();
     auditTransitions(all);
     allUtterances.value = all;
-    showConversation(selecting ? viewedAgent.value : s.active_agent);
+    showConversation(intents.hasPrefix("selection") ? viewedAgent.value : s.active_agent);
     characters.apply(s);
   }
 
@@ -272,33 +270,26 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     }
   }
 
-  function selectAgent(name: string) {
-    nextSelection = name;
-    viewedAgent.value = name;
-    if (!selecting) void sendSelections();
-  }
-
-  async function sendSelections() {
-    selecting = true;
-    while (nextSelection !== null) {
-      const name = nextSelection;
-      nextSelection = null;
-      const switched = await intents.run({
-        key: "selection", label: "Switch conversation", policy: "refuse", timeout: 5500,
-        kind: "tab_switch_failed",
-        send: async () => {
-          const active = await setActiveAgent(name);
-          if (active !== name) throw new Error("The requested conversation is unavailable.");
-        },
-        failure: () => "Could not confirm the switch. Check the active conversation before speaking.",
-      });
+  async function selectAgent(name: string) {
+    if (!offline.value) showConversation(name);
+    const switched = await intents.run({
+      key: "selection", label: "Switch conversation", policy: "refuse", replace: true, timeout: 5500,
+      kind: "tab_switch_failed",
+      send: async () => {
+        const active = await setActiveAgent(name);
+        invalidateReads();
+        if (active !== name) throw new Error("The requested conversation is unavailable.");
+      },
+      confirms: s => s.active_agent === name,
+      failure: () => "Could not confirm the switch. Check the active conversation before speaking.",
+    });
+    if (intents.hasPrefix("selection")) return; // a newer click owns the preview
+    showConversation(replica.value?.active_agent ?? null);
+    if (!switched && !offline.value) {
+      // A lost reply can still have moved the mic on a quiet stream.
       invalidateReads();
-      if (nextSelection !== null) continue;
-      if (!switched) showConversation(replica.value?.active_agent ?? null);
-      // A quiet stream may have no further changes, even after a lost reply.
-      if (!offline.value) void tick(true);
+      void tick(true);
     }
-    selecting = false;
   }
 
   function subscribe() {

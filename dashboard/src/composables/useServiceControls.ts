@@ -16,7 +16,7 @@ export function useServiceControls(intents: Intents) {
   });
 
   function shutdown(action: "Restart" | "Postpone" | "Cancel restart") {
-    let deadline = 0;
+    let deadline = action === "Cancel restart" ? 0 : undefined;
     return intents.run({
       key: "shutdown", label: action, policy: "refuse",
       send: async () => {
