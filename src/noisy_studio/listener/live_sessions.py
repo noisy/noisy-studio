@@ -342,8 +342,6 @@ class LiveSessions:
             if not closing:
                 return
             state = self._require_state()
-            if failure is not None:
-                state.add_event("realtime_error", f"real-time session could not start: {failure}")
             for live in closing:
                 state.note_for_next_message(live.agent, SESSION_ENDED_NOTE_KEY, prompts.SESSION_ENDED_NOTE.format(
                     at=time.strftime("%H:%M"), reason=reason))
@@ -352,6 +350,8 @@ class LiveSessions:
                 audio = f"; {late} late audio callbacks (possible clicks)" if late else ""
                 state.add_event("realtime", f"real-time session {reason} ({live.agent}){audio}")
             self._publish_live_agents()
+            if failure is not None:  # last: a warning is written to disk, and the mic must not wait for it
+                state.add_event("realtime_error", f"real-time session could not start: {failure}")
 
         # Only the detached objects remain to close. A new session can start
         # while its predecessor is waiting for the provider to disconnect.

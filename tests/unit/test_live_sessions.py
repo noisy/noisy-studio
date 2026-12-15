@@ -240,9 +240,9 @@ def test_a_failed_connection_gives_the_mic_back_and_says_why(daemon):
 
     manager.start("mri")
 
-    assert wait_until(lambda: not manager.agents)
-    assert (state.realtime_agent, any("No xAI API key configured" in event["detail"] for event in state.events_since(0))) == (
-        "", True)
+    # The warning is the last step, so everything else is done once it shows.
+    assert wait_until(lambda: any("No xAI API key configured" in event["detail"] for event in state.events_since(0)))
+    assert (manager.agents, state.realtime_agent) == ([], "")
 
 
 def test_the_meter_reports_the_session_context_minutes_and_cost(daemon):
