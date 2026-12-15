@@ -18,7 +18,7 @@ from noisy_studio.harness import message_parts
 from noisy_studio.harness.provider import Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
-from noisy_studio.listener import tuning
+from noisy_studio.listener import tuning, warning_log
 from noisy_studio.listener.turn_machine import (
     ClipAction, MicState, agent_interrupt, mic_step, turn_state, uses_ptt,
     user_interrupt, user_turn_wait_seconds,
@@ -946,6 +946,8 @@ class ListenerState:
     def add_event(self, kind: str, detail: str = "") -> None:
         with self._lock:
             self._add_event_locked(kind, detail)
+        if warning_log.is_warning(kind):  # outside the lock: this writes to disk
+            warning_log.record(kind, detail)
 
     def _add_event_locked(self, kind: str, detail: str) -> None:
         self._event_seq += 1

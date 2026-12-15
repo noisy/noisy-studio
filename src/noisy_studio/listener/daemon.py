@@ -10,14 +10,13 @@ import signal
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import numpy as np
 import sounddevice as sd
 
 from noisy_studio.config_dir import CONFIG_DIR
-from noisy_studio.listener import settings, speech, unfinished_parts
+from noisy_studio.listener import settings, speech, unfinished_parts, warning_log
 from noisy_studio.listener.capture import NativeCapture
 from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
 import json
@@ -272,7 +271,7 @@ def _open_selected_input_stream(
             state.add_event("mic_error", "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
             return None, ""
         _log(f"[mic] cannot open '{selected}': {error} — using system default for now, will retry")
-        state.add_event("mic_error", f"cannot open '{selected}' — system default for now, retrying")
+        state.add_event("mic_error", f"cannot open the selected microphone '{selected}' — system default for now, retrying")
         stream, opened = _open_selected_input_stream(state, config, on_audio, wanted="")
         return stream, opened
     _log(f"[mic] listening on {selected or 'system default'}")
@@ -526,7 +525,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
     frames: StampedFrames[np.ndarray] = StampedFrames()
-    stt_executor = ThreadPoolExecutor(max_workers=1)
+    stt_executor = warning_log.WatchedExecutor(max_workers=1)
     capture = NativeCapture(
         state, config, stt_executor,
         # Capture is muted while the agent speaks, so the microphone does
@@ -680,6 +679,7 @@ def main() -> None:
             for i, d in enumerate(devices) if d["max_input_channels"] > 0
         ]))
         return
+    warning_log.watch_unhandled_exceptions()
     try:
         run()
     except sd.PortAudioError as error:

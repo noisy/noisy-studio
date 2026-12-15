@@ -140,4 +140,4 @@ def isolate(replay, monkeypatch, tmp_path):
     monkeypatch.setattr(daemon, "StampedFrames", lambda: replay.frames)
     monkeypatch.setattr(providers, "direction_ready", lambda direction: True)
     monkeypatch.setattr(providers, "active_stt", lambda: replay.provider)
-    monkeypatch.setattr(daemon, "ThreadPoolExecutor", Mock(return_value=replay.executor))
+    monkeypatch.setattr(daemon.warning_log, "WatchedExecutor", Mock(return_value=replay.executor))

@@ -19,7 +19,7 @@ from noisy_studio.harness import delivery_log, hook_gateway
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.providers.config import ConfigurationError, recovery_info
 from noisy_studio.listener import settings, stt_lab
-from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts
+from noisy_studio.listener import live_sessions, pricing, speech, unfinished_parts, warning_log
 from noisy_studio.listener.dashboard import DASHBOARD_HTML
 from noisy_studio.listener.identity import canonical_identity
 from noisy_studio.listener.state import ListenerState, voice_gender
@@ -1687,6 +1687,7 @@ class _HTTPServer(ThreadingHTTPServer):
         # 30-line traceback per hang-up buried the real logs.
         if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
             return
+        warning_log.record_unhandled(sys.exc_info()[1])
         super().handle_error(request, client_address)
 
 
