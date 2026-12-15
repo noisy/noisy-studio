@@ -85,6 +85,9 @@ SNOOZE_CHECK_SECONDS = 30.0
 # exit must finish inside that. Audio teardown alone can take ~6 s (a 1 s
 # speech join plus a 5 s device guard); the budget cuts it, never the save.
 EXIT_BUDGET_SECONDS = 4.0
+# A forced stop gets 2 s, about what the app already waits on quit for its
+# analytics flush. The save itself takes well under 0.3 s even at 50,000 cards.
+QUIT_EXIT_BUDGET_SECONDS = 2.0
 _EXIT_LOCK = threading.Lock()
 
 
@@ -392,10 +395,10 @@ def _parent_watchdog(state: ListenerState, parent: int) -> None:
     # parent named in the environment is gone.
     while _parent_alive(parent):
         time.sleep(2)
-    _log("[daemon] parent process gone - shutting down")
+    _attempt("logging the lost parent", lambda: _log("[daemon] parent process gone - shutting down"))
     state.schedule_shutdown(0)
     time.sleep(5)  # the shutdown watcher lets a recording finish; then hard stop
-    os._exit(0)
+    _exit_daemon(state, "hard stop: the parent is gone and the listener is still busy", QUIT_EXIT_BUDGET_SECONDS)
 
 
 def _shutdown_watcher(state: ListenerState) -> None:

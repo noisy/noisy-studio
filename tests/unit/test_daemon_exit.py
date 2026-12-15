@@ -113,7 +113,6 @@ def test_wedged_audio_teardown_cannot_hold_the_exit_past_its_budget(monkeypatch,
     assert (exited_while_wedged, exits, _restored_texts()) == (True, [0], ["Keep this reply"])
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#218: the watchdog's hard stop skips the save")
 def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(monkeypatch, history_file, exits, state):
     state.set_recording(True)
     monkeypatch.setattr(daemon, "_parent_alive", lambda _pid: False)
