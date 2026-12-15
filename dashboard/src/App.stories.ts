@@ -33,6 +33,7 @@ export const Error=story('error');
 // Change the microphone or turn detection to see a refused preference.
 export const SettingsFailed=story('settings-failed');
 // Click another conversation to see the failed switch and confirmed recipient.
+export const SwitchPending = story('switch-pending');
 export const SwitchFailed=story('switch-failed');
 export const Empty=story('empty');
 // The last tab was closed: the pane goes with it, no tab-less conversation (#101).

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import "./styles/dashboard.css";
 import { usePushToTalk } from "./composables/usePushToTalk";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setMuted, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission, setConversationHotkey } from "./api/client";
+import { provide, computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { cancelTranscript, getDevices, runDiagnostics, saveApiKey, setAgentMuted, setMuted, setVoiceMuted, speakText, stopPlayback, type DiagnosticChecks, togglePlaybackPause, interruptPlayback, scheduleShutdown, cancelShutdown, postponeShutdown, requestHotkeyPermission, requestDictationPermission } from "./api/client";
 import type { InputDevice } from "./types";
 import { replaySpeechText } from "./components/bubbleStatus";
 import type { Character, Utterance } from "./types";
@@ -53,24 +53,16 @@ import { useDaemonState } from "./composables/useDaemonState";
 import { useMicStream } from "./composables/useMicStream";
 import { useUnheardBacklog } from "./composables/useUnheardBacklog";
 
-const { status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
+import IntentTicker from "./components/IntentTicker.vue";
+import { intentKey } from "./composables/useIntents";
+const { intents, setTalkKey, status, utterances, allUtterances, utterancesFor, character, characterPending, characterError, changeCharacter, offline, viewedAgent, errors, clearErrors, reportError, selectAgent, dismissAgent, restoreAgent, snoozeAgent, reorderAgents } =
   useDaemonState();
+provide(intentKey, intents);
 
 // Live pulse, the list's Working section and what each agent is doing.
 const { thinking: thinkingAgents, activityText } = useAgentActivity(status);
 // Left column: the conversation list and machine-global controls.
 const leftColumn = useColumnWidth(LEFT_COLUMN_WIDTH);
-// Right-click a conversation -> its own talk key. The daemon refuses a chord
-// another action uses; the menu shows why. A chord another conversation had
-// moves here (the daemon says which), which the next /status shows.
-async function setTalkKey(name: string, chord: string): Promise<string | null> {
-  try {
-    const result = await setConversationHotkey(name, chord);
-    return result.problem && result.problem.kind !== "system" ? result.problem.detail : null;
-  } catch {
-    return "The voice service did not answer. Try again.";
-  }
-}
 // Each Tab N hotkey's armed chord (else the stored one), for the list rows.
 const tabKeys = computed(() => {
   const chords = { ...(status.value?.hotkeys?.stored ?? {}), ...(status.value?.hotkeys?.bindings ?? {}) };
@@ -275,6 +267,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
 </script>
 
 <template>
+  <IntentTicker :labels="intents.labels.value" :offline="offline" :failure="intents.failure.value" @dismiss="intents.failure.value = ''" />
   <TaskReviewPage v-if="reviewPage" :agent="reviewPage.agent" :task-id="reviewPage.taskId" :revision="reviewPage.revision" :status="status" :offline="offline" :utterances="allUtterances" @close="leaveReviewPage" @start-ptt="startPtt" @stop-ptt="stopPtt" />
   <template v-else>
 
@@ -516,7 +509,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
       <span v-if="lastError" class="lasterr" :title="`${lastError.detail} (${errors.length} error(s) this session)`">
         ⚠ {{ eventTime(lastError.ts) }} {{ lastError.kind.toUpperCase() }} · {{ lastError.detail }}
       </span>
-      <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors">Clear warnings</button>
+      <button v-if="lastError" type="button" title="Clear warnings in this dashboard; diagnostic logs are kept" @click="clearErrors(); intents.failure.value = ''">Clear warnings</button>
       <!-- Right edge order: version second-from-corner, system status in
            the corner itself. -->
       <ShowWidgetButton style="margin-left: auto" />

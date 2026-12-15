@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-failed' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -83,6 +83,7 @@ export async function keepRealtime(agent:string) { const s=status.realtime_sessi
 export async function forgetRealtimeContext(agent:string, id:string) { const s=status.realtime_sessions?.[agent]; if(s) s.context_parts=(s.context_parts ?? []).filter(part=>part.id!==id); }
 // Answers like the daemon: the conversation now active (TaskReview checks it).
 export async function setActiveAgent(name:string) {
+  if (scenario === 'switch-pending') await new Promise(resolve => setTimeout(resolve, 3000));
   if (scenario === 'switch-failed') throw new Error('Switch failed');
   status.active_agent=name; if(status.listening_mode) applyListeningMode(status.listening_mode); return status.active_agent; }
 export async function dismissAgent(name:string) { delete status.agents[name]; delete status.agent_labels[name]; }

@@ -1,6 +1,7 @@
 import { shallowMount } from '@vue/test-utils';
 import { ref } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createIntents } from "./composables/useIntents";
 import App from './App.vue';
 import StageLive from './components/StageLive.vue';
 import SettingsView from './components/SettingsView.vue';
@@ -12,12 +13,13 @@ let daemon: Record<string, unknown>;
 vi.mock('./composables/useDaemonState', () => ({ useDaemonState: () => daemon }));
 vi.mock('./composables/useMicStream', () => ({ useMicStream: () => ({ level: ref(0) }) }));
 vi.mock('./composables/useAudioCues', () => ({ useAudioCues: () => ({ prefs: ref({ cues:{} }), enabled: ref(false) }) }));
-vi.mock('./api/client', async () => ({ ...await vi.importActual('./api/client'), setPtt: vi.fn(async () => {}), getDevices: vi.fn(async () => []) }));
+vi.mock('./api/client', async () => ({ ...await vi.importActual('./api/client'), getTaskProgress: vi.fn(async () => ({threads:{}})), setPtt: vi.fn(async () => {}), getDevices: vi.fn(async () => []) }));
 beforeEach(async () => {
   vi.useFakeTimers();
   resetScenario('shutdown');
   const status = await getStatus();
   daemon = { status: ref(status), utterances: ref([]), allUtterances: ref(await getUtterances()), utterancesFor: ref('codex'), character: ref({ voice:'lux' }), characterPending: ref(false), characterError: ref(''), offline: ref(false), viewedAgent: ref('codex'), errors: ref([]), changeCharacter: vi.fn(), selectAgent: vi.fn(), dismissAgent: vi.fn(), restoreAgent: vi.fn(), snoozeAgent: vi.fn(), reorderAgents: vi.fn(), clearErrors: vi.fn() };
+  daemon.intents = createIntents(ref(status), daemon.offline as import("vue").Ref<boolean>, vi.fn(), vi.fn());
   vi.mocked(setPtt).mockClear();
   useSettingsNav().open.value = false; // one per window: each test is a fresh window
 });
@@ -73,5 +75,18 @@ it('binds both agent indicators to the actual speaker and clears them during pau
   await wrapper.vm.$nextTick();
   expect(tabs.props('speaking')).toEqual([]);
   expect(persona.props('speaking')).toBe(false);
+  wrapper.unmount();
+});
+
+it("keeps pending and refused commands visible over Stage", async () => {
+  const wrapper = shallowMount(App, MOUNT);
+  await enterStage(wrapper);
+  const intents = daemon.intents as ReturnType<typeof createIntents>;
+  intents.run({ policy: "refuse", label: "Restart", key: "restart", send: () => new Promise(() => {}) });
+  await wrapper.vm.$nextTick();
+  const ticker = wrapper.getComponent({ name: "IntentTicker" });
+  expect(ticker.props("labels")).toEqual(["Restart"]);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(ticker.props("failure")).toContain("Restart");
   wrapper.unmount();
 });

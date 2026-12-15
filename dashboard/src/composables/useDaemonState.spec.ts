@@ -561,3 +561,30 @@ describe("voice recipient synchronization", () => {
     unmount();
   });
 });
+
+it("probes a silent stream, keeps stale state, refuses close and replays only the last order", async () => {
+  let failing = false;
+  const posts: string[] = [];
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") posts.push(url + init.body);
+    if (failing) throw new Error("offline");
+    return jsonResponse({ ...STATUS, utterances: [], events: [], character: {} });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const { state, unmount } = mountComposable();
+  await flush();
+  FakeSocket.opened[0].deliver({ type: "snapshot", v: 2, seq: 1, status: STATUS, utterances: [] });
+  failing = true;
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(state.offline.value).toBe(true);
+  state.dismissAgent("agent-a");
+  expect(state.errors.value.at(-1)?.detail).toContain("offline");
+  expect(state.viewedAgent.value).toBe("agent-a");
+  state.reorderAgents(["agent-a", "agent-b"]);
+  state.reorderAgents(["agent-b", "agent-a"]);
+  expect(posts).toEqual([]);
+  failing = false;
+  await vi.advanceTimersByTimeAsync(400);
+  expect(posts).toEqual(['/reorder-agents{"order":["agent-b","agent-a"]}']);
+  unmount();
+});
