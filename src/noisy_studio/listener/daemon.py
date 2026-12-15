@@ -122,7 +122,9 @@ def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
     return bool(cut.utterance_id)
 
 
-def _load_history(state: ListenerState) -> None:
+def _load_history(state: ListenerState) -> set[int]:
+    """Restore the history and the waiting transcripts. Returns the long
+    messages the exit cut off mid-part, for _close_cut_off_messages (#38)."""
     items = None
     try:
         items = json.loads(HISTORY_FILE.read_text())
@@ -142,16 +144,25 @@ def _load_history(state: ListenerState) -> None:
                 _log(f"[history] restored {restored} waiting message(s) from the previous run")
     except (OSError, ValueError):
         pass
-    # Last, behind the restored transcripts: a long message the exit cut off
-    # before its final part would otherwise leave its agent waiting (#38).
-    if isinstance(items, (list, dict)):
-        try:
-            closed = unfinished_parts.close_interrupted(state, unfinished_parts.interrupted(items))
-        except Exception as error:  # noqa: BLE001 - an odd saved card must not stop the boot
-            _log(f"[history] could not close long messages cut off by the restart: {error!r}")
-            closed = 0
-        if closed:
-            _log(f"[history] {closed} long message(s) lost their last part in the restart; their agents were told")
+    try:
+        return unfinished_parts.interrupted(items) if isinstance(items, (list, dict)) else set()
+    except Exception as error:  # noqa: BLE001 - an odd saved card must not stop the boot
+        _log(f"[history] could not read long messages cut off by the restart: {error!r}")
+        return set()
+
+
+def _close_cut_off_messages(state: ListenerState, message_ids: set[int]) -> None:
+    """A long message the exit cut off before its final part would leave its
+    agent waiting (#38). Run after the providers started: their journals may
+    still bring that final part back, and the note goes behind everything
+    restored."""
+    try:
+        closed = unfinished_parts.close_interrupted(state, message_ids)
+    except Exception as error:  # noqa: BLE001 - an odd saved card must not stop the boot
+        _log(f"[history] could not close long messages cut off by the restart: {error!r}")
+        return
+    if closed:
+        _log(f"[history] {closed} long message(s) lost their last part in the restart; their agents were told")
 
 
 def _save_history(state: ListenerState, last_saved: str | None = "") -> str | None:
@@ -489,7 +500,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         pass
     saved = settings.restore(state, SETTINGS_FILE)
     migrate_audio_settings(state, saved)
-    _load_history(state)
+    cut_off = _load_history(state)
     threading.Thread(target=_history_saver, args=(state,), daemon=True).start()
     # Conversations (the harness-contract view of the tabs) persist across
     # restarts: keys, aliases, titles and order come back; every tab starts
@@ -509,6 +520,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     for item in state.snapshot_transcripts():
         state.submit_speech(Speech(item["utterance_id"], item["addressee"], item["text"], item["timestamp"]))
     state.conversations.providers.start(state.record_delivery, state.reserve_speech, lambda: state.recording, state.restore_delivery)
+    _close_cut_off_messages(state, cut_off)
     # Global PTT hotkeys (#25): armed only when a key is configured. The
     # listener hangs off the state so the /settings endpoint can rearm it.
     from noisy_studio.listener import hotkey as hotkey_mod

@@ -14,9 +14,9 @@ from noisy_studio.harness import message_parts
 from noisy_studio.listener.state import PENDING_MAX_AGE_SECONDS, ListenerState
 from noisy_studio.listener.utterance_status import stored_code
 
-# A part in these states at exit had not reached its agent yet. A queued one
-# ("ready") comes back with the waiting transcripts; the others are lost.
-_IN_FLIGHT = ("recording", "transcribing", "ready")
+# A part in these states at exit was lost with the process. A queued one
+# ("ready") is not: it comes back with the waiting transcripts.
+_IN_FLIGHT = ("recording", "transcribing")
 LOST_IN_RESTART = "this part was lost in a restart"
 RECALLED = "the user recalled this part"
 
@@ -36,29 +36,34 @@ def interrupted(saved: list | dict) -> set[int]:
 
 
 def close_interrupted(state: ListenerState, message_ids: set[int], now: float | None = None) -> int:
-    """After the history and the waiting transcripts are restored: end every
-    message in `message_ids` that has no final part on its way to the agent.
-    Its last card is marked final, so the dashboard stops showing
-    "continues…". A message older than any waiting transcript survives a
-    restart (a day) is settled without a note: an old message replayed into
-    a live turn does more harm than good. Returns how many notes were sent."""
+    """Once the history, the waiting transcripts and the providers' journals
+    are restored: end every message in `message_ids` whose final part is not
+    on its way to the agent. Its last card is marked final, so the dashboard
+    stops showing "continues…". The note goes only where an earlier part
+    reached the agent, and not for a message older than any waiting
+    transcript survives a restart (a day): replayed into a live turn, an old
+    message does more harm than good. Returns how many notes were sent."""
     now = time.time() if now is None else now
+    waiting = {item["utterance_id"] for item in state.snapshot_transcripts()}
     messages: dict[int, list[dict]] = {}
     for card in state.utterances():
         if card.get("role") == "user" and card.get("message_id") in message_ids and card.get("part"):
             messages.setdefault(card["message_id"], []).append(card)
     closed = 0
     for cards in messages.values():
-        # A final part restored to the queue still reaches its agent.
-        if any(card.get("final") is True and card.get("status_code") != "dropped" for card in cards):
+        # A final part that came back - restored, delivered, or in a journal -
+        # still reaches its agent; a journal's restore leaves its card dropped.
+        if any(card.get("final") is True and (card.get("status_code") != "dropped" or card["id"] in waiting)
+               for card in cards):
             continue
         last = max(cards, key=lambda card: card["part"])
         state.update_utterance(last["id"], final=True)
-        if now - float(last.get("started_at") or 0) > PENDING_MAX_AGE_SECONDS:
-            continue
         # The lost part's number; one past the last part if that one did arrive.
-        part = last["part"] if last.get("status_code") == "dropped" else last["part"] + 1
-        state.add_transcript(message_parts.lost_part_note(part, True, LOST_IN_RESTART),
+        lost = last["part"] if last.get("status_code") == "dropped" else last["part"] + 1
+        told = any(card["part"] < lost and card.get("status_code") not in ("dropped", "cancelled") for card in cards)
+        if not told or now - float(last.get("started_at") or 0) > PENDING_MAX_AGE_SECONDS:
+            continue
+        state.add_transcript(message_parts.lost_part_note(lost, True, LOST_IN_RESTART),
                              addressee=str(last.get("agent") or ""))
         closed += 1
     return closed
