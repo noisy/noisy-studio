@@ -496,9 +496,9 @@ def _render_ahead(state: ListenerState, card_id: int) -> None:
         if first:
             state.add_event("speak_ahead", f"not rendering ahead for '{agent or ''}': {reason}")
         return
-    text = card["text"]
-    # The options the dashboard's replay resolves (agent only, no speaker),
-    # so the replay's cache lookup hits this exact clip.
+    # The text and the options the dashboard's replay sends and resolves
+    # (agent only, no speaker), so its cache lookup hits this exact clip.
+    text = presynth.replay_text(card["text"])
     voice, language, speed = resolve_options(state, agent)
     try:
         provider = providers.active_tts()

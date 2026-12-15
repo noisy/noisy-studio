@@ -4,6 +4,7 @@ A fake TTS provider and a fake speaker: nothing here plays sound or calls a
 real provider.
 """
 
+import re
 import threading
 import time
 
@@ -96,8 +97,10 @@ def _drain(state):
 
 
 def _replay(state, card):
-    """The dashboard's replay: text, the card's id and its agent, no speaker."""
-    future = speech.submit(state, card["text"], agent=card["agent"], card=False, source_id=card["id"])
+    """The dashboard's replay: the card's id and its agent, no speaker, and the
+    text without a voice tag or outer quotes (replaySpeechText)."""
+    text = re.match(r'(?:\[[^\]]+\]\s*)?[„"]?([\s\S]*?)[”"]?\Z', card["text"]).group(1).strip()
+    future = speech.submit(state, text, agent=card["agent"], card=False, source_id=card["id"])
     future.result(timeout=5)
 
 
@@ -209,6 +212,16 @@ def test_a_streamed_clip_cut_short_is_rendered_for_catch_up(state, fake_tts, spe
         ["Cut in the middle."], ["Cut in the middle."], [b"audio:Cut in the middle."])
 
 
+def test_a_message_ending_in_a_quote_is_rendered_as_its_replay_will_ask_for_it(state, fake_tts, speakers):
+    state.set_agent_muted("a2", True)
+    card = _park(state, 'I called it "presynth"')
+    _drain(state)
+    state.set_agent_muted("a2", False)
+    _replay(state, card)
+
+    assert len(fake_tts.rendered) == 1
+
+
 def test_a_subagents_message_is_rendered_in_the_voice_its_replay_uses(state, fake_tts, speakers):
     state.set_agent_muted("a2", True)
     card = _park(state, "From the researcher.", speaker="researcher", voice_override="rex")
@@ -284,6 +297,22 @@ def test_coming_back_to_a_conversation_resumes_rendering_ahead(state, fake_tts, 
     _drain(state)
 
     assert [text for text in fake_tts.rendered if text != "Heard aloud."] == ["Welcome back."]
+
+
+@pytest.mark.parametrize("code", ["empty", "dropped"])
+def test_a_noise_the_microphone_picked_up_is_not_coming_back(state, fake_tts, speakers, code):
+    now = time.time()
+    state.speech.ahead.clock = lambda: now
+    _restore(state, [
+        _row(1, "claude", now - 25 * HOUR, "unheard — conversation muted", "unheard"),
+        _row(2, "user", now - HOUR, f"{code} — no speech", code),
+    ])
+    state.set_agent_muted("a2", True)
+
+    _park(state, "Still nobody.")
+    _drain(state)
+
+    assert fake_tts.rendered == []
 
 
 def test_a_thread_outgrowing_its_history_still_reaches_the_cutoff(state, fake_tts, speakers, monkeypatch):

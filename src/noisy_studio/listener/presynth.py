@@ -26,6 +26,7 @@ reaches it.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import deque
@@ -52,8 +53,21 @@ WAITING_CODES = ("unheard",)
 # not heard yet, so its clip is still needed.
 NOT_HEARD_CODES = (*WAITING_CODES, "queued", "holding", "synthesizing", "ready", "playing")
 SPOKEN_ROLES = ("claude", "daemon")
+# A user card with no words in it (yet): the microphone heard something, a
+# cough perhaps, which is not the owner speaking to the conversation.
+NO_WORDS_CODES = ("recording", "transcribing", "empty", "dropped")
+# What a replay strips from a card's text: a voice tag and outer quotes. The
+# same rule as replaySpeechText (dashboard) and message_actions.dart (mobile).
+REPLAY_TEXT = re.compile(r'(?:\[[^\]]+\]\s*)?[„"]?(.*?)[”"]?', re.DOTALL)
 # How often a waiting job checks again whether the pipeline has gone idle.
 IDLE_POLL_SECONDS = 0.2
+
+
+def replay_text(card_text: str) -> str:
+    """The text a replay of this card asks for; a clip of any other text
+    would miss the cache and be paid for again."""
+    match = REPLAY_TEXT.fullmatch(card_text)
+    return (match.group(1) if match else card_text).strip()
 
 
 def last_listened(rows: list[dict]) -> float:
@@ -62,11 +76,11 @@ def last_listened(rows: list[dict]) -> float:
     `rows` are the conversation's cards, which the history keeps across
     daemon restarts: a message of it that played is "played" (spoken aloud,
     replayed, or voiced by its real-time session); a user card is the owner
-    speaking or typing to it.
+    speaking or typing to it, unless no words came of it.
     """
     latest = 0.0
     for row in rows:
-        if row.get("role") == "user":
+        if row.get("role") == "user" and row.get("status_code") not in NO_WORDS_CODES:
             latest = max(latest, row.get("committed_at") or row.get("started_at") or 0.0)
         elif row.get("role") in SPOKEN_ROLES and row.get("status_code") == "played":
             latest = max(latest, row.get("updated_at") or 0.0)
