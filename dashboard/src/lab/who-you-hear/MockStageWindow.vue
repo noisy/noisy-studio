@@ -2,19 +2,22 @@
 // Lab/WhoYouHear, variant D (the hybrid): Focus | Stage | ADHD in the
 // header, A's "On stage" section on top of the list, C's badges in the
 // header. Opening a conversation moves the mic there, never onto the stage.
-// Local state only (model.ts), not wired into the app.
+// Local state only (model.ts), not wired into the app. E1-E4 pass a
+// `placement` (the members on the middle segment) and a `name` (names.ts).
 import { computed, ref } from "vue";
 import { projectHue } from "../../components/tabDetails";
 import MockPane from "./MockPane.vue";
 import MockRow from "./MockRow.vue";
+import MockSegmentHeader, { type Placement } from "./MockSegmentHeader.vue";
 import MockStageHeader from "./MockStageHeader.vue";
 import type { RowView } from "./rowView";
 import { CONVERSATIONS, PROJECTS, stageWorld } from "./fixtures";
 import { bringOnStage, heardBecause, hears, inLine, leaveStage, newMessage, nextClip, openConversation, setMode, type HeardBecause, type Mode } from "./model";
+import { STAGE, leaveTitle, type ModeName } from "./names";
 
 const props = withDefaults(
-  defineProps<{ width?: number; rail?: number; badges?: number; stage?: string[]; mode?: Mode; open?: string }>(),
-  { width: 880, rail: 268, badges: 5, stage: () => ["release", "limits"], mode: "stage", open: undefined },
+  defineProps<{ width?: number; rail?: number; badges?: number; stage?: string[]; mode?: Mode; open?: string; placement?: Placement; name?: ModeName }>(),
+  { width: 880, rail: 268, badges: 5, stage: () => ["release", "limits"], mode: "stage", open: undefined, placement: undefined, name: () => STAGE },
 );
 
 // Geometry: the AgentTabs GRID, so rows line up with the real list.
@@ -38,12 +41,12 @@ const pickMode = (mode: Mode) => { world.value = setMode(world.value, mode); };
 
 // The one status glyph: hand-mute > speaking > up next > parked count >
 // heard (Focus and Stage; in ADHD everyone is). Red only for a hand mute.
-const WHY: Record<Exclude<HeardBecause, null>, string> = {
-  mic: "You hear it: the mic is here, not on stage",
-  stage: "You hear it: on stage",
-  "mic+stage": "You hear it: on stage, and the mic is here",
+const WHY = computed<Record<Exclude<HeardBecause, null>, string>>(() => ({
+  mic: `You hear it: the mic is here, not ${props.name.on}`,
+  stage: `You hear it: ${props.name.on}`,
+  "mic+stage": `You hear it: ${props.name.on}, and the mic is here`,
   everyone: "You hear it: ADHD",
-};
+}));
 function glyph(id: string): RowView["glyph"] {
   const w = world.value;
   const parked = w.waiting[id] ?? 0;
@@ -52,8 +55,8 @@ function glyph(id: string): RowView["glyph"] {
   if (inLine(w, id)) return { kind: "next", title: `Up next · ${inLine(w, id)} in line` };
   if (parked) return { kind: "count", n: parked, title: `${parked} waiting for you` };
   const why = heardBecause(w, id);
-  if (why && why !== "everyone") return { kind: "heard", title: WHY[why] };
-  return { kind: "none", title: why ? WHY[why] : "Ready" };
+  if (why && why !== "everyone") return { kind: "heard", title: WHY.value[why] };
+  return { kind: "none", title: why ? WHY.value[why] : "Ready" };
 }
 
 function view(id: string, inStage: boolean): RowView {
@@ -69,8 +72,8 @@ function view(id: string, inStage: boolean): RowView {
     waited: (w.waiting[id] ?? 0) && !isMuted(id) && !hears(w, id) ? c.waited : "",
     leadToggle: null,
     actions: !stageable ? [] : inStage
-      ? [{ id: "leave", label: "Leave stage", title: id === w.mic ? "Off stage - still heard while the mic is here" : "Off stage - it waits again" }]
-      : [{ id: "bring", label: "Bring on stage", title: "Hear it too, wherever the mic is" }],
+      ? [{ id: "leave", label: props.name.remove, title: leaveTitle(props.name, id === w.mic) }]
+      : [{ id: "bring", label: props.name.add, title: "Hear it too, wherever the mic is" }],
     badge: inStage,
     draggable: stageable,
     talkHere: false,
@@ -123,13 +126,14 @@ const playingLine = computed(() => {
 <template>
   <div class="dwin" :style="{ ...gridVars, width: `${width}px`, '--railw': `${rail}px` }">
     <div class="dtop">
-      <MockStageHeader :world="world" :badges="badges" @mode="pickMode" @add="bring" @remove="leave" />
+      <MockSegmentHeader v-if="placement" :world="world" :placement="placement" :name="name" :slots="badges" @mode="pickMode" @add="bring" @remove="leave" />
+      <MockStageHeader v-else :world="world" :badges="badges" @mode="pickMode" @add="bring" @remove="leave" />
     </div>
 
     <div class="dbody">
       <nav class="dlist" aria-label="Conversations">
         <section
-          v-if="live" class="stage" :class="{ drop: dropOn === 'stage' }" aria-label="On stage"
+          v-if="live" class="stage" :class="{ drop: dropOn === 'stage' }" :aria-label="name.heading"
           @dragover="onDragOver($event, 'stage')" @dragleave="dropOn = null" @drop.prevent="onDrop('stage')"
         >
           <div class="head">
@@ -139,7 +143,7 @@ const playingLine = computed(() => {
                 <path d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
               </svg>
             </span>
-            <span>On stage</span>
+            <span>{{ name.heading }}</span>
             <span class="meta">{{ stageRows.length || '' }}</span>
           </div>
           <MockRow
@@ -169,7 +173,7 @@ const playingLine = computed(() => {
         </div>
       </nav>
 
-      <MockPane :world="world" :id="world.mic" @bring="bring(world.mic)" @leave="leave(world.mic)" />
+      <MockPane :world="world" :id="world.mic" :name="name" @bring="bring(world.mic)" @leave="leave(world.mic)" />
     </div>
 
     <div class="demo">

@@ -6,8 +6,9 @@ import { computed } from "vue";
 import { projectHue } from "../../components/tabDetails";
 import { CONVERSATIONS } from "./fixtures";
 import { heardBecause, type World } from "./model";
+import { STAGE, inSetLine, viaMicLine, type ModeName } from "./names";
 
-const props = defineProps<{ world: World; id: string }>();
+const props = withDefaults(defineProps<{ world: World; id: string; name?: ModeName }>(), { name: () => STAGE });
 const emit = defineEmits<{ bring: []; leave: [] }>();
 
 // Geometry: the stage line keeps its height in every mode (fixed-slot rule).
@@ -34,13 +35,13 @@ const line = computed(() => {
       <div class="stageline" :class="line ?? ''">
         <template v-if="line === 'offstage'">
           <span class="micmark" aria-hidden="true" />
-          <span class="why">Off stage · heard via the mic</span>
+          <span class="why">{{ viaMicLine(name) }}</span>
           <button type="button" class="join" title="Keep hearing it after the mic moves on" @click="emit('bring')">
             <svg class="spk" viewBox="0 0 14 14" aria-hidden="true">
               <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
               <path d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
             </svg>
-            Bring on stage
+            {{ name.add }}
           </button>
         </template>
         <template v-else-if="line === 'onstage'">
@@ -48,8 +49,8 @@ const line = computed(() => {
             <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
             <path d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
           </svg>
-          <span class="why">On stage</span>
-          <button type="button" class="unjoin" title="Hear it only while the mic is here" @click="emit('leave')">Leave stage</button>
+          <span class="why">{{ inSetLine(name) }}</span>
+          <button type="button" class="unjoin" title="Hear it only while the mic is here" @click="emit('leave')">{{ name.remove }}</button>
         </template>
         <template v-else-if="line === 'handmuted'">
           <svg class="spk red" viewBox="0 0 14 14" aria-hidden="true">
