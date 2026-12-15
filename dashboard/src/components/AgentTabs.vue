@@ -2,6 +2,7 @@
 import { foldedProjectSummary, groupAgents, moveProject, moveWithinProject, rowsKeptInFoldedProject, settledRows } from "./agentOrder";
 import type { SettledAgent, SettledAgents } from "../types";
 import { computed, onBeforeUnmount, ref } from "vue";
+import { agentIndicator, agentState, agentStatus, focusNote, type AgentState } from "../agentState";
 import { conversationLabel } from "../conversationLabel";
 import { chordLabel, projectHue, waitLabel } from "./tabDetails";
 import { useKeyCapture } from "../composables/useKeyCapture";
@@ -130,7 +131,7 @@ function toggleProject(project: string | null) {
   try { localStorage.setItem(FOLDED_PROJECTS_KEY, JSON.stringify([...folded])); } catch { /* session only */ }
 }
 
-interface Tab { name: string; label: string; online: boolean; settled: boolean; hidden: SettledAgent | null }
+interface Tab extends AgentState { name: string; label: string; indicator: ReturnType<typeof agentIndicator>; settled: boolean; hidden: SettledAgent | null }
 type Item =
   | { kind: "tab"; key: string; tab: Tab }
   | { kind: "project"; key: string; project: string | null; waiting: number; folded: boolean; waitingSince: number | null }
@@ -145,13 +146,13 @@ const groups = computed(() =>
     keepInSight: [props.viewed, props.active],
   }),
 );
-const tabOf = (name: string, settled: boolean, hidden: SettledAgent | null = null): Tab => ({
-  name,
-  label: conversationLabel(hidden?.label ?? props.meta?.[name]?.label ?? props.agents[name], name),
-  online: hidden ? !hidden.ended : props.meta?.[name]?.online ?? true,
-  settled,
-  hidden,
-});
+const tabOf = (name: string, settled: boolean, hidden: SettledAgent | null = null): Tab => {
+  const state = agentState(name, props, hidden ? !hidden.ended : props.meta?.[name]?.online, !!hidden);
+  return {
+    name, settled, hidden, ...state, indicator: agentIndicator(state),
+    label: conversationLabel(hidden?.label ?? props.meta?.[name]?.label ?? props.agents[name], name),
+  };
+};
 // Settled: the ended sessions and the settled conversations, newest first.
 const settled = computed(() => settledRows(groups.value.settled, props.meta ?? {}, props.settledAgents));
 // A daemon that knows no projects (legacy, or no repository at all) gets the
@@ -267,19 +268,8 @@ function rowAction(tab: Tab) {
   if (tab.settled) emit("restore", tab.name);
   else emit("settle", tab.name);
 }
-// Focus (2026-12-15): the row you hear is marked, the rest stay plain - a
-// quiet title and their amber count, never the red of a mute. Red stays
-// for the hand mute. An ended or settled row says that instead.
-const quiet = ({ name, online, hidden }: Tab) => online && !hidden && props.silenced.includes(name) && !props.muted.includes(name);
-const heardHere = (name: string) => name === props.heard && !props.muted.includes(name);
-const statusText = ({ name, online, hidden }: Tab) =>
-  hidden?.snoozed_until ? "Snoozed" : !online ? "Ended" : hidden ? "Settled" : props.muted.includes(name) ? "Muted"
-    : name === props.live ? `In background · real-time answers${props.closingLive.includes(name) ? " · closes soon" : ""}`
-    : props.parkedLive.includes(name) ? `Real-time parked${props.closingLive.includes(name) ? " · closes soon" : ""}`
-    : props.speaking.includes(name) ? "Speaking"
-    : props.thinking.includes(name) ? "Working" : "Ready";
-const focusNote = (tab: Tab) =>
-  heardHere(tab.name) ? "Focus: you hear it" : quiet(tab) ? "Focus is elsewhere: its messages wait" : "";
+const statusText = (tab: Tab) =>
+  tab.hidden?.snoozed_until ? "Snoozed" : tab.hidden && tab.online ? "Settled" : agentStatus(tab);
 // The hover actions cover the wait time, so the tooltip carries it.
 const rowTitle = (tab: Tab) => [
   tab.label, tab.name === props.active ? "Receiving your speech" : "", statusText(tab), focusNote(tab),
@@ -401,9 +391,9 @@ const capture = useKeyCapture((name, result) => {
         :class="{
           viewing: item.tab.name === viewed,
           mic: item.tab.name === active,
-          speaking: speaking.includes(item.tab.name),
+          speaking: item.tab.speaking,
           offline: !item.tab.online,
-          quiet: quiet(item.tab),
+          quiet: item.tab.quiet,
           dragging: item.tab.name === dragging,
           single: !secondLine(item.tab),
           multi: !!repoLines(item.tab),
@@ -431,26 +421,26 @@ const capture = useKeyCapture((name, result) => {
              dot read like a bullet point). The mic needs no glyph: it is
              the green edge. -->
         <span class="lead statusslot">
-          <template v-if="muted.includes(item.tab.name)">
-            <span v-if="(queued[item.tab.name] ?? 0) > 0" class="mutecount" :title="`Muted — ${queued[item.tab.name]} waiting`">{{ queued[item.tab.name] }}</span>
+          <template v-if="item.tab.indicator === 'muted'">
+            <span v-if="item.tab.waiting" class="mutecount" :title="`Muted — ${item.tab.waiting} waiting`">{{ item.tab.waiting }}</span>
             <svg v-else class="mutespk" viewBox="0 0 14 14" aria-label="muted">
               <path d="M2 5.2 L5 5.2 L8.2 2.6 L8.2 11.4 L5 8.8 L2 8.8 Z" fill="currentColor" />
               <line x1="10" y1="5" x2="13" y2="9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
               <line x1="13" y1="5" x2="10" y2="9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
             </svg>
           </template>
-          <svg v-else-if="item.tab.name === live || parkedLive.includes(item.tab.name)" class="livebolt"
-            :class="{ think: thinking.includes(item.tab.name), parked: item.tab.name !== live, closing: closingLive.includes(item.tab.name) }"
-            viewBox="0 0 14 14" :aria-label="item.tab.name === live ? 'real-time' : 'real-time parked'">
+          <svg v-else-if="item.tab.indicator === 'realtime'" class="livebolt"
+            :class="{ think: item.tab.working, parked: item.tab.parked, closing: item.tab.closing }"
+            viewBox="0 0 14 14" :aria-label="item.tab.live ? 'real-time' : 'real-time parked'">
             <path d="M8.2 1 L3 8 L6.6 8 L5.6 13 L11 5.6 L7.4 5.6 Z" fill="currentColor" />
           </svg>
-          <span v-else-if="speaking.includes(item.tab.name)" class="eq" aria-label="speaking"><i /><i /><i /></span>
-          <span v-else-if="(queued[item.tab.name] ?? 0) > 0" class="waitcount" :title="`${queued[item.tab.name]} waiting`">{{ queued[item.tab.name] }}</span>
-          <svg v-else-if="heardHere(item.tab.name)" class="heard" :class="{ think: thinking.includes(item.tab.name) }" viewBox="0 0 14 14" aria-label="heard">
+          <span v-else-if="item.tab.indicator === 'speaking'" class="eq" aria-label="speaking"><i /><i /><i /></span>
+          <span v-else-if="item.tab.indicator === 'waiting'" class="waitcount" :title="`${item.tab.waiting} waiting`">{{ item.tab.waiting }}</span>
+          <svg v-else-if="item.tab.indicator === 'heard'" class="heard" :class="{ think: item.tab.working }" viewBox="0 0 14 14" aria-label="heard">
             <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
             <path d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
           </svg>
-          <span v-else-if="thinking.includes(item.tab.name)" class="dot think" title="Working" />
+          <span v-else-if="item.tab.indicator === 'working'" class="dot think" title="Working" />
         </span>
         <span class="tab-label">{{ item.tab.label }}</span>
         <span class="meta waited">{{ waited(item.tab.name) }}</span>

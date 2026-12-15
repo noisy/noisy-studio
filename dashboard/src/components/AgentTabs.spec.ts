@@ -77,6 +77,7 @@ describe("AgentTabs", () => {
     });
 
     const [a, b] = wrapper.findAll("button.tab");
+    expect(a.attributes("title")).toContain("3 waiting");
     expect(a.find(".waitcount").text()).toBe("3"); // queued outranks working
     expect(a.find(".dot.think").exists()).toBe(false);
     expect(b.find(".waitcount").exists()).toBe(false); // speaking still hides it
@@ -140,7 +141,7 @@ describe("AgentTabs", () => {
     it("a row Focus leaves out keeps its amber count and a quiet title, with nothing red", () => {
       const b = focus().findAll("button.tab")[1];
       expect([glyphs(b), b.get(".waitcount").text(), b.classes("quiet"), b.attributes("title")]).toEqual([
-        [".waitcount"], "4", true, "personal · Ready · Focus is elsewhere: its messages wait"]);
+        [".waitcount"], "4", true, "personal · 4 waiting · Focus is elsewhere: its messages wait"]);
     });
 
     it("a row muted by hand stays red, its title not quieted", () => {

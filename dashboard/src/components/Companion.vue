@@ -6,6 +6,7 @@ import Bubble from "./Bubble.vue";
 import { parseRealtimeRelay } from "./realtimeRelay";
 import VoiceAvatar from "./VoiceAvatar.vue";
 import type { AvatarSetId } from "../avatars/catalog";
+import { agentIndicator, agentStatus, focusNote, type AgentState } from "../agentState";
 import { conversationLabel } from "../conversationLabel";
 
 export interface CompanionMessage {
@@ -29,19 +30,14 @@ export interface CompanionMessage {
 }
 
 /** One conversation in the rail, in the dashboard's own tab order. */
-export interface CompanionAgent {
+export interface CompanionAgent extends Partial<AgentState> {
   /** The agent's ID - a session hash. Identity, never shown to a human. */
   name: string;
   /** The human title; legacy names are used only when safe to display. */
   label?: string;
   voice: string;
-  online?: boolean;
-  speaking?: boolean;
   /** Selection and playback ownership are independent. */
   active?: boolean;
-  /** Messages queued to be SPOKEN in this conversation - shown as a small
-   *  numeric badge on the head (0/undefined = no badge). */
-  waiting?: number;
 }
 
 const props = withDefaults(
@@ -181,35 +177,39 @@ function byline(message: CompanionMessage) {
 }
 
 function headLabel(agent: CompanionAgent) {
-  const state = agent.online === false ? "Ended" : agent.speaking ? "Speaking" : "";
-  return [conversationLabel(agent.label, agent.name), state].filter(Boolean).join(" · ");
+  const state = agentStatus(agent);
+  return [conversationLabel(agent.label, agent.name), state === "Ready" ? "" : state, focusNote(agent)]
+    .filter(Boolean).join(" · ");
 }
 
 /* Where the pointer is, in the widget's own coordinates, so the tooltip can
  * be drawn OUTSIDE the avatar rail. The rail scrolls horizontally, and
  * anything painted inside it is clipped - which is why the leftmost
  * avatar's tooltip vanished when it lived there. */
-const tip = ref<{ text: string; x: number; y: number } | null>(null);
-function showTip(event: Event, text: string) {
+const tip = ref<{ name: string; x: number; y: number; width: number } | null>(null);
+const tipAgent = computed(() => props.agents.find(a => a.name === tip.value?.name));
+function showTip(event: Event, name: string) {
   const btn = event.currentTarget as HTMLElement;
   const box = root.value;
   if (!box) return;
   const b = btn.getBoundingClientRect();
   const r = box.getBoundingClientRect();
-  tip.value = { text, x: b.left - r.left + b.width / 2, y: b.top - r.top };
+  tip.value = { name, width: r.width, x: b.left - r.left + b.width / 2, y: b.top - r.top };
 }
-const waitingCount = computed(() => activeAgent.value?.waiting ?? props.waiting);
+const selected = computed(() => ({
+  ...activeAgent.value,
+  waiting: activeAgent.value?.waiting ?? props.waiting,
+  working: activeAgent.value?.working ?? !!props.activity,
+  speaking: activeAgent.value?.speaking ?? props.mode === "claude",
+}));
 const stateLabel = computed(() => {
   if (props.offline) return 'Offline';
   if (props.muted) return 'Microphone muted';
   if (props.mode === 'handover') return 'Taking the mic';
   if (props.mode === 'on-air') return 'On air';
   if (props.mode === 'user') return 'Recording';
-  if (props.mode === 'claude') return 'Speaking';
-  if (props.voiceMuted) return 'Playback muted';
-  if (activeAgent.value?.online === false) return 'Ended';
-  if (props.activity) return 'Working';
-  return waitingCount.value ? `${waitingCount.value} waiting` : 'Ready';
+  if (props.voiceMuted) return 'All agents muted';
+  return agentStatus(selected.value, true);
 });
 
 const emit = defineEmits<{ (e: "select", name: string): void }>();
@@ -419,7 +419,7 @@ watch(
         </svg>
         Drag to move
       </span>
-      <strong :title="sessionName">{{ sessionName }}</strong><span class="companion-state" :class="{ warning: offline || muted || voiceMuted }" role="status">{{ stateLabel }}</span>
+      <strong :title="sessionName">{{ sessionName }}</strong><span class="companion-state" :class="{ warning: offline || muted || voiceMuted || selected.muted }" role="status">{{ stateLabel }}</span>
       <button v-if="canHide" type="button" class="hide-widget" aria-label="Hide widget" title="Hide the widget - show it again from the menu bar icon" @click="hideWidget">–</button>
     </header>
     <!-- Left rail: the user's indicator. Lights up while they talk. -->
@@ -500,7 +500,8 @@ watch(
     <!-- Drawn here, not in the rail: the rail scrolls and would clip it.
          Sits above everything so a full-screen widget still names the
          avatar under the pointer, where the pointer already is. -->
-    <div v-if="tip" class="avatar-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">{{ tip.text }}</div>
+    <div v-if="tip && tipAgent" class="avatar-tip"
+      :style="{ '--center': tip.x + 'px', '--room': tip.width + 'px', top: tip.y + 'px' }">{{ headLabel(tipAgent) }}</div>
 
     <!-- Session controls stay below the scrollable conversation. -->
     <div class="rail right" :class="{ active: playbackActive || mode === 'claude' }">
@@ -509,12 +510,21 @@ watch(
         v-for="a in agents"
         :key="a.name"
         class="head"
-        :class="{ other: !a.active, current: a.active, ended: a.online === false, speaking: a.speaking }"
+        :class="{ other: !a.active, current: a.active, ended: a.online === false, quiet: a.quiet, speaking: agentIndicator(a) === 'speaking' }"
         :aria-label="headLabel(a)" :aria-pressed="!!a.active"
-        @mouseenter="showTip($event, headLabel(a))" @mouseleave="tip = null"
-        @focus="showTip($event, headLabel(a))" @blur="tip = null"
+        @mouseenter="showTip($event, a.name)" @mouseleave="tip = null"
+        @focus="showTip($event, a.name)" @blur="tip = null"
         @click="$emit('select', a.name)"
-      ><VoiceAvatar :voice="a.voice" :size="44" :set="avatarSet" /><span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span></button>
+      >
+        <VoiceAvatar :voice="a.voice" :size="44" :set="avatarSet" />
+        <svg v-if="a.muted || agentIndicator(a) === 'heard'" class="output-mark"
+          :class="a.muted ? 'mutespk' : { heard: true, think: a.working }" viewBox="0 0 14 14" aria-hidden="true">
+          <path d="M1.5 5.2 L4.5 5.2 L7.7 2.6 L7.7 11.4 L4.5 8.8 L1.5 8.8 Z" fill="currentColor" />
+          <path v-if="a.muted" d="M10 5 L13 9 M13 5 L10 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          <path v-else d="M9.6 5 Q10.9 7 9.6 9 M11.4 3.4 Q13.6 7 11.4 10.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+        </svg>
+        <span v-if="a.waiting" class="waiting">{{ a.waiting > 9 ? "9+" : a.waiting }}</span>
+      </button>
       <!-- No agent list (Storybook, single conversation): just the portrait. -->
       <span v-if="!agents.length" class="head current"
       ><VoiceAvatar :voice="voice" :size="44" :set="avatarSet" /><span v-if="waiting" class="waiting">{{ waiting > 9 ? "9+" : waiting }}</span></span>
@@ -608,10 +618,16 @@ body.companion-transparent button { cursor:pointer; }
 .head.current { border-color:var(--cyan); }
 .head.ended { border-style:dashed; }
 .head.ended:not(.current) { border-color:var(--muted); }
+.head.quiet .voice-avatar { opacity:.72; }
+.output-mark { position:absolute; bottom:-4px; left:-4px; width:15px; height:15px; padding:2px; border-radius:50%; background:var(--panel-solid); color:var(--cyan); }
+.output-mark.mutespk { color:var(--red); }
+.output-mark.think { color:var(--violet); }
 .head.ended .voice-avatar { opacity:.45; }
 .head:hover { border-color:var(--ink); }
 .avatar-tip {
-  position:absolute; transform:translate(-50%, -100%); margin-top:-8px;
+  position:absolute; left:0; margin-top:-8px;
+  transform:translate(clamp(6px, calc(var(--center) - 50%), calc(var(--room) - 100% - 8px)), -100%);
+  max-width:calc(100% - 32px); overflow:hidden; text-overflow:ellipsis;
   padding:5px 9px; border-radius:8px; background:color-mix(in srgb, var(--panel-solid) 97%, transparent);
   box-shadow:0 0 0 1px rgba(243,244,245,.35), 0 6px 20px rgba(0,0,0,.5);
   color:var(--ink); font-size:12px; line-height:1; white-space:nowrap;

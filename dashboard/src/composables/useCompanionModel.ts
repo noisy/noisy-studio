@@ -1,5 +1,7 @@
 import { computed } from "vue";
 import type { CompanionAgent } from "../components/Companion.vue";
+import { agentOutput, agentState } from "../agentState";
+import { useRealtimeFront } from "./useRealtimeFront";
 import { orderAgents } from "../components/agentOrder";
 import { limitSettledHistory } from "../conversationCard";
 import { resolveTurn, speakingAgents } from "../turn";
@@ -21,21 +23,24 @@ export function useCompanionModel({ status, offline, allUtterances, character, v
 
   const speakers = computed(() => speakingAgents(status.value));
   const playingHere = computed(() => !!viewedAgent.value && speakers.value.includes(viewedAgent.value));
+  const { thinking, activityFor } = useAgentActivity(status);
+  const realtime = useRealtimeFront(status, viewedAgent);
   const agents = computed<CompanionAgent[]>(() => {
     const s = status.value;
     if (!s) return [];
+    const signals = {
+      ...agentOutput(s), speaking: speakers.value, thinking: thinking.value,
+      live: realtime.agent.value, parkedLive: realtime.parkedAgents.value, closingLive: realtime.closingAgents.value,
+    };
     return orderAgents(Object.keys(s.agents ?? {}), s.agents_meta).map((name) => ({
       name,
       label: s.agents_meta?.[name]?.label ?? s.agent_labels?.[name] ?? "",
-      online: s.agents_meta?.[name]?.online ?? true,
-      speaking: speakers.value.includes(name),
+      ...agentState(name, signals, s.agents_meta?.[name]?.online),
       voice: s.agent_voices?.[name] ?? "rex",
       active: name === viewedAgent.value,
-      waiting: s.queued_by_agent?.[name] ?? 0,
     }));
   });
 
-  const { activityFor } = useAgentActivity(status);
   const turn = computed(() => status.value && resolveTurn(status.value));
   const mode = computed(() => {
     switch (turn.value?.state) {
@@ -50,7 +55,7 @@ export function useCompanionModel({ status, offline, allUtterances, character, v
     mode: mode.value,
     playbackActive: playingHere.value,
     muted: turn.value?.state === "muted",
-    voiceMuted: status.value?.voice_muted || (!!viewedAgent.value && status.value?.muted_agents?.includes(viewedAgent.value)),
+    voiceMuted: !!status.value?.voice_muted,
     offline: offline.value,
     voice: character.value?.voice ?? "rex",
     feed: feed.value,

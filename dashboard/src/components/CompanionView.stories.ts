@@ -32,3 +32,10 @@ export const BackgroundSpeaker = story('conversation', {
 export const EndedSelection = story('conversation', { active_agent: 'docs' });
 
 export const LongToolRun = story('long-tool');
+
+export const Focus = story('conversation', {
+  listening_mode: 'focus', silenced_agents: ['claude', 'docs'], muted_agents: ['docs'],
+  activity: { codex: { text: 'Checking retries', at: Date.now() / 1000 } },
+});
+export const ConversationMuted = story('conversation', { muted_agents: ['codex'], silenced_agents: ['codex'] });
+export const AllMuted = story('conversation', { listening_mode: 'focus', voice_muted: true, muted_agents: ['claude'] });

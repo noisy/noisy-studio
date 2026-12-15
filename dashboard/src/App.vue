@@ -42,6 +42,7 @@ function leaveReviewPage() {
 import SettingsView from "./components/SettingsView.vue";
 import { useSettingsNav } from "./composables/useSettingsNav";
 import ShutdownBanner from "./components/ShutdownBanner.vue";
+import { agentOutput } from "./agentState";
 import { speakingAgents } from "./turn";
 import { useTabStatus } from "./composables/useTabStatus";
 import ShowWidgetButton from "./components/ShowWidgetButton.vue";
@@ -404,8 +405,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
           :speaking="speakers"
           :thinking="thinkingAgents"
           :activity="activityText"
-          :queued="status?.queued_by_agent ?? {}"
-          :muted="status?.muted_agents ?? []" :silenced="status?.silenced_agents ?? []" :heard="status?.listening_mode === 'focus' && !status.voice_muted ? status.active_agent : null"
+          v-bind="agentOutput(status)"
           :live="realtime.agent.value" :parked-live="realtime.parkedAgents.value" :closing-live="realtime.closingAgents.value"
           :settled-agents="status?.settled_agents ?? null"
           @select="selectAgent"

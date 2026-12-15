@@ -75,3 +75,27 @@ it("keeps a long tool run in the tab, log and widget until the daemon ends the t
   status.value!.activity = {};
   expect([thinking.value, activityFor("a1"), model.value.activity]).toEqual([[], null, null]);
 });
+
+it("marks the actual Focus recipient, excludes hand mutes and never treats quiet as muted", () => {
+  const { model, status, viewedAgent } = companion({
+    agents: { a1: 1, a2: 2, a3: 3 }, active_agent: "a1", listening_mode: "focus",
+    silenced_agents: ["a2", "a3"], muted_agents: ["a3"], queued_by_agent: { a2: 3 }, voice_muted: false,
+  });
+  viewedAgent.value = "a3";
+  expect(model.value.voiceMuted).toBe(false);
+  expect(model.value.agents).toMatchObject([
+    { name: "a1", active: false, heard: true, quiet: false, muted: false },
+    { name: "a2", heard: false, quiet: true, muted: false, waiting: 3 },
+    { name: "a3", active: true, heard: false, quiet: false, muted: true },
+  ]);
+  status.value!.voice_muted = true;
+  expect(model.value.voiceMuted).toBe(true);
+  expect(model.value.agents.some(a => a.heard)).toBe(false);
+  status.value!.voice_muted = false;
+  status.value!.muted_agents = ["a1"];
+  expect(model.value.agents[0].heard).toBe(false);
+  status.value!.listening_mode = "adhd";
+  status.value!.muted_agents = [];
+  status.value!.silenced_agents = [];
+  expect(model.value.agents.some(a => a.heard || a.quiet || a.muted)).toBe(false);
+});

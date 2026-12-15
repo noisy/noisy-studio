@@ -27,7 +27,7 @@ describe('Companion state and routing',()=>{
   });
   it.each([
     [{mode:'handover'},'Taking the mic'],[{mode:'on-air'},'On air'],
-    [{offline:true},'Offline'],[{muted:true},'Microphone muted'],[{voiceMuted:true},'Playback muted'],[{mode:'user'},'Recording'],[{mode:'claude'},'Speaking'],[{activity:'Checking tests'},'Working'],[{},'Ready'],
+    [{offline:true},'Offline'],[{muted:true},'Microphone muted'],[{voiceMuted:true},'All agents muted'],[{mode:'user'},'Recording'],[{mode:'claude'},'Speaking'],[{activity:'Checking tests'},'Working'],[{},'Ready'],
   ])('labels state %j', (props,label)=>{
     const wrapper=mount(Companion,{props:props as Record<string,never>});
     expect(wrapper.get('[role="status"]').text()).toBe(label);
@@ -129,5 +129,35 @@ it('counts only queued speech and respects a zero on the selected portrait', asy
   await wrapper.setProps({ agents: [{ ...agent, waiting: 2 }] });
   expect(wrapper.get('.waiting').text()).toBe('2');
   expect(wrapper.get('[role="status"]').text()).toBe('2 waiting');
+  wrapper.unmount();
+});
+
+it('separates all-agent mute from hand mute and shows which other conversations are quiet', async () => {
+  const wrapper = mount(Companion, { props: { agents: [
+    { name: 'a1', voice: 'lux', active: true, muted: true, waiting: 3 },
+    { name: 'a2', voice: 'eve', quiet: true, waiting: 2 },
+    { name: 'a3', voice: 'rex', heard: true, working: true },
+  ] } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Conversation muted');
+  expect(wrapper.find('.current .mutespk').exists()).toBe(true);
+  expect(wrapper.get('.quiet .waiting').text()).toBe('2');
+  expect(wrapper.find('.quiet .mutespk').exists()).toBe(false);
+  expect(wrapper.get('.heard').classes()).toContain('think');
+  await wrapper.setProps({ voiceMuted: true });
+  expect(wrapper.get('[role="status"]').text()).toBe('All agents muted');
+  expect(wrapper.find('.current .mutespk').exists()).toBe(true);
+  wrapper.unmount();
+});
+
+it('prioritizes speaking, then waiting, then a working Focus speaker', async () => {
+  const a = { name: 'a1', voice: 'lux', active: true, heard: true, working: true };
+  const wrapper = mount(Companion, { props: { agents: [a], activity: 'Checking tests' } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Working');
+  expect(wrapper.find('.heard').exists()).toBe(true);
+  await wrapper.setProps({ agents: [{ ...a, waiting: 3 }] });
+  expect(wrapper.get('[role="status"]').text()).toBe('3 waiting');
+  expect(wrapper.find('.heard').exists()).toBe(false);
+  await wrapper.setProps({ mode: 'claude' });
+  expect(wrapper.get('[role="status"]').text()).toBe('Speaking');
   wrapper.unmount();
 });

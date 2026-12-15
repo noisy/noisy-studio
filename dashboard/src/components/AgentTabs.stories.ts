@@ -321,3 +321,10 @@ export const ReposOnePerLine: StoryObj<typeof AgentTabs> = {
   args: { ...withRepos(), repoListStyle: 'lines' },
   decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
 };
+
+export const WaitingWhileWorking: StoryObj<typeof AgentTabs> = {
+  args: {
+    agents: { a1: "Notes", a2: "Review" }, active: "a1", viewed: "a1",
+    speaking: [], heard: "a1", silenced: ["a2"], thinking: ["a1", "a2"], queued: { a1: 2, a2: 3 },
+  },
+};
