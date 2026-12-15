@@ -405,7 +405,7 @@ const grantDictation = () => requestDictationPermission().catch(swallow);
           :thinking="thinkingAgents"
           :activity="activityText"
           :queued="status?.queued_by_agent ?? {}"
-          :muted="status?.silenced_agents ?? status?.muted_agents ?? []"
+          :muted="status?.muted_agents ?? []" :silenced="status?.silenced_agents ?? []" :heard="status?.listening_mode === 'focus' && !status.voice_muted ? status.active_agent : null"
           :live="realtime.agent.value" :parked-live="realtime.parkedAgents.value" :closing-live="realtime.closingAgents.value"
           :settled-agents="status?.settled_agents ?? null"
           @select="selectAgent"

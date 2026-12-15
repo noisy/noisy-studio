@@ -122,6 +122,55 @@ describe("AgentTabs", () => {
     expect(b.find(".eq").exists()).toBe(false);
   });
 
+  describe("Focus: the row you hear is marked, the rest stay plain", () => {
+    // The daemon's Focus: id-a has the mic; id-b and id-c are left out, and
+    // id-c is also muted by hand.
+    const focus = (extra: Record<string, unknown> = {}) => mount(AgentTabs, {
+      props: {
+        agents: { ...agents, "id-c": "hand-muted" },
+        active: "id-a", viewed: "id-a", speaking: [],
+        muted: ["id-c"], silenced: ["id-b", "id-c"], heard: "id-a",
+        queued: { "id-b": 4, "id-c": 2 },
+        ...extra,
+      },
+    });
+    const glyphs = (row: ReturnType<ReturnType<typeof focus>["get"]>) =>
+      [".heard", ".mutespk", ".mutecount", ".waitcount", ".eq", ".dot.think"].filter((glyph) => row.find(glyph).exists());
+
+    it("a row Focus leaves out keeps its amber count and a quiet title, with nothing red", () => {
+      const b = focus().findAll("button.tab")[1];
+      expect([glyphs(b), b.get(".waitcount").text(), b.classes("quiet"), b.attributes("title")]).toEqual([
+        [".waitcount"], "4", true, "personal · Ready · Focus is elsewhere: its messages wait"]);
+    });
+
+    it("a row muted by hand stays red, its title not quieted", () => {
+      const c = focus().findAll("button.tab")[2];
+      expect([glyphs(c), c.get(".mutecount").text(), c.classes("quiet")]).toEqual([[".mutecount"], "2", false]);
+    });
+
+    it("the row you hear wears the lit speaker, violet while it works", async () => {
+      const wrapper = focus();
+      const a = () => wrapper.findAll("button.tab")[0];
+      const idle = [glyphs(a()), a().classes("quiet"), a().attributes("title")];
+      await wrapper.setProps({ thinking: ["id-a"] });
+      expect([idle, glyphs(a()), a().get(".heard").classes()]).toEqual([
+        [[".heard"], false, "noisy-studio-stabilization · Receiving your speech · Ready · Focus: you hear it"],
+        [".heard"], ["heard", "think"]]);
+    });
+
+    it("speaking and a waiting count beat the heard mark", async () => {
+      const wrapper = focus({ speaking: ["id-a"] });
+      const speaking = glyphs(wrapper.findAll("button.tab")[0]);
+      await wrapper.setProps({ speaking: [], queued: { "id-a": 1 } });
+      expect([speaking, glyphs(wrapper.findAll("button.tab")[0])]).toEqual([[".eq"], [".waitcount"]]);
+    });
+
+    it("ADHD marks no row as heard", () => {
+      const wrapper = focus({ heard: null, silenced: ["id-c"] });
+      expect(wrapper.findAll("button.tab").map(glyphs)).toEqual([[], [".waitcount"], [".mutecount"]]);
+    });
+  });
+
   it("renders nothing without agents", () => {
     const wrapper = mount(AgentTabs, {
       props: { agents: {}, active: null, viewed: null, speaking: [] },

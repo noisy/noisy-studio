@@ -147,7 +147,7 @@ legend { padding:0 4px; font-size:9px; letter-spacing:.08em; text-transform:uppe
 .mic .keycap { flex:none; margin-left:6px; height:16px; padding:0 4px; box-sizing:border-box; font:9px/14px var(--mono, monospace); color:var(--muted); background:var(--panel-solid); border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px; }
 .agents { width:var(--agents-slot); }
 /* Who you hear: a two-segment switch. The picked side is lit in cyan, the
-   UI's neutral - red stays for muting, even though Focus mutes the others. */
+   UI's neutral - red stays for muting; Focus mutes nobody, the others wait. */
 .modes { display:flex; flex:none; }
 .mode { width:var(--mode-segment); height:40px; padding:0; font:600 13px var(--sans); color:var(--muted); background:var(--panel-solid); border:1px solid var(--line-strong); border-radius:0; }
 .mode:first-child { border-radius:7px 0 0 7px; }

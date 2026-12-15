@@ -32,10 +32,13 @@ export const UnsafeSavedNames: StoryObj<typeof AgentTabs> = {
  *
  *  Rows: is this the selected row (highlighted, and here also the mic
  *  recipient: green bar in the inset) or a background one. Columns: the single
- *  status glyph, option-B priority ladder: MUTE (with or without a waiting
- *  count) > SPEAKING (green equalizer) > WAIT count (amber) > WORKING
- *  (violet) > idle (empty slot). WORK+3 shows the count outranking work, SPEAK+3 the
- *  count hidden while it speaks; ENDED shows the greyed row of a session
+ *  status glyph, option-B priority ladder: MUTE by hand (with or without a
+ *  waiting count) > SPEAKING (green equalizer) > WAIT count (amber) > HEARD
+ *  (Focus: the lit speaker on the row you hear, violet while it works) >
+ *  WORKING (violet) > idle (empty slot). WORK+3 shows the count outranking work, SPEAK+3 the
+ *  count hidden while it speaks. FOCUS QUIET is a row Focus leaves out: a
+ *  quiet title and its amber count, never red (its selected cell is viewed,
+ *  not the mic's). ENDED shows the greyed row of a session
  *  that ended (it lives in Settled, opened here; hover offers Restore). Every
  *  live row offers Settle (beside its key cap) on hover/focus, the mic's too - settling the
  *  mic's row hands the mic to the next conversation. Liveness comes from
@@ -52,6 +55,10 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
       { key: "speak3", label: "SPEAK + 3" },
       { key: "muted", label: "MUTED" },
       { key: "mute3", label: "MUTE + 3" },
+      { key: "heard", label: "FOCUS HEARD" },
+      { key: "heardwork", label: "HEARD + WORKING" },
+      { key: "quiet", label: "FOCUS QUIET" },
+      { key: "quiet3", label: "QUIET + 3" },
       { key: "live", label: "LIVE (GROK)" },
       { key: "livework", label: "LIVE + WORKING" },
       { key: "liveparked", label: "LIVE PARKED" },
@@ -66,7 +73,9 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
     const cell = (row: (typeof ROWS)[number], col: (typeof COLUMNS)[number]) => {
       // Not ending in the label: an id-shaped label reads as "New conversation".
       const name = `${row.key}-${col.key}-cell`;
-      const label = col.label.toLowerCase().replace(" + 3", "").replace(" (grok)", "");
+      const label = col.label.toLowerCase().replace(" + 3", "").replace(" (grok)", "").replace("focus ", "");
+      // The row you hear has the mic in both rows; a quiet one never has it.
+      const mic = col.key.startsWith("heard") || (row.selected && !col.key.startsWith("quiet"));
       return h(AgentTabs, {
         agents: { [name]: label },
         meta: {
@@ -77,15 +86,17 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
             offline_since: col.key === "offline" ? 100 : null,
           },
         },
-        active: row.selected ? name : null,
+        active: mic ? name : null,
         viewed: row.selected ? name : null,
         speaking: col.key.startsWith("speak") ? [name] : [],
-        thinking: col.key.startsWith("work") || col.key === "livework" ? [name] : [],
+        thinking: col.key.startsWith("work") || col.key === "livework" || col.key === "heardwork" ? [name] : [],
         live: col.key === "live" || col.key === "livework" ? name : "",
         parkedLive: col.key === "liveparked" || col.key === "liveclosing" ? [name] : [],
         closingLive: col.key === "liveclosing" ? [name] : [],
         muted: col.key.startsWith("mute") ? [name] : [],
-        queued: ["wait", "work3", "speak3", "mute3"].includes(col.key) ? { [name]: 3 } : {},
+        silenced: col.key.startsWith("mute") || col.key.startsWith("quiet") ? [name] : [],
+        heard: col.key.startsWith("heard") ? name : null,
+        queued: ["wait", "work3", "speak3", "mute3", "quiet3"].includes(col.key) ? { [name]: 3 } : {},
         settledOpen: true,
       });
     };
@@ -97,7 +108,7 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         "div",
         {
           style:
-            "display: grid; grid-template-columns: 100px repeat(13, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
+            "display: grid; grid-template-columns: 100px repeat(17, 150px); gap: 10px 12px; align-items: end; background: #04101a; padding: 20px; justify-content: start;",
         },
         [
           h("div"),
@@ -109,6 +120,26 @@ export const StateMatrix: StoryObj<typeof AgentTabs> = {
         ],
       );
   },
+};
+
+/** Focus (2026-12-15): you hear only the mic's conversation, and that is the
+ *  row that is marked - the lit cyan speaker beside its green edge. The rows
+ *  Focus leaves out stay plain: a quieter title and their amber count of
+ *  messages waiting, nothing red, because nobody muted them. Only a mute
+ *  set by hand is red (mobile TestFlight here), in Focus as in ADHD. */
+export const Focus: StoryObj<typeof AgentTabs> = {
+  args: (() => {
+    const base = projectArgs(false);
+    const listed = Object.keys(base.agents).filter((id) => base.meta[id].online);
+    return {
+      ...base,
+      speaking: [], queued: { bucky: 2, release: 1, qa: 3, mobile: 4 },
+      muted: ["mobile"],
+      silenced: listed.filter((id) => id !== base.active),
+      heard: base.active,
+    };
+  })(),
+  decorators: [() => ({ template: '<div style="width:268px"><story /></div>' })],
 };
 
 /** The list in the dashboard's left column, beside the conversation frame,
