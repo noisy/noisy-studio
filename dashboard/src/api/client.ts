@@ -158,7 +158,13 @@ export function setAgentMuted(agent: string, muted: boolean): Promise<void> {
   return post("/mute-agent", { agent, muted });
 }
 
-/** Focus: hear only the conversation you talk to. ADHD: hear everyone. */
+/** Pin a conversation: heard in Pinned mode, beside the mic's. Idempotent. */
+export function setAgentPinned(agent: string, pinned: boolean): Promise<void> {
+  return post("/pin-agent", { agent, pinned });
+}
+
+/** Focus: hear only the conversation you talk to. Pinned: the pinned ones
+ *  and the mic's. ADHD: hear everyone. */
 export function setListeningMode(mode: ListeningMode): Promise<void> {
   return post("/listening-mode", { mode });
 }

@@ -44,6 +44,8 @@ export interface DaemonState {
   restoreAgent: (name: string) => void;
   snoozeAgent: (name: string, until: number) => void;
   reorderAgents: (order: string[]) => void;
+  pinAgent: (name: string) => void;
+  unpinAgent: (name: string) => void;
 }
 
 const CHARACTER_CACHE_KEY = "noisy.lastCharacter";

@@ -20,7 +20,7 @@ export interface SettledAgents {
 
 export type HotkeyAction = "hold" | "toggle" | "scratch" | "tab1" | "tab2" | "tab3" | "tab4" | "dictate";
 /** Who you hear (header, AGENTS · OUTPUT): every conversation, or only the one you talk to. */
-export type ListeningMode = "focus" | "adhd";
+export type ListeningMode = "focus" | "pinned" | "adhd";
 export interface HotkeyProblem { kind: "collision" | "system" | "invalid"; detail: string }
 export interface HotkeyState {
   configured: boolean;
@@ -158,6 +158,8 @@ export interface DaemonStatus {
       talk_key?: string | null;
       /** Ended, but restored from Settled: it stays in its project. */
       kept?: boolean;
+      /** Where the session started: its repository (or folder). */
+      project?: string | null;
     }
   >;
   /** Settled (hidden) conversations: the newest few + the total. Absent on old daemons. */
@@ -171,10 +173,14 @@ export interface DaemonStatus {
   /** Conversations muted by hand (per-tab mute). */
   muted_agents?: string[];
   /** Every conversation whose speech parks as unheard now: muted by hand,
-   *  or outside the focus. */
+   *  outside the focus, or not pinned in Pinned mode. */
   silenced_agents?: string[];
-  /** Who you hear: everyone (adhd) or only the mic's conversation (focus). */
+  /** Who you hear: everyone (adhd), only the mic's conversation (focus), or
+   *  the pinned conversations and the mic's (pinned). */
   listening_mode?: ListeningMode;
+  /** The pinned conversations, oldest pin first: heard in Pinned mode, kept
+   *  in every mode. May name one that is not in `agents` (yet). */
+  pinned_agents?: string[];
   /** The conversation whose live session hears the mic now, or "". */
   realtime_agent?: string;
   /** Whether this build can run live sessions at all. */

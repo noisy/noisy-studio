@@ -1,0 +1,64 @@
+/* Pinned mode (2026-12-15): who you hear is ONE set - the pinned
+ * conversations and the one the mic is on. The daemon owns the rule
+ * (silenced_agents, pinned_agents); this file reads its snapshot for the
+ * header's badges, the list's Pinned section and the pane's line, so the
+ * three cannot disagree. Pins are kept in every mode and heard only in
+ * Pinned mode. A hand-muted conversation is silent in every mode.
+ */
+import { orderAgents } from "./components/agentOrder";
+import { conversationLabel } from "./conversationLabel";
+import type { DaemonStatus } from "./types";
+
+/** The pinned conversations that are in the list, oldest pin first. A pin
+ *  may name one that has not come back yet (after a restart, or settled):
+ *  the daemon keeps it, the UI has no row to show for it. */
+export function pinnedAgents(status: DaemonStatus | null): string[] {
+  const known = status?.agents ?? {};
+  return (status?.pinned_agents ?? []).filter((name) => name in known);
+}
+
+/** The conversation heard only because the mic is on it - the header's
+ *  dashed badge. null when the mic's conversation is pinned, muted by hand
+ *  or absent. Mode-blind: in Focus and ADHD the badge stays, dimmed. */
+export function heardViaMicOnly(status: DaemonStatus | null): string | null {
+  const mic = status?.active_agent;
+  if (!mic || !(mic in (status.agents ?? {}))) return null;
+  if (status.pinned_agents?.includes(mic) || status.muted_agents?.includes(mic)) return null;
+  return mic;
+}
+
+/** The header's badges, at most `cap` slots. A longer list shows `cap - 1`
+ *  and counts the rest in the last slot; the mic's is never the hidden one,
+ *  so its green bar always shows. */
+export function pinBadges(pinned: string[], mic: string | null | undefined, cap: number): { shown: string[]; more: string[] } {
+  if (pinned.length <= cap) return { shown: [...pinned], more: [] };
+  let shown = pinned.slice(0, cap - 1);
+  if (mic && pinned.includes(mic) && !shown.includes(mic)) shown = [...shown.slice(0, -1), mic];
+  return { shown, more: pinned.filter((name) => !shown.includes(name)) };
+}
+
+/** What the header's "+" offers: every listed conversation that is not
+ *  pinned, in list order. The muted ones are shown and cannot be picked. */
+export function pinCandidates(status: DaemonStatus | null): string[] {
+  if (!status) return [];
+  const pinned = status.pinned_agents ?? [];
+  return orderAgents(Object.keys(status.agents ?? {}), status.agents_meta).filter((name) => !pinned.includes(name));
+}
+
+/** How a badge, a picker row or the pane names a conversation. */
+export function pinFace(status: DaemonStatus | null, name: string) {
+  const label = conversationLabel(status?.agents_meta?.[name]?.label ?? status?.agent_labels?.[name], name);
+  const words = label.split(/[\s/_-]+/).filter(Boolean);
+  const initials = (words.length > 1 ? words.slice(0, 2).map((word) => word.charAt(0)) : [label.slice(0, 2)]).join("").toUpperCase();
+  return { name, label, initials, project: status?.agents_meta?.[name]?.project ?? null };
+}
+
+/** The snapshot as it will read once the daemon takes a pin or unpin: the
+ *  list, and in Pinned mode who is silenced (a pinned one is heard; an
+ *  unpinned one waits unless the mic is on it). */
+export function previewPin(status: DaemonStatus, name: string, pinned: boolean): Partial<DaemonStatus> {
+  const pinned_agents = [...(status.pinned_agents ?? []).filter((kept) => kept !== name), ...(pinned ? [name] : [])];
+  if (status.listening_mode !== "pinned" || status.muted_agents?.includes(name)) return { pinned_agents };
+  const silenced = (status.silenced_agents ?? []).filter((kept) => kept !== name);
+  return { pinned_agents, silenced_agents: pinned || name === status.active_agent ? silenced : [...silenced, name].sort() };
+}
