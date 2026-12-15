@@ -16,10 +16,12 @@ from dataclasses import dataclass, field
 # The legacy client sent one ``true`` before synthesizing and one ``false``
 # after the clip and its echo tail, never a renewal, so a lease has to outlast
 # synthesis plus a whole spoken paragraph. Paragraphs run past 30 s (see
-# AGENT_OFFLINE_AFTER_SECONDS: "30s was far too short"). A minute also equals
-# the shortest restart countdown an agent can ask for, so a dropped claim made
-# before an agent's restart request has lapsed by the time it is due; only
-# RESTART NOW can wait for one, a minute at most.
+# AGENT_OFFLINE_AFTER_SECONDS: "30s was far too short"). A longer clip from
+# such a client loses its claim midway: the turn reads idle and a restart may
+# go, though its audio is the client's own and plays on. A dead claim holds a
+# restart a minute past its time at most. A minute is also the shortest
+# restart countdown an agent can ask for, so a claim dropped before the
+# request has lapsed by the time the restart is due.
 EXTERNAL_SPEAKING_TTL_SECONDS = 60.0
 
 
