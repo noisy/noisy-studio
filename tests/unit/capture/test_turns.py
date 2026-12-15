@@ -1,4 +1,9 @@
+from unittest.mock import Mock
+
 import pytest
+
+from noisy_studio import providers
+from noisy_studio.listener.state import ListenerState
 
 from .replay import short_phrase, signal, silence
 
@@ -101,3 +106,41 @@ def test_delayed_result_still_belongs_to_first_turn_while_second_is_open(replay)
 
     assert [(t.utterance_id, t.text) for t in state.drain("agent1")] == [(1, "first")]
     assert [(t.utterance_id, t.text) for t in state.drain("agent2")] == [(2, "second")]
+
+
+# Turn 2 has a 450 ms pause: long enough for smart_turn to end a turn, too
+# short to end it on silence. Only the open turn's own stream may end it.
+@pytest.mark.parametrize("ending", ["cancelled", "finished"])
+@pytest.mark.parametrize("delivered", ["while idle", "as the next turn opens", "once the next card exists"])
+def test_a_late_end_of_turn_from_the_previous_stream_cannot_shorten_the_next_turn(
+    replay, monkeypatch, ending, delivered,
+):
+    streams = [Mock(spec=providers.STTStreamSession) for _ in range(3)]
+    for stream in streams:
+        stream.finish.return_value = "heard"
+    replay.provider.open_stream.side_effect = streams
+
+    def previous_streams_end_of_turn(state=None):
+        replay.provider.open_stream.call_args_list[0].kwargs["on_turn_end"]()
+
+    if delivered == "as the next turn opens":
+        # Between the segmenter opening turn 2 and its card replacing turn 1's.
+        create = ListenerState.create_utterance
+
+        def create_after_the_signal(state, role, *args, **kwargs):
+            if role == "user" and state.utterances():
+                previous_streams_end_of_turn()
+            return create(state, role, *args, **kwargs)
+
+        monkeypatch.setattr(ListenerState, "create_utterance", create_after_the_signal)
+    end = (lambda s: s.request_recording_abort(), silence(1)) if ending == "cancelled" else (silence(75),)
+    idle = (previous_streams_end_of_turn,) if delivered == "while idle" else ()
+    late = (previous_streams_end_of_turn,) if delivered == "once the next card exists" else ()
+
+    state = replay.run(
+        lambda s: s.set_smart_turn(0.5), signal(20), *end, *idle,
+        signal(10, seed=2), *late, silence(15), signal(10, seed=3), silence(75), mode="live",
+    )
+
+    assert [u["status"] for u in state.utterances()][1:] == ["ready — awaiting pickup"]
+    assert streams[1].finish.call_count == 1

@@ -2,6 +2,8 @@ from unittest.mock import call
 
 import pytest
 
+from noisy_studio.listener.vad import UtteranceSegmenter
+
 from .replay import CONFIG, signal, silence
 
 
@@ -89,3 +91,29 @@ def test_mic_change_keeps_open_turn_and_starts_fresh_on_new_device(replay):
     assert replay.batches == [first.tobytes(), second.tobytes() + silence(67).tobytes()]
     assert [t.text for t in state.drain("agent1")] == ["first", "second"]
     assert not state.recording
+
+
+@pytest.mark.parametrize("consumed", ["on the next frame", "as the turn closes on silence"])
+def test_a_discard_from_the_phone_is_logged_as_a_discard_not_as_the_cancel_hotkey(
+    replay, post, monkeypatch, capsys, consumed,
+):
+    if consumed == "as the turn closes on silence":
+        feed = UtteranceSegmenter.feed
+
+        def discard_as_the_turn_ends(segmenter, frame):
+            audio = feed(segmenter, frame)
+            if audio is not None:
+                post("/abort-recording")
+            return audio
+
+        monkeypatch.setattr(UtteranceSegmenter, "feed", discard_as_the_turn_ends)
+        steps = (signal(20), silence(75))
+    else:
+        steps = (signal(20), lambda s: post("/abort-recording"), silence(75))
+
+    state = replay.run(*steps, mode="live")
+
+    assert [u["status"] for u in state.utterances()] == ["cancelled by you"]
+    assert [e["detail"] for e in state.events_since(0) if e["kind"] in ("cancelled", "recording_done")] == [
+        "utterance 1 scratched — discard request", "scratched — discard request"]
+    assert "[recording] scratched — discard request" in capsys.readouterr().out

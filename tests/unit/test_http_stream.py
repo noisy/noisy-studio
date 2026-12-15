@@ -24,7 +24,8 @@ def test_ptt_hold_barges_in_on_playback_only_in_ptt_mode(monkeypatch):
     from noisy_studio.listener import http_api as http_api_module
 
     stops = []
-    monkeypatch.setattr(http_api_module.playback, "stop_all_players", lambda: stops.append(1))
+    # The press stops players the way the held hotkey does (#208).
+    monkeypatch.setattr(http_api_module.playback, "prepare_stop_all_players", lambda: lambda: stops.append(1))
     state = ListenerState()
     server = start_http_api(state, 0)
     port = server.server_address[1]

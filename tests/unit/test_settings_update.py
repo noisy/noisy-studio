@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from noisy_studio.listener import http_api
+from noisy_studio.listener import hotkey, http_api
 from noisy_studio.listener.state import ListenerState
 
 
@@ -149,3 +149,53 @@ def test_malformed_modes_and_bindings_are_reported_without_enabling_shortcuts(tm
     assert (state.mode, state.listening_mode) == defaults
     assert state.hotkeys == {"hold": "", "toggle": "F8"}
     assert len([e for e in state.events_since(0) if e["kind"] == "settings_error"]) == 3
+
+
+@pytest.mark.parametrize("saved, unreadable", [
+    ({"hotkeys": {"hold": 5, "tab1": None, "toggle": "F8", "tab2": ""}}, ["hold", "tab1"]),
+    ({"hotkeys": "F8", "ptt_hold_key": "F8", "ptt_toggle_key": "", "ptt_cancel_key": "escape"},
+     ["tab1", "tab2", "tab3", "tab4", "dictate"]),
+], ids=["unreadable actions", "an unreadable map"])
+def test_an_unreadable_saved_shortcut_stays_off_and_is_reported_beside_its_field(tmp_path, saved, unreadable):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps(saved))
+    state = ListenerState()
+
+    http_api.settings.restore(state, path)
+    state.fill_default_hotkeys(hotkey.DEFAULT_HOTKEYS)  # the boot's next step
+
+    # Off, and never refilled by a default: a tab key would open the microphone (#202).
+    assert {action: state.hotkeys[action] for action in unreadable} == dict.fromkeys(unreadable, "")
+    problems = http_api.status_payload(state)["hotkeys"]["problems"]
+    assert {action: problem["kind"] for action, problem in problems.items()} == dict.fromkeys(unreadable, "invalid")
+    assert [e["detail"] for e in state.events_since(0) if e["kind"] == "settings_error"] == [
+        "Ignored invalid saved shortcut" + ("s" if len(unreadable) > 1 else "") + ": " + ", ".join(unreadable)]
+
+
+def test_an_intentional_opt_out_stays_off_without_a_problem_and_an_untouched_action_gets_its_default(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"hotkeys": {"tab1": "", "hold": "F8"}}))
+    state = ListenerState()
+
+    http_api.settings.restore(state, path)
+    state.fill_default_hotkeys(hotkey.DEFAULT_HOTKEYS)
+
+    assert (state.hotkeys["tab1"], state.hotkeys["tab2"]) == ("", hotkey.DEFAULT_HOTKEYS["tab2"])
+    assert http_api.status_payload(state)["hotkeys"]["problems"] == {}
+
+
+def test_an_unreadable_shortcut_stays_named_across_saves_until_a_key_is_picked_for_it(settings):
+    state, path, update = settings
+    path.write_text(json.dumps({"hotkeys": {"hold": 5, "toggle": [], "scratch": "escape"}}))
+    http_api.settings.restore(state, path)
+    state.hotkey_listener.snapshot.return_value = {"problems": {}}
+
+    update({"language": "en"})  # an unrelated save stores both as "", like a cleared key
+    status, _ = update({"hotkeys": {"hold": "F8"}})
+    after_restart = ListenerState()
+    http_api.settings.restore(after_restart, path)
+
+    assert (status, list(http_api.status_payload(state)["hotkeys"]["problems"])) == (200, ["toggle"])
+    assert list(http_api.status_payload(after_restart)["hotkeys"]["problems"]) == ["toggle"]
+    # Reported once, when it was found; after that it is shown beside the field.
+    assert [e for e in after_restart.events_since(0) if e["kind"] == "settings_error"] == []

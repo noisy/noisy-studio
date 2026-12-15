@@ -185,6 +185,9 @@ class UtteranceSegmenter:
                 self._pre_roll_frames_included = len(self._pre_roll) - self._speech_run
                 self._silence_run = 0
                 self.part = 1
+                # A close requested while idle came from a stream of an
+                # earlier turn, delivered late: it must not end this one (#208).
+                self._close_requested = False
         else:
             self._speech_run = 0
             alpha = self.config.noise_floor_alpha

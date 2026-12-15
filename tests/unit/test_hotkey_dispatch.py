@@ -13,10 +13,13 @@ class _State:
         self.tabs = tabs
         self.log: list[str] = []
         self.selected: list[int] = []
+        self.abort_reasons: list[str] = []
 
     def refresh_ptt_hold(self): self.log.append("hold")
     def release_ptt(self): self.log.append("release")
-    def request_recording_abort(self): self.log.append("abort")
+    def request_recording_abort(self, reason):
+        self.log.append("abort")
+        self.abort_reasons.append(reason)
     def talk_to_tab(self, index):
         self.selected.append(index)
         return index <= self.tabs
@@ -93,7 +96,8 @@ def test_scratch_aborts_and_closes_any_latch(armed):
     lst, st = armed
     lst.configure_bindings({"tab1": "F1", "scratch": "escape"})
     press(lst, "F1"); press(lst, "escape")
-    assert st.log == ["hold", "abort", "release"]
+    # The log says it was the hotkey: the phone can scratch a turn too (#208).
+    assert (st.log, st.abort_reasons) == (["hold", "abort", "release"], ["cancel hotkey"])
 
 
 def test_legacy_three_key_configure_keeps_tab_bindings(armed):
