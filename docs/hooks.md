@@ -15,10 +15,16 @@ development. They do not launch an audio daemon.
 | SessionStart | Register the conversation and inherited inbox endpoint |
 | UserPromptSubmit | Refresh activity and re-register the inbox after daemon restart |
 | PreToolUse | Report activity and bind speech-tool calls to trusted session identity |
+| PermissionRequest | Report that a permission prompt is open; never answer it |
 | PostToolUse | Report activity; socket mode never drains voice |
 | SubagentStart / SubagentStop | Track child-agent lifecycle |
 | Stop | Report turn completion; socket mode starts no listening hook |
 | SessionEnd | Invalidate the session endpoint |
+
+PreToolUse of AskUserQuestion or ExitPlanMode, and PermissionRequest, also tell
+the daemon that the agent waits for the user; `/status` reports it as
+`waiting_for_user`. What can and cannot be detected, and what Claude Code sends
+when, is in [the research note](research/2026-12-15-blocked-agent-detection.md).
 
 The session ID is the routing identity. Display labels and transcript paths are
 not interchangeable with it. The daemon's harness contract resolves parent
