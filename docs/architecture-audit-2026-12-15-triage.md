@@ -4,7 +4,7 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 
 „Naprawione” znaczy: jest commit na main i zachowanie widać dziś w kodzie albo w teście. Paczka D to przypadki, gdzie dowód był niepełny. Po sprawdzeniu dwa przeszły do A, osiem do K, a trzy zostają w D jako zawężone.
 
-## Paczka A · zamknąć jako naprawione (28)
+## Paczka A · zamknąć jako naprawione (29)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 | #76 | Pending voice messages are lost on daemon restart | naprawione | `1931c003`, PR #188; `test_history_recovery.py` |  |
 | #77 | Phase 6: remove Docker plumbing from the repo (3.0 is native-only) | naprawione | `dd9430fe`; `git grep -il docker` w src, hooks, desktop, scripts, .github zwraca zero |  |
 | #80 | Rebrand Noisy Coding to Noisy Studio; audit compatibility and defer… | naprawione | `d97bad44` (PR #89). Otwarty PR #90 jest przez to zbędny |  |
+| #94 | Desktop build: bundle the offline speech engine (uv sync --extra lo… | naprawione | sprawdzenie w wydaniu: `--check-local-engine` (`6557710`); brakujące pliki silnika w paczce (`0b4fdd3`) i phonemizer ≥ 3.5 dla espeak-ng (`9f3856e`); `tests/unit/test_listener_entry.py` |  |
 | #95 | Sign and notarize the macOS app (Developer ID) so downloads open wi… | naprawione | `a943daf6`; wydania są podpisane i notaryzowane |  |
 | #96 | Desktop: loading screen still has the old styling and leaks 'starti… | naprawione | `faab48b4`; `Splash.vue` ze story |  |
 | #97 | Desktop: ask for the input-monitoring (keystrokes) permission only … | naprawione | `43b55e61`, `28e2af7e`; `daemon.py:409` („Boot never prompts”) |  |
@@ -92,7 +93,7 @@ Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 i #172 przeszły do A, a #
 | #217 | A shutdown exception can leave a running daemon that rejects every … | aktualne | watcher bez try/finally (`daemon.py:342-349`) | T1 |
 | #218 | Quitting the desktop app can lose recently accepted speech before t… | aktualne | SIGTERM z `desktop/main.js:664` bez obsługi; brak końcowego zapisu | T1 |
 
-## Paczka K · aktualne, częściowo zrobione albo błąd (24)
+## Paczka K · aktualne, częściowo zrobione albo błąd (23)
 
 Osiem z nich przyszło z paczki D po sprawdzeniu: #60, #78, #82, #109, #110, #115, #126, #151.
 
@@ -108,7 +109,6 @@ Osiem z nich przyszło z paczki D po sprawdzeniu: #60, #78, #82, #109, #110, #11
 | #78 | Tab state 'not listening' (deaf): pick the look, wire it into Agent… | aktualne | z paczki D. Daemon zgłasza stan „deaf” (`conversations.py:291`), ale dashboard go nie czyta: poza story w `dashboard/src` nie ma słowa „deaf” |  |
 | #82 | Dashboard keeps a local copy of every conversation's history: insta… | aktualne | z paczki D. Kopia historii w pamięci ze strumienia stanu była punktem wyjścia issue (`f062dce2`, #73, ten sam dzień). Prośby issue nie są zrobione: karta pokazuje nową rozmowę dopiero po odpowiedzi daemona (`useDaemonState.ts:255-260`), bez daemona wraca do poprzedniej (`:266`), a po przeładowaniu strony historii nie ma |  |
 | #83 | One rule for every dashboard action: pending intent, daemon confirm… | aktualne | reguła wdrożona dla wyboru rozmowy (#182) i ustawień (#204); reszta akcji nie |  |
-| #94 | Desktop build: bundle the offline speech engine (uv sync --extra lo… | aktualne | silnik offline jest w paczce (`2ef06de6`); zostało sprawdzenie importu w buildzie |  |
 | #105 | Scratch is too easy to hit by mistake - make a scratched recording … | aktualne | scratch tylko loguje zdarzenie (`state.py:2091`); brak 60 s na odzyskanie |  |
 | #109 | Character Matrix: ship the character-matrix skill in both plugins a… | aktualne | z paczki D. Instrukcja `[CHARACTER]` nadal prosi o potwierdzenie i nie wskazuje skilla (`http_api.py:1009-1010`). Na starcie sesji nie ma briefingu z wartościami. Codex nie ma tego skilla |  |
 | #110 | Ship the three user skills (setup, voice-conversations, character-m… | aktualne | z paczki D. `codex-skills/` ma tylko `noisy-studio`. W `.claude-plugin/plugin.json` nie ma wpisu `skills`. Nie wiadomo, czy wtyczka Claude ładuje `skills/` bez tego wpisu; nikt nie sprawdził tego na czystej instalacji |  |

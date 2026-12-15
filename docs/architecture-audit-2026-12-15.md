@@ -7,7 +7,7 @@ Badana rewizja: `f82c93d` (main). Audyt niczego nie zmienia w produkcie. To zest
 Jest jedna. Reszta dokumentu nie wymaga Twojej odpowiedzi.
 
 1. **Czy agenci mogą zamykać issues i PR-y na GitHubie, gdy mają dowód: commit na main i zachowanie widoczne w kodzie albo w teście?**
-   Na start to 36 issues z paczek A, B i C oraz dwa zbędne PR-y (#90, #103). Paczka A to 26 naprawionych, B to 4 duplikaty, C to 6 nieaktualnych. Lista z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md). Ta sama zgoda obejmuje później paczkę D (13 issues, po sprawdzeniu) i issues, które domkną tezy 1, 2 i 8.
+   Na start to 39 issues z paczek A, B i C oraz trzy zbędne PR-y (#90, #103, #174). Paczka A to 29 naprawionych, B to 4 duplikaty, C to 6 nieaktualnych. Lista z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md). Ta sama zgoda obejmuje później issues, które domkną tezy 1, 2 i 8, oraz zawężenie trzech z paczki D (#45, #111, #152) do tego, co zostało.
    Rekomendacja: **tak**. Każde zamknięcie dostaje komentarz z dowodem, więc da się je cofnąć jednym kliknięciem.
    Brak odpowiedzi: nic nie zamykamy. Lista czeka w aneksie.
 
@@ -167,6 +167,12 @@ W tym samym kroku warto domknąć punkt z #215: testy blokujące mają padać z 
 
 **Pierwszy krok i jak go cofnąć.** Skrypt podsumowujący istniejący ślad (jeden nowy plik w `tools/`). Drugi krok: cztery znaczniki czasu na wypowiedź i czas startu, w tym samym stylu JSONL. Cofnięcie: `git revert`; plik na dysku można skasować ręcznie.
 
+**Pierwszy pomiar, 15 grudnia.** `tools/delivery_report.py` na śladzie instancji deweloperskiej (14.12 15:04 – 15.12 10:11, 0,8 dnia, 29 466 rekordów):
+- całe zdarzenie hooka, od przyjścia do odpowiedzi: p50 13 ms, p95 28 ms; najwolniejszy krok `registry`: p50 8,3 ms, p95 16 ms;
+- niepewne albo niedostarczone: 1 z 3913 wypowiedzi (0,03%).
+
+Oba wyniki są daleko pod progami (300 ms i 1%). Ślad rotuje przy 4 × 2 MB, a to mieści około jednego pracowitego dnia. Dlatego poziom odniesienia zbiera codzienne zadanie o 22:30, przez 7 dni, w `docs/measurements/delivery-trail.md`.
+
 **Ścieżka.** Bez pytania, bo wszystko zostaje na dysku. Wysyłki do PostHoga nie proponuję. Gdyby lokalne dane pokazały, że potrzebne są liczby od innych użytkowników, to będzie osobne pytanie do Krzysztofa.
 
 ### Teza 5. Trasy HTTP: najpierw testy dla 30 nietestowanych, potem tablica tras
@@ -305,26 +311,26 @@ Pełna tabela z dowodem dla każdego issue jest w [aneksie](architecture-audit-2
 
 | Status | Liczba |
 |---|---:|
-| Naprawione | 28 |
+| Naprawione | 29 |
 | Duplikat | 4 |
 | Nieaktualne | 6 |
-| Aktualne (w tym 3 zawężone) | 77 |
+| Aktualne (w tym 3 zawężone) | 76 |
 | **Razem** | **115** |
 
 **Paczki do działania:**
 
 | Paczka | Ile | Co zrobić | Kto decyduje |
 |---|---:|---|---|
-| A | 28 | Zamknąć jako naprawione, z commitem w komentarzu. W tym #120 i #172 z paczki D | Krzysztof, decyzja 1 |
+| A | 29 | Zamknąć jako naprawione, z commitem w komentarzu. W tym #120 i #172 z paczki D oraz #94 (naprawione 15 grudnia) | Krzysztof, decyzja 1 |
 | B | 4 | Zamknąć jako duplikat: #23 → #112, #71 → #79, #86 → #84, #156 → #172 | Krzysztof, decyzja 1 |
 | C | 6 | Zamknąć jako nieaktualne: #8, #13, #18, #30, #42, #75 | Krzysztof, decyzja 1 |
 | D | 3 | Zawężone: część zrobiona. Zostają otwarte. Aneks podaje dla każdego jedno zdanie „Zostaje”, czyli nowy zakres: #45, #111, #152 | bez akcji |
 | L | 8 | Wchodzą w tezy 1, 2, 3 i 8: #208, #214–#218, #118, #127 | bez pytania |
-| K | 24 | Aktualne: częściowo zrobione albo błąd. Zostają. W tym 8 z paczki D | bez akcji |
+| K | 23 | Aktualne: częściowo zrobione albo błąd. Zostają. W tym 8 z paczki D | bez akcji |
 | W | 9 | Windows, zaparkowane: #161–#169. Zostają | bez akcji |
 | I | 33 | Aktualne pomysły i funkcje. Zostają | bez akcji |
 
-Paczka D jest sprawdzona: z 13 issues dwa są naprawione, trzy zawężone, a osiem aktualnych. Po zamknięciu paczek A, B i C zostaje 77 otwartych.
+Paczka D jest sprawdzona: z 13 issues dwa są naprawione, trzy zawężone, a osiem aktualnych. Po zamknięciu paczek A, B i C zostaje 76 otwartych.
 
 **Trzy PR-y do zamknięcia razem z paczką A:** #90 (rebranding z warstwą zgodności; zastąpił go czysty rename w `d97bad44`), #103 (dźwięk przeglądarki w aplikacji; dashboard nie używa już `getUserMedia`) i #174 (oba jego commity są już na main jako `c9cfed19` i `65905eb4`). #130 idzie do rebase i review w ramach tezy 2. #140 zostaje jako zaparkowany. Tabela z dowodami jest w [aneksie](architecture-audit-2026-12-15-triage.md).
 
