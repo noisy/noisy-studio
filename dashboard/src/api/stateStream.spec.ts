@@ -68,6 +68,32 @@ describe("StateStreamDecoder", () => {
     });
   });
 
+  it("takes a snapshot mid-stream as the new state and sequence baseline", () => {
+    const decoder = new StateStreamDecoder();
+    const patch = (seq: number, extra: object) => JSON.stringify({ type: "patch", v: 2, seq, ...extra });
+    decoder.decode(snapshot());
+    decoder.decode(patch(8, { status: [[["active_agent"], "b"]] }));
+    decoder.decode(patch(9, { utterances: { remove: [], upsert: [utterance(2)] } }));
+    // A lagging client is caught up with a fresh snapshot on the same socket.
+    const caughtUp = decoder.decode(snapshot({
+      seq: 20, status: { active_agent: "c" }, utterances: [utterance(5)],
+      events: [{ seq: 4, ts: 2, kind: "ready", detail: "" }],
+    }));
+    const fromOldBaseline = decoder.decode(patch(10, { status: [[["active_agent"], "x"]] }));
+    const next = decoder.decode(patch(21, {
+      status: [[["active_agent"], "d"]], utterances: { remove: [], upsert: [utterance(6)] },
+    }));
+
+    expect([caughtUp, fromOldBaseline, next]).toEqual([
+      {
+        status: { active_agent: "c" }, utterances: [utterance(5)],
+        events: [{ seq: 4, ts: 2, kind: "ready", detail: "" }], fresh: true,
+      },
+      "resync",
+      { status: { active_agent: "d" }, utterances: [utterance(5), utterance(6)], events: [], fresh: false },
+    ]);
+  });
+
   it("asks for a resync on a gap or a patch without a snapshot", () => {
     const fresh = new StateStreamDecoder();
     const gapped = new StateStreamDecoder();
