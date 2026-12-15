@@ -172,6 +172,23 @@ describe("AgentTabs", () => {
       expect([b.classes("quiet"), b.classes("offline"), b.attributes("title")]).toEqual([false, true, "personal · Ended"]);
     });
 
+    it("an ended row Focus points at wears no speaker and no Focus note", () => {
+      const a = focus({ meta: { "id-a": { label: "noisy-studio-stabilization", online: false, activated_at: 1, offline_since: 100 } }, settledOpen: true })
+        .findAll("button.tab").find((row) => row.text().includes("noisy-studio-stabilization"))!;
+      expect([glyphs(a), a.classes("offline"), a.attributes("title")]).toEqual([
+        [], true, "noisy-studio-stabilization · Receiving your speech · Ended"]);
+    });
+
+    it("a settled row Focus points at wears no speaker and no Focus note", () => {
+      const settled = focus({
+        heard: "id-s", active: "id-s", settledOpen: true,
+        settledAgents: { total: 1, items: [
+          { name: "id-s", label: "Settled draft", project: null, branch: null, last_active_at: 90, ended: false, talk_key: null },
+        ] },
+      }).findAll("button.tab").find((row) => row.text().includes("Settled draft"))!;
+      expect([glyphs(settled), settled.attributes("title")]).toEqual([[], "Settled draft · Receiving your speech · Settled"]);
+    });
+
     it("ADHD marks no row as heard", () => {
       const wrapper = focus({ heard: null, silenced: ["id-c"] });
       expect(wrapper.findAll("button.tab").map(glyphs)).toEqual([[], [".waitcount"], [".mutecount"]]);
