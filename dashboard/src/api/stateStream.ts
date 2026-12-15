@@ -178,6 +178,7 @@ export function openStateStream(
     }
     socket = current;
     current.onmessage = (event) => {
+      if (closed || socket !== current) return; // a retired stream cannot revive stale state
       const result = decoder.decode(event.data);
       if (result === "resync" || result === "unsupported") {
         if (result === "unsupported") attempts = RECONNECT_MAX_DOUBLINGS; // slow retry, poll meanwhile

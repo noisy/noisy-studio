@@ -591,6 +591,8 @@ it("probes a silent stream, keeps stale state, refuses close and replays only th
   failing = true;
   await vi.advanceTimersByTimeAsync(10000);
   expect(state.offline.value).toBe(true);
+  FakeSocket.opened[0].deliver({ type: "patch", v: 2, seq: 2, status: [[["active_agent"], "agent-b"]] });
+  expect(state.offline.value).toBe(true);
   state.dismissAgent("agent-a");
   expect(state.errors.value.at(-1)?.detail).toContain("offline");
   expect(state.viewedAgent.value).toBe("agent-a");

@@ -97,3 +97,23 @@ it("never hides an unrelated refusal during an automatic renewal", async () => {
   await s.run({ key: "hold", label: "Hold", policy: "refuse", send: vi.fn() });
   expect(s.failure.value).toContain("Stop");
 });
+
+it("accepts a changed snapshot even when the preference reply never arrives", async () => {
+  const s = setup();
+  s.post.mockImplementationOnce(() => new Promise(() => {}));
+  const result = s.choose("pl");
+  s.apply("pl");
+  expect(s.labels.value).toEqual([]);
+  expect(await result).toBe(true);
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(s.report).not.toHaveBeenCalled();
+});
+
+it("does not mistake unchanged state for acceptance of a failed write", async () => {
+  const s = setup();
+  s.post.mockRejectedValueOnce(new Error("Storage unavailable"));
+  const result = s.choose("en");
+  s.apply("en");
+  expect(await result).toBe(false);
+  expect(s.failure.value).toContain("Storage unavailable");
+});

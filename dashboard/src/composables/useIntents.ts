@@ -116,13 +116,15 @@ export function createIntents(
       if (error !== undefined) fail(intent, error);
       entry.finish(error === undefined);
     }
-    // A stream frame can win the race with HTTP. Remember a matching
-    // change even if another window changes the value again before the ACK.
+    // A changed preference in the stream confirms the edit even when
+    // its HTTP reply is lost. For a no-op, an unrelated frame proves
+    // nothing. And a one-shot command still needs its own receipt.
     const confirms = intent.confirms;
+    const needsReceipt = intent.policy === "refuse" || !replica.value || confirms?.(replica.value, utterances);
     if (confirms) entry.check = () => {
       const snapshot = replica.value;
       if (snapshot && frame > before && confirms(snapshot, utterances)) observed = true;
-      if (acknowledged && observed) settle();
+      if (observed && (acknowledged || !needsReceipt)) settle();
     };
     async function send() {
       try {
