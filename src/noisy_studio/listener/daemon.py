@@ -422,7 +422,10 @@ def _parent_watchdog(state: ListenerState, parent: int) -> None:
     while _parent_alive(parent):
         time.sleep(2)
     state.schedule_shutdown(0)
-    _log_quietly("[daemon] parent process gone - shutting down")
+    # Logged off this thread: a stdout that blocks must not hold up the hard stop.
+    threading.Thread(
+        target=_log_quietly, args=("[daemon] parent process gone - shutting down",), daemon=True,
+    ).start()
     # The shutdown watcher lets a recording finish. Then a hard stop at most
     # QUIT_EXIT_BUDGET_SECONDS later, 7 s in all, even with an exit under way.
     time.sleep(5)

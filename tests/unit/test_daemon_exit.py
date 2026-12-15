@@ -185,6 +185,20 @@ def test_parent_loss_with_the_user_still_recording_saves_before_the_hard_stop(mo
     assert (exits, _restored_cards()) == ([0], RECOVERABLE_REPLY)
 
 
+def test_parent_loss_with_a_blocked_stdout_still_saves_and_stops(monkeypatch, history_file, exits, wedge, state):
+    state.set_recording(True)
+    stdout_blocked = wedge()
+    monkeypatch.setattr(daemon, "_log", lambda _message: stdout_blocked.wait())
+    monkeypatch.setattr(daemon, "time", SimpleNamespace(sleep=lambda _seconds: None))
+    monkeypatch.setattr(daemon, "_parent_alive", lambda _pid: False)
+    monkeypatch.setattr(daemon, "QUIT_EXIT_BUDGET_SECONDS", 0.2)
+
+    watchdog = _in_exit_thread(daemon._parent_watchdog, state, 4242)
+    watchdog.join(timeout=5)
+
+    assert (watchdog.is_alive(), exits, _restored_cards()) == (False, [0], RECOVERABLE_REPLY)
+
+
 def test_watchdog_hard_stop_during_a_stalled_graceful_exit_exits_on_its_own_budget_without_saving_twice(
     monkeypatch, history_file, exits, wedge, state,
 ):
