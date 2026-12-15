@@ -171,9 +171,14 @@ def test_scheduled_shutdown_closes_admission_before_saving_and_discards_deferred
     observed = []
 
     def save(listener):
-        observed.append(("save", listener.speech.closed, dict(listener.speech.deferred_resumes)))
-        with pytest.raises(speech.SpeechClosed):
+        # Runs on the exit thread, where a failed assertion would be swallowed: record instead.
+        closed, resumes = listener.speech.closed, dict(listener.speech.deferred_resumes)
+        try:
             speech.submit(listener, "Too late")
+            late = "accepted"
+        except speech.SpeechClosed:
+            late = "refused"
+        observed.append(("save", closed, resumes, late))
         release.set()
 
     monkeypatch.setattr(daemon, "_save_history", save)
@@ -185,7 +190,7 @@ def test_scheduled_shutdown_closes_admission_before_saving_and_discards_deferred
         assert card in state.speech.deferred_resumes
         state.schedule_shutdown(0)
         daemon._shutdown_watcher(state)
-        assert observed == [("save", True, {}), ("exit", 0)]
+        assert observed == [("save", True, {}, "refused"), ("exit", 0)]
     finally:
         release.set()
         state.shutdown_speech()

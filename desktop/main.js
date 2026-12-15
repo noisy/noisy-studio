@@ -18,6 +18,7 @@ const { createDesktopAnalytics, loadAnalyticsConfig } = require('./analytics');
 const { startDictationOverlay } = require("./dictation-overlay");
 const { createWidgetVisibility } = require("./widget-visibility");
 const { createZoom } = require("./zoom");
+const { stopDaemon, holdQuitUntil } = require("./daemon-stop");
 let analytics = null;
 const { spawn } = require("node:child_process");
 
@@ -658,14 +659,10 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => {});
 
 /* Take the daemon down with us. It was started for this app; leaving it
- * running would hold the microphone open with nothing to talk to. */
-let flushingAnalytics = false;
-app.on("before-quit", (event) => {
-  child?.kill("SIGTERM");
-  child = null;
-  if (analytics && !flushingAnalytics) {
-    flushingAnalytics = true;
-    event.preventDefault();
-    void analytics.shutdown().finally(() => app.quit());
-  }
-});
+ * running would hold the microphone open with nothing to talk to. Quit
+ * waits until it is gone (see daemon-stop.js), alongside the analytics
+ * flush. Only a daemon this app spawned is stopped; an attached one stays. */
+app.on("before-quit", holdQuitUntil(
+  () => Promise.allSettled([stopDaemon(child), analytics?.shutdown()]),
+  () => app.quit(),
+));

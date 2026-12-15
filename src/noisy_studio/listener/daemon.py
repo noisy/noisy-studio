@@ -6,6 +6,7 @@ The Claude Code hooks poll GET /drain on the HTTP API to pick up transcripts.
 
 import os
 import queue
+import signal
 import sys
 import threading
 import time
@@ -81,6 +82,18 @@ PENDING_FILE = CONFIG_DIR / "pending.json"
 HISTORY_SAVE_SECONDS = 5.0
 # How often snoozed conversations are checked: a wake-up lands within this.
 SNOOZE_CHECK_SECONDS = 30.0
+# Time limits for the exit; the save always runs first. Audio teardown alone
+# can take ~6 s (a 1 s speech join plus a 5 s device guard), so the budget
+# cuts it. A graceful exit gets 4 s: one claimed as soon as the parent is
+# gone ends inside the watchdog's 5 s grace.
+EXIT_BUDGET_SECONDS = 4.0
+# A forced stop (a quit, the watchdog's hard stop) gets 2 s, about what the
+# app already waits on quit for its analytics flush; the app kills a daemon
+# still running 3 s after SIGTERM (desktop/daemon-stop.js). The save itself
+# takes well under 0.3 s even at 50,000 cards.
+QUIT_EXIT_BUDGET_SECONDS = 2.0
+_EXIT_LOCK = threading.Lock()
+_exit_steps_thread: threading.Thread | None = None
 
 
 def _ptt_barge_in(state: ListenerState, *, dictating: bool = False) -> bool:
@@ -325,10 +338,14 @@ def migrate_audio_settings(state: ListenerState, saved: dict) -> None:
 
 def run(config: VadConfig | None = None) -> None:
     state = ListenerState()
+    previous_quit_handler = signal.getsignal(signal.SIGTERM)  # _run installs its own
     try:
         state.live_sessions.bind(state)
         _run(state, config or VadConfig())
     finally:
+        # None: a handler installed outside Python, which cannot be put back.
+        if previous_quit_handler is not None and threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, previous_quit_handler)
         _shutdown_audio(state)
 
 
@@ -340,14 +357,102 @@ def _shutdown_audio(state: ListenerState) -> None:
         _log(f"[shutdown] failed to close real-time sessions: {error}")
 
 
+def _exit_daemon(state: ListenerState, reason: str, budget: float) -> None:
+    """The one way the daemon ends: save, tear down audio, then os._exit.
+
+    The steps run on their own thread, so a stalled disk or a wedged audio
+    device cannot hold the process up, and each step's failure is contained
+    so the next one still runs (#217). Saving comes before audio because
+    only the save matters after exit. Every caller waits for the steps at
+    most its own budget and then exits, so the earliest deadline wins: a
+    later caller (a quit during a graceful exit, the watchdog's hard stop)
+    neither runs the steps a second time nor waits longer than it may.
+    """
+    global _exit_steps_thread
+    try:
+        with _EXIT_LOCK:
+            # Finished steps mean their caller is exiting this instant.
+            if _exit_steps_thread is None or not _exit_steps_thread.is_alive():
+                _exit_steps_thread = threading.Thread(
+                    target=_exit_steps, args=(state, reason), name="daemon-exit", daemon=True,
+                )
+                _exit_steps_thread.start()
+            steps = _exit_steps_thread
+        steps.join(budget)
+    finally:
+        os._exit(0)  # bypasses run()'s finally; the steps above replace it
+
+
+def _exit_steps(state: ListenerState, reason: str) -> None:
+    # Nothing accepted after the final snapshot may be lost silently. And no
+    # log line before the save: a blocked stdout (a paused terminal, a FIFO
+    # into tee) must not use up the budget the save needs.
+    problems = [
+        _attempt("closing speech admission", state.speech.close_admission),
+        _attempt("saving history", lambda: _save_history(state)),
+    ]
+    for line in (reason, *filter(None, problems)):
+        _log_quietly(f"[shutdown] {line}")
+    audio_problem = _attempt("closing audio", lambda: _shutdown_audio(state))
+    if audio_problem:
+        _log_quietly(f"[shutdown] {audio_problem}")
+
+
+def _attempt(label: str, step) -> str | None:
+    """Run one exit step; a failure is described, never raised."""
+    try:
+        step()
+    except Exception as error:  # noqa: BLE001 - the next exit step must still run
+        return f"{label} failed: {error!r}"
+    return None
+
+
+def _log_quietly(message: str) -> None:
+    try:
+        _log(message)
+    except Exception:  # noqa: BLE001 - the log may be what is failing
+        pass
+
+
+def _parent_watchdog(state: ListenerState, parent: int) -> None:
+    # The app that spawned us may die without SIGTERM (crash, force
+    # quit). "Not detached" does not protect against that: the engine
+    # would live on as an orphan holding the microphone. Exit when the
+    # parent named in the environment is gone.
+    while _parent_alive(parent):
+        time.sleep(2)
+    state.schedule_shutdown(0)
+    # Logged off this thread: a stdout that blocks must not hold up the hard stop.
+    threading.Thread(
+        target=_log_quietly, args=("[daemon] parent process gone - shutting down",), daemon=True,
+    ).start()
+    # The shutdown watcher lets a recording finish. Then a hard stop at most
+    # QUIT_EXIT_BUDGET_SECONDS later, 7 s in all, even with an exit under way.
+    time.sleep(5)
+    _exit_daemon(state, "hard stop: the parent is gone and the listener is still busy", QUIT_EXIT_BUDGET_SECONDS)
+
+
+def _install_quit_handler(state: ListenerState) -> None:
+    """Exit through _exit_daemon on SIGTERM, which the desktop app sends on quit.
+
+    Python runs the handler on the main thread between bytecodes, possibly
+    while that thread holds the state or history lock, so the handler only
+    starts the exit on a thread of its own (#218).
+    """
+    def on_quit(_signum, _frame) -> None:
+        threading.Thread(
+            target=_exit_daemon, args=(state, "quit requested (SIGTERM)", QUIT_EXIT_BUDGET_SECONDS),
+            name="quit", daemon=True,
+        ).start()
+
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, on_quit)
+
+
 def _shutdown_watcher(state: ListenerState) -> None:
     while not state.claim_scheduled_shutdown():
         time.sleep(0.5)
-    _log("[shutdown] graceful exit (requested via /shutdown)")
-    # Admission is already closed. Persist before waiting on any audio device.
-    _save_history(state)
-    _shutdown_audio(state)  # os._exit bypasses the outer finally
-    os._exit(0)
+    _exit_daemon(state, "graceful exit (requested via /shutdown)", EXIT_BUDGET_SECONDS)
 
 
 def _run(state: ListenerState, config: VadConfig) -> None:
@@ -409,26 +514,12 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     # Boot never prompts (#97); conversations' own talk keys arm with the rest.
     hotkeys.configure_bindings(state.hotkeys, talk_keys=state.conversations.talk_keys())
 
-    def _parent_watchdog() -> None:
-        # The app that spawned us may die without SIGTERM (crash, force
-        # quit). "Not detached" does not protect against that: the engine
-        # would live on as an orphan holding the microphone. Exit when the
-        # parent named in the environment is gone.
-        import time as _time
-
-        parent = os.environ.get(PARENT_PID_ENV_VAR, "")
-        if not parent.isdigit():
-            return
-        while _parent_alive(int(parent)):
-            _time.sleep(2)
-        _log("[daemon] parent process gone - shutting down")
-        state.schedule_shutdown(0)
-        _time.sleep(5)  # the shutdown watcher lets a recording finish; then hard stop
-        os._exit(0)
-
-    threading.Thread(target=_parent_watchdog, daemon=True, name="parent-watchdog").start()
+    parent = os.environ.get(PARENT_PID_ENV_VAR, "")
+    if parent.isdigit():
+        threading.Thread(target=_parent_watchdog, args=(state, int(parent)), daemon=True, name="parent-watchdog").start()
 
     threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
+    _install_quit_handler(state)  # only now: an exit before _load_history would save an empty history
     server = start_http_api(state, port)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
