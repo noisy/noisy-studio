@@ -39,3 +39,16 @@ export const Focus = story('conversation', {
 });
 export const ConversationMuted = story('conversation', { muted_agents: ['codex'], silenced_agents: ['codex'] });
 export const AllMuted = story('conversation', { listening_mode: 'focus', voice_muted: true, muted_agents: ['claude'] });
+
+/** In a transparent window warnings survive mouse-out, while idle chrome fades. */
+function transparent(scenario: Scenario, overrides: Partial<DaemonStatus> = {}): StoryObj {
+  return {
+    ...story(scenario, overrides),
+    decorators: [() => ({ template: '<div class="companion-transparent" style="width:360px"><story /></div>' })],
+  };
+}
+export const OfflineAtRest = transparent('offline');
+export const MicMutedAtRest = transparent('conversation', { muted: true });
+export const AllMutedAtRest = transparent('conversation', { voice_muted: true });
+export const ConversationMutedAtRest = transparent('conversation', { muted_agents: ['codex'] });
+export const WaitingAtRest = transparent('queued', { queued_by_agent: { codex: 2 } });

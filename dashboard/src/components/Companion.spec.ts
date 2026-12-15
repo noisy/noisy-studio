@@ -161,3 +161,21 @@ it('prioritizes speaking, then waiting, then a working Focus speaker', async () 
   expect(wrapper.get('[role="status"]').text()).toBe('Speaking');
   wrapper.unmount();
 });
+
+it.each([
+  [{ offline: true }, 'Offline'],
+  [{ muted: true }, 'Microphone muted'],
+  [{ voiceMuted: true }, 'All agents muted'],
+  [{ muted: true, voiceMuted: true }, 'Mic and all agents muted'],
+  [{ agents: [{ name: 'a1', voice: 'lux', active: true, muted: true }] }, 'Conversation muted'],
+  [{ agents: [{ name: 'a1', voice: 'lux', active: true, online: false }] }, 'Ended'],
+  [{ waiting: 2 }, '2 waiting'],
+  [{ activity: 'Checking tests' }, 'Working'],
+] satisfies [Partial<InstanceType<typeof Companion>['$props']>, string][])('keeps %j visible in the transparent window without hover', async (props, label) => {
+  const wrapper = mount(Companion, { props: { draggable: true } });
+  expect(wrapper.get('.companion-header').classes()).not.toContain('persistent');
+  await wrapper.setProps({ ...props });
+  expect(wrapper.get('.companion-header.persistent [role="status"]').text()).toBe(label);
+  if ('offline' in props) expect(wrapper.text()).not.toContain('Start talking');
+  wrapper.unmount();
+});
