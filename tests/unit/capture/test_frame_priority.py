@@ -1,8 +1,13 @@
 """Simultaneous controls, observed at the next real microphone callback."""
 
+import json
+from unittest.mock import call
+
+import numpy as np
 import pytest
 
 from noisy_studio import providers
+from noisy_studio.listener.capture import MIC_LEVEL_GAIN
 
 from .replay import CONFIG, signal, silence
 
@@ -164,3 +169,32 @@ def test_abort_after_handoff_cannot_cancel_the_following_turn(replay):
 
     assert [t.text for t in state.drain("agent1")] == ["first", "heard"]
     assert not state.recording_abort_pending
+
+
+@pytest.mark.parametrize("realtime", [True, False], ids=["real-time session", "no session"])
+def test_while_local_recognition_is_unready_the_meter_moves_and_real_time_gets_every_frame(
+    replay, connect, monkeypatch, realtime,
+):
+    monkeypatch.setattr(providers, "direction_ready", lambda direction: False)
+    meter = []
+
+    def dashboard_meter(state):
+        connection = connect()
+        connection.request("GET", "/stream/mic")
+        response = connection.getresponse()
+        line = response.fp.readline().decode()
+        connection.close()
+        meter.append(json.loads(line.removeprefix("data: "))["level"])
+
+    # A quiet constant frame stays below the meter's clamp, so the gain shows.
+    quiet = np.full((1, CONFIG.frame_samples), 100, dtype=np.int16)
+    talk, echo = signal(5, seed=2), signal(1, seed=3)
+    state = replay.run(
+        lambda s: s.route_to_realtime("agent1" if realtime else ""), quiet, dashboard_meter,
+        talk, lambda s: s.set_paused(True), echo, dashboard_meter,
+    )
+
+    assert meter == [pytest.approx(100 / 32768 * MIC_LEVEL_GAIN), 0.0]
+    delivered = [call(frame.tobytes(), CONFIG.sample_rate) for frame in (*quiet, *talk)] if realtime else []
+    assert replay.realtime.feed.call_args_list == delivered
+    assert (state.utterances(), state.recording) == ([], False)
