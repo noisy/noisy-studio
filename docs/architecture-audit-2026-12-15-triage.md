@@ -2,9 +2,9 @@
 
 Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`. Każde issue ma jeden status bazowy. Kolumna „Teza” wskazuje tezę z [audytu](architecture-audit-2026-12-15.md), jeśli issue do niej wchodzi.
 
-„Naprawione” znaczy: jest commit na main i zachowanie widać dziś w kodzie albo w teście. Paczka D to przypadki, gdzie dowód był niepełny. Po sprawdzeniu jedno przeszło do A, siedem do K, a pięć zostaje w D jako zawężone.
+„Naprawione” znaczy: jest commit na main i zachowanie widać dziś w kodzie albo w teście. Paczka D to przypadki, gdzie dowód był niepełny. Po sprawdzeniu dwa przeszły do A, osiem do K, a trzy zostają w D jako zawężone.
 
-## Paczka A · zamknąć jako naprawione (27)
+## Paczka A · zamknąć jako naprawione (28)
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
@@ -34,6 +34,7 @@ Stan na rewizji `f82c93d`. Paczkę D sprawdziłem tego samego dnia na `efd921a`.
 | #120 | Use socket delivery inside the Claude provider; retain disabled hoo… | naprawione | z paczki D. Cel osiągnięty innym projektem: socket tylko budzi sesję, mowę odbiera hook (`bbf88493`, `agent_provider.py:16`, `test_claude_hook_wake.py:43`). Odbiór przez hook potwierdza dostarczenie (`agent_provider.py:48-50`), więc „sent unconfirmed” już nie wisi |  |
 | #131 | Messages show ‘delivery unknown’ even after Claude receives and ans… | naprawione | `849b5108`; `test_delivery_acknowledgement.py` |  |
 | #141 | Tray menu: 'Show widget' hides the widget and opening the menu re-s… | naprawione | `desktop/main.js:576-581`: na macOS klik w ikonę już nie pokazuje widgetu; etykieta zależy od `widget.isShown()` (`:439`) |  |
+| #172 | Dashboard task-progress panel: overview of all agents' tasks + deta… | naprawione | z paczki D. Zakresem issue były projekty w Storybooku. Wszystkie są w Labie: przegląd, szczegóły, wariant łączony, motywy, wąski ekran, stany i Review (`fd523ee2` … `1d885b3a`, `lab/task-progress`). Potem panel zbudowano i podłączono (`01d4fa66`, `App.vue:417` i `:502`). Globalnie pokazuje tylko „Ready for review” (`TaskProgressPanel.vue:41`); pełny przegląd postępu to ewentualnie nowe issue |  |
 | #175 | Live transcript appends a repeated chunk to long utterances (audio … | naprawione | `799cb014` (2026-12-08), sprawdzone na trzech archiwalnych nagraniach z powtórzeniem |  |
 
 ## Paczka B · zamknąć jako duplikat (4)
@@ -68,17 +69,15 @@ Trzy do zamknięcia razem z paczką A, jeden do rebase, jeden zostaje. Konflikty
 | #140 | Add Grok as a hook harness beside Claude and Codex | zostawić | 468 commitów za main, 2 pliki w konflikcie (`hooks/_hook_flow.py`, `harness/hook_common.py`). Main nie ma harnessu Grok i żadne issue go nie śledzi. Komentarz z 22 września odkłada Groka na później. PR zmienia też `hooks/claude_hook.py`. Czy wraca, to decyzja produktowa, nie dowód |
 | #174 | fix: keep mic capture alive when PortAudio hangs on device loss | zamknąć | oba commity są już na main z tym samym patch-id: `6f9ca5ba` = `c9cfed19`, `c9eae55d` = `65905eb4` |
 
-## Paczka D · zawężone, zostają otwarte (5)
+## Paczka D · zawężone, zostają otwarte (3)
 
-Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 przeszło do A, a #60, #78, #109, #110, #115, #126 i #151 przeszły do K. Pięć poniżej jest zrobionych w części. Zdanie „Zostaje” to nowy zakres issue, gotowy do wpisania w opis.
+Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 i #172 przeszły do A, a #60, #78, #82, #109, #110, #115, #126 i #151 przeszły do K. Trzy poniżej są zrobione w części. Zdanie „Zostaje” to nowy zakres issue, gotowy do wpisania w opis.
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
 | #45 | Agents in other conversations talk over the user (and eat their words) | zawężone | Zrobione: klip każdej rozmowy czeka, aż użytkownik skończy (`f8d91265`, `state.py:2137`, `test_listener_state.py:60`). Push-to-talk w trakcie cudzego klipu odkłada go i puszcza od nowa (`7a3a0884`, `test_barge_in.py:64`). **Zostaje:** w trybie auto mowa w trakcie klipu go nie przerywa i ginie, bo mikrofon jest wtedy wyciszony; to celowe (`daemon.py:95-96`) |  |
-| #82 | Dashboard keeps a local copy of every conversation's history: insta… | zawężone | Zrobione: dashboard trzyma w pamięci historię wszystkich rozmów ze strumienia stanu (`useDaemonState.ts:152`). **Zostaje:** karta pokazuje nową rozmowę dopiero po odpowiedzi daemona (`useDaemonState.ts:255-260`), bez daemona wraca do poprzedniej (`:266`), a po przeładowaniu strony historii nie ma |  |
 | #111 | Idle sessions go deaf after a daemon restart: the surviving Stop-ho… | zawężone | Zrobione dla Claude: po restarcie socket budzi bezczynną sesję bez nowego hooka (`3f5ca700`, `test_claude_restart_recovery.py:54`). **Zostaje:** Codex. Jego listener Stop dostaje po restarcie `stand_down` (`hook_gateway.py:193-194`), bo dzierżawa ginie przy wczytaniu (`conversations.py:496`). W `/events` jest tylko „deaf” po wygaśnięciu (`http_api.py:816`) |  |
 | #152 | Dashboard panel: agent provider usage vs plan limits per harness (C… | zawężone | Zrobione: daemon zbiera limity Claude i Codex (`eb8d79e3`, `http_api.py:580`, `docs/provider-usage.md`). Panel zbudowano, a 27 listopada zdjęto go z widoku, bo źle działał (`54252820`). **Zostaje:** decyzja, czy panel wraca; projekt czeka w `lab/provider-limits` |  |
-| #172 | Dashboard task-progress panel: overview of all agents' tasks + deta… | zawężone | Zrobione: projekty w Labie, panel postępu rozmowy i przegląd wyników (`01d4fa66`, `App.vue:417` i `:502`). **Zostaje:** postęp wszystkich rozmów w jednym miejscu (globalny panel pokazuje tylko „Ready for review”, `TaskProgressPanel.vue:41`) i zadania sub-agentów pod rodzicem |  |
 
 ## Paczka L · wchodzi w tezy (8)
 
@@ -93,9 +92,9 @@ Sprawdzone 15 grudnia na `efd921a`. Z 13 issues: #120 przeszło do A, a #60, #78
 | #217 | A shutdown exception can leave a running daemon that rejects every … | aktualne | watcher bez try/finally (`daemon.py:342-349`) | T1 |
 | #218 | Quitting the desktop app can lose recently accepted speech before t… | aktualne | SIGTERM z `desktop/main.js:664` bez obsługi; brak końcowego zapisu | T1 |
 
-## Paczka K · aktualne, częściowo zrobione albo błąd (23)
+## Paczka K · aktualne, częściowo zrobione albo błąd (24)
 
-Siedem z nich przyszło z paczki D po sprawdzeniu: #60, #78, #109, #110, #115, #126, #151.
+Osiem z nich przyszło z paczki D po sprawdzeniu: #60, #78, #82, #109, #110, #115, #126, #151.
 
 | # | Tytuł | Status | Dowód | Teza |
 |---|---|---|---|---|
@@ -107,11 +106,12 @@ Siedem z nich przyszło z paczki D po sprawdzeniu: #60, #78, #109, #110, #115, #
 | #66 | Dashboard and companion widget disagree about what the daemon means… | aktualne | tura jest wspólna po PR #198; pozostałych rozbieżności nie weryfikowałem |  |
 | #72 | Native app must ship a frozen copy of the hooks - production runs t… | aktualne | połowa Claude zrobiona (`8ab9ee57`, `hooks/native.sh`); Codex nadal startuje przez `uv run` (`hooks/codex.json`, `codex.mcp.json`) |  |
 | #78 | Tab state 'not listening' (deaf): pick the look, wire it into Agent… | aktualne | z paczki D. Daemon zgłasza stan „deaf” (`conversations.py:291`), ale dashboard go nie czyta: poza story w `dashboard/src` nie ma słowa „deaf” |  |
+| #82 | Dashboard keeps a local copy of every conversation's history: insta… | aktualne | z paczki D. Kopia historii w pamięci ze strumienia stanu była punktem wyjścia issue (`f062dce2`, #73, ten sam dzień). Prośby issue nie są zrobione: karta pokazuje nową rozmowę dopiero po odpowiedzi daemona (`useDaemonState.ts:255-260`), bez daemona wraca do poprzedniej (`:266`), a po przeładowaniu strony historii nie ma |  |
 | #83 | One rule for every dashboard action: pending intent, daemon confirm… | aktualne | reguła wdrożona dla wyboru rozmowy (#182) i ustawień (#204); reszta akcji nie |  |
 | #94 | Desktop build: bundle the offline speech engine (uv sync --extra lo… | aktualne | silnik offline jest w paczce (`2ef06de6`); zostało sprawdzenie importu w buildzie |  |
 | #105 | Scratch is too easy to hit by mistake - make a scratched recording … | aktualne | scratch tylko loguje zdarzenie (`state.py:2091`); brak 60 s na odzyskanie |  |
 | #109 | Character Matrix: ship the character-matrix skill in both plugins a… | aktualne | z paczki D. Instrukcja `[CHARACTER]` nadal prosi o potwierdzenie i nie wskazuje skilla (`http_api.py:1009-1010`). Na starcie sesji nie ma briefingu z wartościami. Codex nie ma tego skilla |  |
-| #110 | Ship the three user skills (setup, voice-conversations, character-m… | aktualne | z paczki D. `codex-skills/` ma tylko `noisy-studio`. W `.claude-plugin/plugin.json` nie ma wpisu `skills`. Folder `skills/` leży tam, gdzie wtyczka Claude szuka domyślnie, ale nikt tego nie sprawdził na czystej instalacji |  |
+| #110 | Ship the three user skills (setup, voice-conversations, character-m… | aktualne | z paczki D. `codex-skills/` ma tylko `noisy-studio`. W `.claude-plugin/plugin.json` nie ma wpisu `skills`. Nie wiadomo, czy wtyczka Claude ładuje `skills/` bez tego wpisu; nikt nie sprawdził tego na czystej instalacji |  |
 | #115 | Tab strip: the 'working' state is a 6 px violet dot nobody notices | aktualne | z paczki D. „Working” to nadal statyczna fioletowa kropka 6 px (`AgentTabs.vue:436`, `:568-569`). Nie ma ruchu ani różnicy między „thinking” a „working” |  |
 | #124 | Redesign mobile companion from scratch: design options and access w… | aktualne | projekt i połączenie w main (`4bd1f703`, `05e2c564`); dostęp bez publicznego IP nadal otwarty (`mobile/README.md:41`) |  |
 | #126 | Session usage and per-message cost only for paid engines; per-direc… | aktualne | z paczki D. Telemetria zawsze pokazuje dolary, także dla silników lokalnych (`ConversationTelemetry.vue:53-66`). Dymek przy zerowym koszcie pokazuje „—” (`bubbleStatus.ts:59`). Wypowiedź nie zapisuje silnika, a katalog nie mówi, który silnik jest płatny |  |
