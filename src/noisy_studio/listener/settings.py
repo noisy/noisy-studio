@@ -6,15 +6,79 @@ from tempfile import NamedTemporaryFile
 import threading
 
 from noisy_studio.listener import tuning
-from noisy_studio.listener.state import ListenerState
+from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 
 _WRITE_LOCK = threading.Lock()
 _LEGACY_KEYS = {"ptt_hold_key": "hold", "ptt_toggle_key": "toggle", "ptt_cancel_key": "scratch"}
 
 
+def restore(state: ListenerState, path: Path) -> dict:
+    """Load valid preferences independently, preserving defaults for damaged fields."""
+    try:
+        saved = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+
+    patch = {}
+    for name in tuning.FIELDS:
+        if name in saved:
+            try:
+                patch.update(tuning.parse_patch({name: saved[name]}))
+            except ValueError:
+                state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
+    state.apply_tuning(patch)
+    for name in ("mode", "listening_mode"):
+        if name in saved:
+            try:
+                apply = _mode_setter(state, name, saved[name])
+                apply(saved[name])
+            except ValueError:
+                state.add_event("settings_error", f"Ignored invalid saved preference: {name}")
+    bindings = saved.get("hotkeys")
+    if not isinstance(bindings, dict):
+        # Pre-#104 settings had three named keys instead of an action map.
+        bindings = {action: saved.get(key, "") for key, action in _LEGACY_KEYS.items()}
+    if not all(isinstance(value, str) for value in bindings.values()):
+        state.add_event("settings_error", "Invalid saved shortcuts disabled")
+    state.set_hotkeys({key: value if isinstance(value, str) else "" for key, value in bindings.items()})
+    agent = saved.get("active_agent")
+    if isinstance(agent, str) and agent:
+        state.restore_active_agent(agent)
+    return saved
+
+
+def status_fields(state: ListenerState) -> dict:
+    # detection_mode belongs to the same locked snapshot as the PTT lease.
+    return {name: getattr(state, name) for name in tuning.FIELDS if name != "detection_mode"}
+
+
 def save(state: ListenerState, path: Path) -> None:
     with _WRITE_LOCK:
         _store(path, _snapshot(state))
+
+
+def _mode_setter(state: ListenerState, field: str, mode: object):
+    if field == "listening_mode":
+        if mode not in LISTENING_MODES:
+            raise ValueError(f"mode must be one of {', '.join(LISTENING_MODES)}")
+        return state.set_listening_mode
+    if field != "mode":
+        raise ValueError("unknown mode field")
+    if mode not in ("batch", "live"):
+        raise ValueError("mode must be 'batch' or 'live'")
+    return state.set_mode
+
+
+def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> dict:
+    """Focus can cut an audible clip. Only switch after the write succeeds."""
+    apply = _mode_setter(state, field, mode)
+    with _WRITE_LOCK:
+        _store(path, {**_snapshot(state), field: mode})
+        apply(mode)
+    state.add_event(field, mode if field == "listening_mode" else f"transcription mode switched to {mode}")
+    return {field: mode}
 
 
 def update(state: ListenerState, path: Path, body: dict) -> dict:
