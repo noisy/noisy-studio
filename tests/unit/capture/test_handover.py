@@ -1,12 +1,6 @@
 """Interruption at the boundary between playback and the next microphone frame."""
 
-import http.client
-import json
-import threading
-
 import pytest
-
-from noisy_studio.listener.http_api import start_http_api
 
 from .replay import signal, silence
 
@@ -96,25 +90,6 @@ def test_interrupted_clip_resumes_only_for_an_identified_non_addressee(replay, o
     else:
         assert clip["status"] == "unheard — interrupted by push-to-talk"
         replay.submit_speech.assert_not_called()
-
-
-@pytest.fixture
-def post(replay):
-    """The dashboard and the phone: real requests to the replayed daemon's routes."""
-    servers = []
-
-    def _post(path, body=None):
-        if not servers:
-            servers.append(start_http_api(replay.state, 0))
-        connection = http.client.HTTPConnection("127.0.0.1", servers[0].server_address[1], timeout=5)
-        connection.request("POST", path, body=json.dumps(body or {}))
-        response = connection.getresponse()
-        assert response.status == 200
-        return json.loads(response.read())
-
-    yield _post
-    for server in servers:
-        threading.Thread(target=server.shutdown, daemon=True).start()
 
 
 def player_killed_once(replay, owner):

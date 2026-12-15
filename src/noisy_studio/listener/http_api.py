@@ -1313,7 +1313,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 self._handle_speak()
             elif self.path == "/abort-recording":
                 # Scratch-my-words: kill the utterance in progress (any mode).
-                state.request_recording_abort()
+                state.request_recording_abort("discard request")
                 self._respond({"requested": True})
             elif self.path == "/shutdown":
                 self._respond(*schedule_shutdown(state, self._read_json_body()))
