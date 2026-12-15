@@ -26,13 +26,28 @@ def marker(part: int, final: bool) -> str:
     return f"(part {part} of a longer message, continues)"
 
 
+def recall_note(parts: list[int]) -> str:
+    """The line a part carries for earlier parts the user recalled before
+    they reached the agent, or "" when there were none."""
+    if not parts:
+        return ""
+    numbers = [str(part) for part in sorted(parts)]
+    named = f"part {numbers[0]}" if len(numbers) == 1 else f"parts {', '.join(numbers[:-1])} and {numbers[-1]}"
+    return f"[Noisy Studio: the user recalled {named}.]"
+
+
+def _opening(part: int, final: bool, recalled: list[int]) -> str:
+    # The marker always leads: whether the agent waits is read from it.
+    return " ".join(filter(None, [marker(part, final), recall_note(recalled)]))
+
+
 def delivered_text(text: str, card: dict | None) -> str:
     """The queued text for a transcript of this user card."""
     part = int((card or {}).get("part") or 0)
     if not part:
         return text
     # A card whose part never learned it was not the last one ends the message.
-    return f"{marker(part, card.get('final') is not False)} {text}"
+    return f"{_opening(part, card.get('final') is not False, card.get('recalled_before') or [])} {text}"
 
 
 def continues(text: str) -> bool:
@@ -50,10 +65,11 @@ def awaits_final(texts: list[str]) -> bool:
     return False
 
 
-def lost_part_note(part: int, final: bool, why: str) -> str:
+def lost_part_note(part: int, final: bool, why: str, recalled: list[int] = ()) -> str:
     """What the agent gets in place of a part that brought no words: after
     a lost last part it never waits for a final part that will not come,
-    and a lost earlier part does not vanish without a word."""
+    and a lost earlier part does not vanish without a word. `recalled`: the
+    earlier parts this part was to say the user recalled."""
     if final:
-        return f"{marker(part, True)} [Noisy Studio: {why}. The message ends with the parts before it.]"
-    return f"{marker(part, False)} [Noisy Studio: {why}. The rest of the message follows.]"
+        return f"{_opening(part, True, list(recalled))} [Noisy Studio: {why}. The message ends with the parts before it.]"
+    return f"{_opening(part, False, list(recalled))} [Noisy Studio: {why}. The rest of the message follows.]"

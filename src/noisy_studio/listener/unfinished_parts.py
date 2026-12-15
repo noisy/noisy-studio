@@ -63,28 +63,43 @@ def close_interrupted(state: ListenerState, message_ids: set[int], now: float | 
         told = any(card["part"] < lost and card.get("status_code") not in ("dropped", "cancelled") for card in cards)
         if not told or now - float(last.get("started_at") or 0) > PENDING_MAX_AGE_SECONDS:
             continue
-        state.add_transcript(message_parts.lost_part_note(lost, True, LOST_IN_RESTART),
+        recalled = (last.get("recalled_before") or []) if lost == last["part"] else []
+        state.add_transcript(message_parts.lost_part_note(lost, True, LOST_IN_RESTART, recalled),
                              addressee=str(last.get("agent") or ""))
         closed += 1
     return closed
 
 
-def close_after_recall(state: ListenerState, utterance_id: int) -> bool:
-    """The user recalled this card's transcript from the queue. When it was
-    a long message's final part and an earlier part went out (or still
-    waits) with "continues", the agent gets the closing note. Recalling a
-    whole stack part by part, first to last, sends nothing: no part of it
-    is left to tell. Returns whether a note was sent."""
+def after_recall(state: ListenerState, utterance_id: int) -> bool:
+    """The user recalled this card's transcript before its agent read it.
+    For a long message's part, the agent still learns what it must:
+
+    - the final part, after an earlier part went out (or still waits) with
+      "continues": the closing note, or the agent waits forever. Recalling
+      a whole stack part by part, first to last, sends nothing: no part of
+      it is left to tell.
+    - an earlier part, while a later one is still recorded or transcribed:
+      that later part says so when it goes out, in place of the recalled
+      one. A later part already queued cannot carry it any more.
+
+    Returns whether the agent will hear of the recall."""
     cards = state.utterances()
     card = next((c for c in cards if c["id"] == utterance_id), None)
-    if card is None or card.get("dictation") or card.get("final") is not True or int(card.get("part") or 0) < 2:
+    if card is None or card.get("dictation") or not card.get("part"):
         return False
-    told = any(
-        c.get("message_id") == card.get("message_id") and int(c.get("part") or 0) < card["part"]
-        and c.get("status_code") != "cancelled"
-        for c in cards
-    )
+    same = [c for c in cards if c.get("message_id") == card.get("message_id") and c.get("part")]
+    if card.get("final") is False:
+        later = [c for c in same if c["part"] > card["part"] and c.get("status_code") in ("recording", "transcribing")]
+        if not later:
+            return False
+        carrier = min(later, key=lambda c: c["part"])
+        recalled = sorted({*(carrier.get("recalled_before") or []), *(card.get("recalled_before") or []), card["part"]})
+        state.update_utterance(carrier["id"], recalled_before=recalled)
+        return True
+    if card.get("final") is not True or card["part"] < 2:
+        return False
+    told = any(c["part"] < card["part"] and c.get("status_code") != "cancelled" for c in same)
     if told:
-        state.add_transcript(message_parts.lost_part_note(card["part"], True, RECALLED),
+        state.add_transcript(message_parts.lost_part_note(card["part"], True, RECALLED, card.get("recalled_before") or []),
                              addressee=str(card.get("agent") or ""))
     return told
