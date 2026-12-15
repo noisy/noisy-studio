@@ -44,6 +44,10 @@ def restore(state: ListenerState, path: Path) -> dict:
     if unreadable:
         plural = "s" if len(unreadable) > 1 else ""
         state.add_event("settings_error", f"Ignored invalid saved shortcut{plural}: {', '.join(unreadable)}")
+    # Found on an earlier boot and stored as "" since: still unpicked, so still named.
+    earlier = saved.get("unreadable_hotkeys")
+    if isinstance(earlier, list):
+        unreadable += [a for a in earlier if isinstance(a, str) and bindings.get(a) == "" and a not in unreadable]
     state.set_hotkeys(bindings)
     state.unreadable_hotkeys = dict.fromkeys(unreadable, UNREADABLE_SHORTCUT)
     agent = saved.get("active_agent")
@@ -136,9 +140,12 @@ def update(state: ListenerState, path: Path, body: dict) -> dict:
 
 
 def _snapshot(state: ListenerState) -> dict:
-    return {name: getattr(state, name) for name in (
+    values = {name: getattr(state, name) for name in (
         *tuning.FIELDS, "mode", "listening_mode", "active_agent", "hotkeys",
     )}
+    # An unreadable shortcut is stored as "" like a cleared one; this keeps
+    # them apart. Restore drops a name whose action has a key again.
+    return {**values, "unreadable_hotkeys": sorted(state.unreadable_hotkeys)}
 
 
 def _store(path: Path, values: dict) -> None:

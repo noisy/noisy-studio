@@ -184,12 +184,18 @@ def test_an_intentional_opt_out_stays_off_without_a_problem_and_an_untouched_act
     assert http_api.status_payload(state)["hotkeys"]["problems"] == {}
 
 
-def test_picking_a_key_again_clears_only_that_shortcuts_problem(settings):
+def test_an_unreadable_shortcut_stays_named_across_saves_until_a_key_is_picked_for_it(settings):
     state, path, update = settings
     path.write_text(json.dumps({"hotkeys": {"hold": 5, "toggle": [], "scratch": "escape"}}))
     http_api.settings.restore(state, path)
     state.hotkey_listener.snapshot.return_value = {"problems": {}}
 
+    update({"language": "en"})  # an unrelated save stores both as "", like a cleared key
     status, _ = update({"hotkeys": {"hold": "F8"}})
+    after_restart = ListenerState()
+    http_api.settings.restore(after_restart, path)
 
     assert (status, list(http_api.status_payload(state)["hotkeys"]["problems"])) == (200, ["toggle"])
+    assert list(http_api.status_payload(after_restart)["hotkeys"]["problems"]) == ["toggle"]
+    # Reported once, when it was found; after that it is shown beside the field.
+    assert [e for e in after_restart.events_since(0) if e["kind"] == "settings_error"] == []
