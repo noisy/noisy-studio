@@ -182,9 +182,7 @@ class NativeCapture:
                 state.add_event("stt_error", str(error)[:200])
                 return
             if state.mode == "live":
-                self._stream = _start_stream(
-                    segmenter, config, state, self._current_utterance_id, self._recognition_request
-                )
+                self._open_stream()
         elif segmenter.is_recording and self._stream is not None:
             send_started = time.monotonic()
             self._stream.send(frame.tobytes())
@@ -238,9 +236,21 @@ class NativeCapture:
         )
         if state.mode == "live":
             # This frame opened the new part: the new stream gets it, the old one never did.
-            self._stream = _start_stream(
-                self._segmenter, self._config, state, self._current_utterance_id, self._recognition_request
-            )
+            self._open_stream()
+
+    def _open_stream(self) -> None:
+        """A live recognizer for the open card. Its end-of-turn signal may
+        close that card only: a part's stream still finishing after the next
+        part opened must not cut the next part short (#38)."""
+        utterance_id = self._current_utterance_id
+
+        def turn_ended() -> None:
+            if self._current_utterance_id == utterance_id:
+                self._segmenter.request_close()
+
+        self._stream = _start_stream(
+            self._segmenter, self._config, self._state, utterance_id, self._recognition_request, turn_ended
+        )
 
     def _end_message(self) -> None:
         """The open card is its message's last: a later part says so."""
@@ -383,7 +393,7 @@ def _end_without_words(state: ListenerState, utterance_id: int, why: str) -> Non
 
 def _start_stream(
     segmenter, config: VadConfig, state: ListenerState, utterance_id: int,
-    request: RecognitionRequest,
+    request: RecognitionRequest, request_close: Callable[[], None],
 ) -> providers.STTStreamSession | None:
     provider = request.provider
     if not provider.supports_streaming:
@@ -404,7 +414,7 @@ def _start_stream(
     def on_turn_end() -> None:
         # smart_turn judged the thought complete: close the utterance now
         # instead of waiting for the VAD silence timer.
-        segmenter.request_close()
+        request_close()
 
     try:
         session = provider.open_stream(

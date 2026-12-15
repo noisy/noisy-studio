@@ -162,3 +162,32 @@ def test_a_live_stream_that_fails_to_finish_settles_its_part(replay):
 
     assert [u["status"] for u in state.utterances()] == ["ready — awaiting pickup", "transcription error"]
     assert len(state.drain("agent1")) == 2
+
+
+# Parts of 900 ms that split only after a pause: part 1 is 32 spoken frames
+# and a 360 ms pause, part 2 opens on the next word. A 450 ms pause inside
+# part 2 is long enough for smart_turn to close it, too short to end it on
+# silence, and part 2 stays under a part's length, so it never splits.
+PAUSED_PARTS = VadConfig(part_ms=900, part_grace_ms=60_000)
+
+
+@pytest.mark.parametrize(("signalling_part", "cards"), [
+    (1, [(1, 1, False), (1, 2, True)]),
+    (2, [(1, 1, False), (1, 2, True), (None, None, None)]),
+], ids=["late signal from the part before", "the open part's own signal"])
+def test_only_the_open_parts_stream_can_close_it_at_a_turn_end(replay, signalling_part, cards):
+    streams = [Mock(spec=providers.STTStreamSession) for _ in range(3)]
+    for stream in streams:
+        stream.finish.return_value = "heard"
+    replay.provider.open_stream.side_effect = streams
+
+    def turn_end_from_part(state):
+        replay.provider.open_stream.call_args_list[signalling_part - 1].kwargs["on_turn_end"]()
+
+    state = replay.run(
+        lambda s: s.set_smart_turn(0.5), signal(32), silence(12), signal(5, seed=2),
+        turn_end_from_part, silence(15), signal(5, seed=3), silence(75),
+        mode="live", config=PAUSED_PARTS,
+    )
+
+    assert [(u.get("message_id"), u.get("part"), u.get("final")) for u in state.utterances()] == cards
