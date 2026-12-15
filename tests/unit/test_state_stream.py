@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -350,6 +351,73 @@ def test_refresh_failure_does_not_consume_a_sequence_or_advance_the_event_cursor
     broadcaster.tick()  # healthy but no visible change
     assert len(client.sent) == 2
     assert broadcaster.health() == {"clients": 1, "last_success_at": 12.0, "refresh_errors": 1}
+
+
+def failing_broadcaster(daemon, failing):
+    def snapshot():
+        if failing.is_set():
+            raise ValueError(f"cannot encode {daemon.status}")  # an exception's text can quote state
+        return daemon.snapshot()
+
+    return StateBroadcaster(snapshot, daemon.events_since)
+
+
+def test_a_run_of_failed_refreshes_logs_its_first_failure_once_and_never_the_state(daemon, monkeypatch):
+    import threading
+
+    from noisy_studio.listener import state_stream
+
+    logged = []
+    monkeypatch.setattr(state_stream, "_log", logged.append)
+    failing = threading.Event()
+    broadcaster = failing_broadcaster(daemon, failing)
+    assert broadcaster.attach(FakeSocket(), 2)
+    daemon.status["transcript"] = "a private sentence"
+    failing.set()
+    for _ in range(5):
+        broadcaster.tick()
+    errors_during_the_run = broadcaster.health()["refresh_errors"]
+    failing.clear()
+    broadcaster.tick()
+    failing.set()
+    broadcaster.tick()
+
+    first_failure = re.compile(r"noisy-studio-listener: state stream refresh failed with ValueError"
+                               r" at test_state_stream\.py:\d+; repeats are counted in /state-stream/health"
+                               r" until it recovers")
+    assert (errors_during_the_run, [bool(first_failure.fullmatch(line)) for line in logged], logged[1]) == (
+        5, [True, False, True], "noisy-studio-listener: state stream recovered after 5 failed attempts")
+
+
+def test_health_answers_while_the_failure_log_line_is_stuck(daemon, monkeypatch):
+    import threading
+
+    from noisy_studio.listener import state_stream
+
+    stuck, release = threading.Event(), threading.Event()
+
+    def stuck_log(_line):
+        stuck.set()
+        release.wait(5)
+
+    monkeypatch.setattr(state_stream, "_log", stuck_log)
+    failing = threading.Event()
+    broadcaster = failing_broadcaster(daemon, failing)
+    assert broadcaster.attach(FakeSocket(), 2)
+    failing.set()
+    ticker = threading.Thread(target=broadcaster.tick, daemon=True)
+    ticker.start()
+    try:
+        assert stuck.wait(1)
+        answered = []
+        reader = threading.Thread(target=lambda: answered.append(broadcaster.health()), daemon=True)
+        reader.start()
+        reader.join(1)
+        answered_while_stuck = list(answered)
+    finally:
+        release.set()
+    ticker.join(1)
+    assert [(health["clients"], health["refresh_errors"]) for health in answered_while_stuck] == [(1, 1)]
 
 
 def test_health_is_available_over_http_even_if_the_snapshot_builder_fails():

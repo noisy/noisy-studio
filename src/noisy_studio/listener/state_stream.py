@@ -26,10 +26,12 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -39,6 +41,15 @@ STATE_PROTOCOL_VERSION = 2
 LEGACY_PROTOCOL_VERSION = 1
 STATE_PUSH_INTERVAL_SECONDS = 0.1
 MAX_PENDING_UPDATES = 8
+# A dashboard that stops reading fills the socket buffers and one send blocks
+# in sendall. websockets 16 holds the connection's protocol lock across that
+# sendall, and its keepalive ping, pong and close need the same lock, so the
+# library never notices. A send still unfinished after this long cuts the
+# socket; the dashboard reconnects into a fresh snapshot. Loopback delivers a
+# whole patch in milliseconds, and the handler checks at the slower cadence,
+# so a cut lands between the deadline and the deadline plus one check.
+STATE_SEND_DEADLINE_SECONDS = 10.0
+STATE_SEND_CHECK_SECONDS = 1.0
 # Fields that change on every tick by nature (clocks, meter levels). A change
 # in ONLY these is not "something happened"; they ride along with real
 # changes and otherwise refresh at this relaxed cadence.
@@ -48,6 +59,23 @@ STATE_VOLATILE_INTERVAL_SECONDS = 1.0
 StatusOp = list  # [path, value] sets, [path] deletes
 Snapshot = Callable[[], dict]
 EventsSince = Callable[[int], list[dict]]
+
+
+def _log(message: str) -> None:
+    try:
+        print(message, flush=True)
+    except (OSError, ValueError):  # a broken stdout must not stop the stream
+        pass
+
+
+def _origin(exc: BaseException) -> str:
+    """Where an exception was raised: code, never the data it was handling."""
+    frame = exc.__traceback__
+    while frame is not None and frame.tb_next is not None:
+        frame = frame.tb_next
+    if frame is None:
+        return "an unknown place"
+    return f"{os.path.basename(frame.tb_frame.f_code.co_filename)}:{frame.tb_lineno}"
 
 
 def diff_status(old: Any, new: Any, path: tuple = ()) -> list[StatusOp]:
@@ -117,6 +145,8 @@ class StateBroadcaster:
         self._seq = 0
         self._volatile_sent_at = 0.0
         self._refresh_errors = 0
+        self._failing = 0  # failed attempts since the last success
+        self._notices: list[str] = []  # log lines, printed once the lock is free
         self._last_success_at: float | None = None
 
     def health(self) -> dict:
@@ -128,14 +158,14 @@ class StateBroadcaster:
     def attach(self, client, version: int) -> bool:
         """Bring the shared state up to date, then hand the newcomer all of
         it. Clients must accept messages without waiting for network I/O."""
-        with self._lock:
+        with self._reporting():
             try:
                 self._refresh()
                 initial = json.dumps(self._full_message(version, with_events=True))
-            except Exception:
-                self._refresh_errors += 1
+            except Exception as exc:
+                self._failed("refresh", exc)
                 return False
-            self._last_success_at = time.time()
+            self._succeeded()
             try:
                 client.offer(initial)
             except Exception:
@@ -150,33 +180,64 @@ class StateBroadcaster:
     def resync(self, client: _Outbox) -> bool:
         # The snapshot and the next patch must agree on their sequence.
         # Only build this once the stalled writer is ready to send again.
-        with self._lock:
+        with self._reporting():
             version = self._clients.get(client)
             if version is None:
                 return False
             try:
                 snapshot = json.dumps(self._full_message(version, with_events=True))
-            except Exception:
-                self._refresh_errors += 1
+            except Exception as exc:
+                self._failed("resync", exc)
                 return False
             client.replace(snapshot)
             return True
 
     def tick(self) -> None:
-        with self._lock:
+        with self._reporting():
             if not self._clients:
                 return
             try:
                 self._refresh()
-            except Exception:  # retry on the next tick without advancing the baseline
-                self._refresh_errors += 1
+            except Exception as exc:  # retry on the next tick without advancing the baseline
+                self._failed("refresh", exc)
             else:
-                self._last_success_at = time.time()
+                self._succeeded()
 
     @property
     def client_count(self) -> int:
         with self._lock:
             return len(self._clients)
+
+    @contextmanager
+    def _reporting(self) -> Iterator[None]:
+        """The broadcaster lock. Lines logged under it print after release,
+        so a slow stdout never holds up a tick or health()."""
+        try:
+            with self._lock:
+                yield
+        finally:
+            if self._notices:
+                with self._lock:
+                    notices, self._notices = self._notices, []
+                for notice in notices:
+                    _log(notice)
+
+    def _failed(self, step: str, exc: Exception) -> None:
+        self._refresh_errors += 1
+        self._failing += 1
+        if self._failing == 1:  # health counts the rest of the run
+            # The type and the raising line only: an exception's text can
+            # quote the state it was handling.
+            self._notices.append(
+                f"noisy-studio-listener: state stream {step} failed with {type(exc).__name__}"
+                f" at {_origin(exc)}; repeats are counted in /state-stream/health until it recovers")
+
+    def _succeeded(self) -> None:
+        self._last_success_at = time.time()
+        if self._failing:
+            self._notices.append(
+                f"noisy-studio-listener: state stream recovered after {self._failing} failed attempts")
+            self._failing = 0
 
     def _refresh(self) -> None:
         built = self._snapshot()
@@ -245,6 +306,7 @@ class _Outbox:
         self._pending: deque[str] = deque()
         self._resync = False
         self._closed = False
+        self._sending_since: float | None = None  # monotonic, only during a socket write
 
     def offer(self, payload: str) -> None:
         with self._ready:
@@ -270,6 +332,12 @@ class _Outbox:
             self._pending.clear()
             self._ready.notify()
 
+    def send_overdue(self) -> bool:
+        """True while one socket write has run past the deadline. Waiting for
+        work or rebuilding a snapshot never counts, so an idle reader stays."""
+        started = self._sending_since
+        return started is not None and time.monotonic() - started > STATE_SEND_DEADLINE_SECONDS
+
     def write(self, ws, broadcaster: StateBroadcaster) -> None:
         try:
             while True:
@@ -283,11 +351,27 @@ class _Outbox:
                     if not broadcaster.resync(self):
                         break
                 else:
-                    ws.send(payload)
+                    self._timed(ws.send, payload)
         except Exception:  # peer disconnected during a send
             pass
         broadcaster.detach(self)
-        ws.close()
+        self._timed(ws.close)  # its close frame can stall like any other send
+
+    def _timed(self, write: Callable[..., Any], *args: Any) -> None:
+        self._sending_since = time.monotonic()
+        try:
+            write(*args)
+        finally:
+            self._sending_since = None
+
+
+def _cut(ws) -> None:
+    """End a connection whose send is stuck. ws.close() would wait for the
+    lock that the stuck sendall holds; a shutdown fails that sendall at once."""
+    try:
+        ws.socket.shutdown(socket.SHUT_RDWR)
+    except OSError:  # already gone
+        pass
 
 
 class StateStream:
@@ -307,8 +391,16 @@ class StateStream:
             writer.start()
             while True:
                 # Client messages are heartbeats or nothing; a closed socket
-                # raises here and ends the connection.
-                ws.recv()
+                # raises here and ends the connection. Raw bytes: decoding
+                # text could need the lock a stuck send holds.
+                try:
+                    ws.recv(timeout=STATE_SEND_CHECK_SECONDS, decode=False)
+                except TimeoutError:
+                    if client.send_overdue():
+                        _cut(ws)  # before returning: the server's own close needs the lock too
+                        _log("noisy-studio-listener: state stream cut a dashboard that stopped reading;"
+                             " it resyncs when it reconnects")
+                        break
         except Exception:
             pass
         finally:
