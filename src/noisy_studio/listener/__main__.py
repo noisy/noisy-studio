@@ -17,16 +17,14 @@ def _whisper_files() -> None:
 
 
 def _kokoro_files() -> None:
-    """kokoro-onnx (it reads config.json on import) and the espeak-ng library
-    and data its tokenizer loads from espeakng_loader's folder."""
-    from pathlib import Path
+    """kokoro-onnx (it reads config.json on import) and espeak-ng, which its
+    tokenizer drives through phonemizer from espeakng_loader's folder.
+    Phonemizing one word proves the library and its data load; an espeak-ng
+    that cannot find its data exits the process, which fails the check too."""
+    from kokoro_onnx.tokenizer import Tokenizer
 
-    import espeakng_loader
-    import kokoro_onnx  # noqa: F401
-
-    espeakng_loader.get_data_path()  # raises when espeak-ng-data is missing
-    if not Path(espeakng_loader.get_library_path()).is_file():
-        raise FileNotFoundError("libespeak-ng is missing")
+    if not Tokenizer().phonemize("ready"):
+        raise RuntimeError("espeak-ng returned no phonemes")
 
 
 # Written out as imports, not looked up by name, so PyInstaller's analysis

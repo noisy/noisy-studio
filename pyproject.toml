@@ -41,6 +41,10 @@ build-backend = "uv_build"
 local = [
     "faster-whisper>=1.1.1",
     "kokoro-onnx>=0.6.1",
+    # kokoro's tokenizer drives espeak-ng through phonemizer. Before 3.5 it
+    # handed espeakng-loader's library the wrong data path on macOS, and
+    # espeak-ng exits the whole process when it cannot find its data.
+    "phonemizer>=3.5.0",
 ]
 
 [dependency-groups]
