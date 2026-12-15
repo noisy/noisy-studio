@@ -52,9 +52,15 @@ it("reports failed preferences, modes and shortcuts without exposing error detai
   expect(JSON.stringify(report.mock.calls)).not.toContain(error.message);
 });
 
-it.each([[400, "preference_error"], [503, "settings_error"]] as const)("classifies HTTP %s failures", async (status, kind) => {
+// Only a storage failure (503) has a matching daemon diagnostic to pair with.
+it.each([
+  ["HTTP 400", Object.assign(new Error(), { status: 400 }), "preference_error"],
+  ["HTTP 500", Object.assign(new Error(), { status: 500 }), "preference_error"],
+  ["a network rejection", new TypeError("Failed to fetch"), "preference_error"],
+  ["HTTP 503", Object.assign(new Error(), { status: 503 }), "settings_error"],
+] as const)("classifies %s", async (_, error, kind) => {
   const report = vi.fn();
-  vi.mocked(setSettings).mockRejectedValueOnce(Object.assign(new Error(), { status }));
+  vi.mocked(setSettings).mockRejectedValueOnce(error);
   await useAudioSettings(ref(false), report).pickMic("Mic 1");
-  expect(report).toHaveBeenCalledWith(kind, expect.any(String));
+  expect(report.mock.calls).toEqual([[kind, expect.any(String)]]);
 });

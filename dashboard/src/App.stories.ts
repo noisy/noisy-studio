@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import App from './App.vue';
 import { speechFixture } from './components/speechSettings.fixture';
-import { resetScenario, setSpeechSettingsFixture, type Scenario } from './storybook/daemon.fixture';
+import { getStatus, resetScenario, setSpeechSettingsFixture, type Scenario } from './storybook/daemon.fixture';
 const meta:Meta = {
   title: 'Dashboard/App', component:App, parameters:{layout:'fullscreen'},
 };
@@ -11,14 +11,22 @@ function story(scenario:Scenario):StoryObj {
 }
 export const Conversation=story('conversation');
 // After blur, holding Space must not restart recording until a fresh press.
-// Spaces in the message field remain text input.
+// Spaces in the message field remain text input. The play fails the story if
+// the key's auto-repeat takes the lease again before keyup.
 export const PushToTalkAfterBlur: StoryObj = {
   ...story('conversation'),
-  play: ({ canvasElement }) => {
+  play: async ({ canvasElement }) => {
     const view = canvasElement.ownerDocument.defaultView!;
-    view.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    const held = async () => (await getStatus()).ptt_held;
+    // Space talks only once the first status has arrived; press until it does.
+    for (let tries = 0; tries < 50 && !(await held()); tries++) {
+      view.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+      if (!(await held())) await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    if (!(await held())) throw new globalThis.Error('Space never started push-to-talk');
     view.dispatchEvent(new Event('blur'));
     view.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', repeat: true }));
+    if (await held()) throw new globalThis.Error('Holding Space after blur restarted push-to-talk before keyup');
     view.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
   },
 };
