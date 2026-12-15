@@ -1269,11 +1269,11 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 if not choice and not local and not prefetch_requested:
                     self._respond({"error": "nothing to change"}, status=400)
                     return
-                from noisy_studio.providers import selection
+                from noisy_studio.providers.builtin_selection import WHISPER_MODELS
                 if set(local) - {'stt_model', 'tts_engine', 'tts_voice'}:
                     self._respond({'error': 'Unsupported local speech option.'}, status=400)
                     return
-                if local.get('stt_model', provider_config.DEFAULT_LOCAL_STT_MODEL) not in selection.WHISPER_MODELS or local.get('tts_engine', 'kokoro') not in ('kokoro', 'say'):
+                if local.get('stt_model', provider_config.DEFAULT_LOCAL_STT_MODEL) not in WHISPER_MODELS or local.get('tts_engine', 'kokoro') not in ('kokoro', 'say'):
                     self._respond({'error': 'Choose an available local model.'}, status=400)
                     return
                 pending_options = {**provider_config.local_options(), **local}
