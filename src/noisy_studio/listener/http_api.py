@@ -584,7 +584,7 @@ def status_payload(state: ListenerState) -> dict:
 def state_snapshot(state: ListenerState) -> dict:
     """Everything the dashboard renders, in one message: status plus every
     utterance. Pushed over the state stream whenever it changes."""
-    return {"type": "snapshot", "status": status_payload(state), "utterances": state.utterances()}
+    return {"type": "snapshot", "status": status_payload(state), "utterances": state.stream_utterances()}
 
 
 def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
