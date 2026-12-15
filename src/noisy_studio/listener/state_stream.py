@@ -30,7 +30,8 @@ import socket
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -65,6 +66,16 @@ def _log(message: str) -> None:
         print(message, flush=True)
     except (OSError, ValueError):  # a broken stdout must not stop the stream
         pass
+
+
+def _origin(exc: BaseException) -> str:
+    """Where an exception was raised: code, never the data it was handling."""
+    frame = exc.__traceback__
+    while frame is not None and frame.tb_next is not None:
+        frame = frame.tb_next
+    if frame is None:
+        return "an unknown place"
+    return f"{os.path.basename(frame.tb_frame.f_code.co_filename)}:{frame.tb_lineno}"
 
 
 def diff_status(old: Any, new: Any, path: tuple = ()) -> list[StatusOp]:
@@ -134,6 +145,8 @@ class StateBroadcaster:
         self._seq = 0
         self._volatile_sent_at = 0.0
         self._refresh_errors = 0
+        self._failing = 0  # failed attempts since the last success
+        self._notices: list[str] = []  # log lines, printed once the lock is free
         self._last_success_at: float | None = None
 
     def health(self) -> dict:
@@ -145,14 +158,14 @@ class StateBroadcaster:
     def attach(self, client, version: int) -> bool:
         """Bring the shared state up to date, then hand the newcomer all of
         it. Clients must accept messages without waiting for network I/O."""
-        with self._lock:
+        with self._reporting():
             try:
                 self._refresh()
                 initial = json.dumps(self._full_message(version, with_events=True))
-            except Exception:
-                self._refresh_errors += 1
+            except Exception as exc:
+                self._failed("refresh", exc)
                 return False
-            self._last_success_at = time.time()
+            self._succeeded()
             try:
                 client.offer(initial)
             except Exception:
@@ -167,33 +180,64 @@ class StateBroadcaster:
     def resync(self, client: _Outbox) -> bool:
         # The snapshot and the next patch must agree on their sequence.
         # Only build this once the stalled writer is ready to send again.
-        with self._lock:
+        with self._reporting():
             version = self._clients.get(client)
             if version is None:
                 return False
             try:
                 snapshot = json.dumps(self._full_message(version, with_events=True))
-            except Exception:
-                self._refresh_errors += 1
+            except Exception as exc:
+                self._failed("resync", exc)
                 return False
             client.replace(snapshot)
             return True
 
     def tick(self) -> None:
-        with self._lock:
+        with self._reporting():
             if not self._clients:
                 return
             try:
                 self._refresh()
-            except Exception:  # retry on the next tick without advancing the baseline
-                self._refresh_errors += 1
+            except Exception as exc:  # retry on the next tick without advancing the baseline
+                self._failed("refresh", exc)
             else:
-                self._last_success_at = time.time()
+                self._succeeded()
 
     @property
     def client_count(self) -> int:
         with self._lock:
             return len(self._clients)
+
+    @contextmanager
+    def _reporting(self) -> Iterator[None]:
+        """The broadcaster lock. Lines logged under it print after release,
+        so a slow stdout never holds up a tick or health()."""
+        try:
+            with self._lock:
+                yield
+        finally:
+            if self._notices:
+                with self._lock:
+                    notices, self._notices = self._notices, []
+                for notice in notices:
+                    _log(notice)
+
+    def _failed(self, step: str, exc: Exception) -> None:
+        self._refresh_errors += 1
+        self._failing += 1
+        if self._failing == 1:  # health counts the rest of the run
+            # The type and the raising line only: an exception's text can
+            # quote the state it was handling.
+            self._notices.append(
+                f"noisy-studio-listener: state stream {step} failed with {type(exc).__name__}"
+                f" at {_origin(exc)}; repeats are counted in /state-stream/health until it recovers")
+
+    def _succeeded(self) -> None:
+        self._last_success_at = time.time()
+        if self._failing:
+            self._notices.append(
+                f"noisy-studio-listener: state stream recovered after {self._failing} failed attempts")
+            self._failing = 0
 
     def _refresh(self) -> None:
         built = self._snapshot()
