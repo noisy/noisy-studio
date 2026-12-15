@@ -224,6 +224,12 @@ export interface Utterance {
   /** Dictate anywhere: the session this utterance was dictated in. It
    * belongs to no conversation; its text is pasted into the focused app. */
   dictation?: number;
+  /** A long message handed out in parts (#38): its first part's card id,
+   * this card's part number, and whether it is the last part (absent while
+   * the part is still being recorded). A message in one part has none. */
+  message_id?: number;
+  part?: number;
+  final?: boolean;
   /** Who inside the conversation actually said this (#22): empty/absent =
    * the main agent; a subagent's speech carries its identity here while the
    * utterance still belongs to the parent conversation's tab. */

@@ -50,3 +50,21 @@ export const HotkeysTab: StoryObj<typeof SettingsView> = {
     mounted() { (this.$el as HTMLElement).querySelectorAll<HTMLButtonElement>(".tabbtn").forEach((b) => { if (b.textContent?.trim() === "Hotkeys") b.click(); }); },
   }),
 };
+
+// Settings > Sounds: every audio cue with its preview button, including the
+// double tick that marks a long message going on into a new part (#38).
+export const SoundsTab: StoryObj<typeof SettingsView> = {
+  args: {
+    apiKeyHint: "····kRc9",
+    cuePrefs: {
+      enabled: true, recordingHum: true, humNoise: "pink", humVolume: 0.25,
+      cues: { committed: true, part: true, delivered: true, claude: false, unheard: true, error: true },
+    },
+  },
+  render: (args) => ({
+    components: { SettingsView },
+    setup: () => ({ args }),
+    template: `<div style="max-width:760px"><SettingsView v-bind="args" /></div>`,
+    mounted() { (this.$el as HTMLElement).querySelectorAll<HTMLButtonElement>(".tabbtn").forEach((b) => { if (b.textContent?.trim() === "Sounds") b.click(); }); },
+  }),
+};

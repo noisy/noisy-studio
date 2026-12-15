@@ -8,6 +8,7 @@ import type { Utterance } from "../types";
 
 export type CueName =
   | "committed" // the user's utterance left the composer (transcribed)
+  | "part" // a long message moved on to its next part, recording on (#38)
   | "delivered" // it reached Claude
   | "claude" // a new Claude message arrived
   | "unheard" // ...while Claude's voice is muted (parked silently)
@@ -36,10 +37,13 @@ export function detectCues(
     if (u.live) continue;
     const before = previous.get(u.id);
     if (u.role === "user") {
+      // A later part's card opens the moment the previous part is committed.
+      if (!before && (u.part ?? 0) > 1 && previous.size > 0) cues.push("part");
       if (!before || (before.status === u.status && before.status_code === u.status_code && before.status_coded_text === u.status_coded_text)) continue;
       const from = statusToState("user", before);
       const to = statusToState("user", u);
-      if ((from === "recording" || from === "transcribing") && to === "ready") {
+      // A part that continues is not the end of the message: its checkpoint had its own cue.
+      if ((from === "recording" || from === "transcribing") && to === "ready" && u.final !== false) {
         cues.push("committed");
       }
       if (from !== "delivered" && to === "delivered") cues.push("delivered");
