@@ -334,10 +334,13 @@ def migrate_audio_settings(state: ListenerState, saved: dict) -> None:
 
 def run(config: VadConfig | None = None) -> None:
     state = ListenerState()
+    previous_quit_handler = signal.getsignal(signal.SIGTERM)  # _run installs its own
     try:
         state.live_sessions.bind(state)
         _run(state, config or VadConfig())
     finally:
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, previous_quit_handler)
         _shutdown_audio(state)
 
 
@@ -489,7 +492,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         threading.Thread(target=_parent_watchdog, args=(state, int(parent)), daemon=True, name="parent-watchdog").start()
 
     threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
-    _install_quit_handler(state)
+    _install_quit_handler(state)  # only now: an exit before _load_history would save an empty history
     server = start_http_api(state, port)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
