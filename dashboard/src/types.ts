@@ -165,7 +165,7 @@ export interface DaemonStatus {
    *  fetching /character once per agent. Absent on old daemons. */
   agent_voices?: Record<string, string>;
   agent_characters?: Record<string, Character>;
-  /** Waiting (undelivered) transcripts per addressee agent. */
+  /** Replies waiting to be heard per conversation, excluding the playing clip. */
   queued_by_agent?: Record<string, number>;
   /** Conversations muted by hand (per-tab mute). */
   muted_agents?: string[];

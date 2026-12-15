@@ -39,8 +39,6 @@ export interface CompanionAgent {
   speaking?: boolean;
   /** Selection and playback ownership are independent. */
   active?: boolean;
-  /** Something happened here while you were looking elsewhere. */
-  unread?: boolean;
   /** Messages queued to be SPOKEN in this conversation - shown as a small
    *  numeric badge on the head (0/undefined = no badge). */
   waiting?: number;
@@ -200,7 +198,7 @@ function showTip(event: Event, text: string) {
   const r = box.getBoundingClientRect();
   tip.value = { text, x: b.left - r.left + b.width / 2, y: b.top - r.top };
 }
-const waitingCount = computed(() => activeAgent.value?.waiting || props.waiting || props.feed.filter(m => m.zone === 'pending').length);
+const waitingCount = computed(() => activeAgent.value?.waiting ?? props.waiting);
 const stateLabel = computed(() => {
   if (props.offline) return 'Offline';
   if (props.muted) return 'Microphone muted';
@@ -482,7 +480,7 @@ watch(
         v-bind="byline(m)" :status-kind="m.statusKind ?? 'off'" :status-label="m.statusLabel ?? ''" time=""
         :text="m.text"
       />
-      <span v-if="waitingExtra" class="listening">+{{ waitingExtra }} waiting</span>
+      <span v-if="waitingExtra" class="listening">+{{ waitingExtra }} more</span>
 
       <!-- The dashboard composer is inline at the widget thread’s bottom. -->
       <Bubble
@@ -511,7 +509,7 @@ watch(
         v-for="a in agents"
         :key="a.name"
         class="head"
-        :class="{ other: !a.active, current: a.active, unread: a.unread, ended: a.online === false, speaking: a.speaking }"
+        :class="{ other: !a.active, current: a.active, ended: a.online === false, speaking: a.speaking }"
         :aria-label="headLabel(a)" :aria-pressed="!!a.active"
         @mouseenter="showTip($event, headLabel(a))" @mouseleave="tip = null"
         @focus="showTip($event, headLabel(a))" @blur="tip = null"
@@ -619,15 +617,6 @@ body.companion-transparent button { cursor:pointer; }
   color:var(--ink); font-size:12px; line-height:1; white-space:nowrap;
   pointer-events:none; z-index:50;
 }
-/* The title bar is showing a name you are POINTING AT, not the one you are
-   in - dim it slightly so the two are never confused. */
-/* Naming the hovered avatar happens in the TITLE BAR, not in a tooltip
- * beside the rail: this rail scrolls horizontally (overflow-x), which
- * clips anything drawn outside it - the leftmost avatar's tooltip had
- * nowhere to go and simply vanished. The title bar is already visible on
- * hover, already says which conversation you are in, and is the place the
- * eye is anyway. */
-.head.unread { border-bottom-color:var(--waiting); }
 .head.speaking, .rail.active .head.current { border-color:var(--green); }
 .waiting { position:absolute; top:-5px; right:-6px; min-width:14px; height:14px; padding:0 3px; background:var(--waiting); color:var(--bg0); border-radius:7px; font:600 9px/14px var(--sans); }
 .listening { padding:16px 8px; color:var(--muted); font-size:13px; }

@@ -31,7 +31,6 @@ export function useCompanionModel({ status, offline, allUtterances, character, v
       speaking: speakers.value.includes(name),
       voice: s.agent_voices?.[name] ?? "rex",
       active: name === viewedAgent.value,
-      unread: (s.queued_by_agent?.[name] ?? 0) > 0,
       waiting: s.queued_by_agent?.[name] ?? 0,
     }));
   });

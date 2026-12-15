@@ -115,3 +115,19 @@ it('distinguishes an ended selection from a speaking background conversation', a
   expect(wrapper.get('.avatar-tip').text()).toBe('Notes · Ended');
   wrapper.unmount();
 });
+
+it('counts only queued speech and respects a zero on the selected portrait', async () => {
+  const agent = { name: 'a1', voice: 'lux', active: true };
+  const wrapper = mount(Companion, { props: {
+    feed: [{ id: 1, role: 'user', text: 'Please check.', zone: 'pending', statusLabel: 'Awaiting agent' }],
+  } });
+  expect(wrapper.get('.pending').text()).toContain('Awaiting agent');
+  expect(wrapper.get('[role="status"]').text()).toBe('Ready');
+  await wrapper.setProps({ waiting: 4, agents: [{ ...agent, waiting: 0 }] });
+  expect(wrapper.find('.waiting').exists()).toBe(false);
+  expect(wrapper.get('[role="status"]').text()).toBe('Ready');
+  await wrapper.setProps({ agents: [{ ...agent, waiting: 2 }] });
+  expect(wrapper.get('.waiting').text()).toBe('2');
+  expect(wrapper.get('[role="status"]').text()).toBe('2 waiting');
+  wrapper.unmount();
+});

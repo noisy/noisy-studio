@@ -48,12 +48,12 @@ interface Scenario {
 const AGENTS: CompanionAgent[] = [
   { name: "stream-day-2", voice: "lux", active: true },
   { name: "chat", voice: "eve" },
-  { name: "talk-me-through", voice: "atlas", unread: true },
+  { name: "talk-me-through", voice: "atlas", waiting: 1 },
 ];
 
 const AGENTS_TWO: CompanionAgent[] = [
   { name: "release-3-0", voice: "lux", active: true },
-  { name: "chat", voice: "eve", unread: true },
+  { name: "chat", voice: "eve", waiting: 1 },
 ];
 
 const PRESETS: Record<string, Scenario> = {

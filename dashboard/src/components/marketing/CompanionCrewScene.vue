@@ -531,7 +531,6 @@ const agents = computed<CompanionAgent[]>(() =>
         name: CREW[id].name,
         voice: CREW[id].voice,
         active: id === beat.value.holder,
-        unread: waiting > 0,
         waiting,
       };
     }),

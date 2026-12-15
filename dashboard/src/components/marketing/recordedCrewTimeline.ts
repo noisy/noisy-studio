@@ -64,7 +64,7 @@ export function recordedCrewAt(take: RecordedTake, timeMs: number) {
     const waitingStarted = waitingStartsAt !== undefined && timeMs >= waitingStartsAt + notificationDelay;
     const hasSpoken = past.some(event => event.type === "agent-start" && event.voice?.toLowerCase() === agent.voice);
     const waiting = waitingStarted && agent.voice !== "lux" && !hasSpoken ? 1 : 0;
-    return { ...agent, active: agent.voice === voice, waiting, unread: waiting > 0 };
+    return { ...agent, active: agent.voice === voice, waiting };
   });
   return {
     voice, feed, agents, zoom,
