@@ -56,6 +56,7 @@ def short_phrase() -> np.ndarray:
 class Replay:
     def __init__(self):
         self.now = 100.0
+        self.slept = 0.0  # time the Mac spent asleep: only the wall clock counts it
         self.frames = StampedFrames(clock=self.monotonic)
         self.stream = Mock(spec=providers.STTStreamSession)
         self.provider = Mock(spec=providers.STTProvider, label="Replay", supports_streaming=True)
@@ -74,7 +75,7 @@ class Replay:
         return self.now
 
     def time(self):
-        return self.now
+        return self.now + self.slept
 
     def open_input(self, listener, config, on_audio, wanted):
         self.state = listener
@@ -101,10 +102,9 @@ class Replay:
                 step(self.state)
                 continue
             if isinstance(step, NoFrames):
-                for _ in range(round(step.seconds / daemon.FRAME_WAIT_SECONDS)):
-                    if step.until():
-                        break
-                    self.now += daemon.FRAME_WAIT_SECONDS
+                end = self.now + step.seconds
+                while self.now < end - 1e-6 and not step.until():
+                    self.now += min(self.wait, end - self.now)
                     yield
                 continue
             for frame in step:
@@ -113,6 +113,7 @@ class Replay:
                 yield
 
     def next_frame(self, timeout):
+        self.wait = timeout
         try:
             next(self.script)
         except StopIteration:

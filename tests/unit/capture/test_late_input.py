@@ -184,7 +184,7 @@ def test_a_late_open_of_a_microphone_no_longer_picked_is_closed_and_the_new_pick
 
     replay.run(
         lambda _s: portaudio.hold("open"), STALL, lambda s: s.set_input_device("Desk mic"), BEFORE_RETRY,
-        lambda _s: portaudio.release(), lambda s: seen.append((in_use(portaudio), s.active_input_device)), STALL,
+        lambda _s: portaudio.release(), lambda s: seen.append((in_use(portaudio), s.active_input_device)), NoFrames(0.5),
         lambda s: seen.append((in_use(portaudio), s.active_input_device)),
     )
 
@@ -231,3 +231,60 @@ def test_the_footer_stops_naming_the_microphone_once_the_late_one_is_heard(repla
     )
 
     assert seen == [["microphone_stuck"], []]
+
+
+def sleep_for_an_hour(replay):
+    replay.slept += 3600
+
+
+def press_the_talk_key(replay):
+    replay.state.refresh_ptt_hold()
+
+
+@pytest.mark.parametrize("comes_back", [sleep_for_an_hour, press_the_talk_key])
+def test_a_long_backoff_ends_when_the_mac_wakes_or_the_user_wants_to_talk(replay, portaudio, guard, comes_back):
+    portaudio.broken = {"Headset", ""}
+    opens = []
+
+    state = replay.run(
+        NoFrames(32), lambda _s: opens.append(len(portaudio.opens)),  # tried at 0, 10 and 30 s; next at 70 s
+        lambda _s: portaudio.broken.clear(), NoFrames(5), lambda _s: opens.append(len(portaudio.opens)),
+        lambda _s: comes_back(replay), NoFrames(0.5), lambda _s: opens.append(len(portaudio.opens)),
+        signal(20), silence(75),
+    )
+
+    assert opens == [6, 6, 7]  # each failed try also asks for the system default
+    assert [t.text for t in state.drain("agent1")] == ["heard"]
+
+
+def test_a_held_talk_key_asks_for_one_retry_not_for_a_storm(replay, portaudio, guard):
+    portaudio.broken = {"Headset", ""}
+    opens = []
+    hold = [step for _ in range(8) for step in (press_the_talk_key, NoFrames(1))]
+
+    replay.run(
+        NoFrames(32), lambda _s: opens.append(len(portaudio.opens)),
+        *[(lambda _s, act=step: act(replay)) if step is press_the_talk_key else step for step in hold],
+        lambda _s: opens.append(len(portaudio.opens)),
+        lambda _s: portaudio.broken.clear(), NoFrames(20),
+    )
+
+    assert opens == [6, 8]
+
+
+def test_waking_while_an_open_still_hangs_retries_as_soon_as_it_lets_go(replay, portaudio, guard):
+    opens = []
+
+    def fail_late(_state):
+        portaudio.broken = {"Headset", ""}
+        portaudio.release()
+        portaudio.broken = set()
+
+    replay.run(
+        lambda _s: portaudio.hold("open"), STALL, lambda _s: sleep_for_an_hour(replay),
+        NoFrames(21),  # past a scheduled retry, which an open still hanging turns away
+        fail_late, lambda _s: opens.append(len(portaudio.opens)),
+        NoFrames(0.5), lambda _s: opens.append(len(portaudio.opens)),
+    )
+
+    assert opens == [3, 4]

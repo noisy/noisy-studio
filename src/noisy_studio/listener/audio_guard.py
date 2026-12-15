@@ -72,6 +72,29 @@ def stall_retry_seconds(streak: int, base: float) -> float:
     return min(base * 2 ** min(streak, 16), STALL_RETRY_MAX_SECONDS)
 
 
+class SleepWatch:
+    """Tells that the Mac slept: the wall clock went on, the monotonic clock
+    stood still (mach_absolute_time stops during sleep).
+
+    No microphone opens while the Mac sleeps. It wakes by itself for a moment
+    dozens of times a night, every open then fails (CoreAudio error 35), and
+    the backoff grows to its maximum although nothing is broken.
+    """
+
+    JUMP_SECONDS = 5.0  # more than a clock correction, less than any real sleep
+
+    def __init__(self, wall: Callable[[], float] = time.time, monotonic: Callable[[], float] = time.monotonic) -> None:
+        self._wall, self._monotonic = wall, monotonic
+        self._offset = wall() - monotonic()
+
+    def woke(self) -> bool:
+        """True once after each sleep."""
+        offset = self._wall() - self._monotonic()
+        jumped = offset - self._offset > self.JUMP_SECONDS
+        self._offset = offset
+        return jumped
+
+
 class AudioCallGuard:
     def __init__(
         self,

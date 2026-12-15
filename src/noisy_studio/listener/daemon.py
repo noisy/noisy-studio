@@ -19,7 +19,7 @@ import sounddevice as sd
 from noisy_studio.config_dir import CONFIG_DIR
 from noisy_studio.listener import settings, speech, unfinished_parts, warning_log
 from noisy_studio.listener.capture import NativeCapture
-from noisy_studio.listener.audio_guard import AudioCallGuard, StampedFrames, stall_retry_seconds
+from noisy_studio.listener.audio_guard import AudioCallGuard, SleepWatch, StampedFrames, stall_retry_seconds
 import json
 
 from noisy_studio.listener.http_api import (
@@ -74,6 +74,9 @@ PICK_RETRY_SECONDS = 10.0
 # frames stop arriving at all — the loop must not block forever waiting
 # for one, or `recording` wedges True and the speech gate never releases.
 FRAME_WAIT_SECONDS = 2.0
+# With no microphone open there is no frame to wait for, only a talk key to
+# notice: a tap must not fall between two looks.
+NO_INPUT_WAIT_SECONDS = 0.25
 # Conversation history persistence: the log used to live only in memory,
 # so every daemon restart wiped the conversation from the dashboard.
 HISTORY_FILE = CONFIG_DIR / "history.json"
@@ -569,6 +572,9 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     wanted_device = state.input_device  # the pick we last acted on
     last_pick_retry = time.monotonic()
     stall_streak = 0  # consecutive reopens that never produced a frame
+    sleep_watch = SleepWatch(time.time, time.monotonic)
+    talk_key_held = False
+    retry_now = False  # the wait before the next reopen no longer makes sense
 
     def input_changed() -> None:
         nonlocal last_pick_retry
@@ -647,24 +653,31 @@ def _run(state: ListenerState, config: VadConfig) -> None:
             while True:
                 frame, frame_gap = None, 0.0
                 try:
-                    frame, frame_gap = frames.get(timeout=FRAME_WAIT_SECONDS)
+                    frame, frame_gap = frames.get(
+                        timeout=FRAME_WAIT_SECONDS if mic.current is not None else NO_INPUT_WAIT_SECONDS)
                 except queue.Empty:
                     pass
                 if adopt_late_input():
                     continue  # this frame's gap spans the whole wait for the stream
+                # The Mac is awake again, or the user wants to talk right now:
+                # the failures so far say nothing about the next attempt.
+                was_held, talk_key_held = talk_key_held, state.ptt_held
+                if sleep_watch.woke() or (talk_key_held and not was_held):
+                    retry_now = True
                 if frame is None or mic.current is None:
                     # Nothing to listen to; a frame can still come from a
                     # stream that is opening late or being closed.
                     if state.input_device != wanted_device and not audio_calls.wedged:
                         stall_streak = 0
                         reopen_input("input device switched")
-                    elif time.monotonic() - last_pick_retry >= stall_retry_seconds(
+                    elif (retry_now and not audio_calls.wedged) or time.monotonic() - last_pick_retry >= stall_retry_seconds(
                         stall_streak, FRAME_WAIT_SECONDS if mic.current is not None else PICK_RETRY_SECONDS
                     ):
                         # No frames at all - the fallback is as dead as the
                         # pick. Every reopen also retries the pick, so one
                         # branch covers both, backing off while nothing works.
-                        stall_streak += 1
+                        stall_streak = 1 if retry_now else stall_streak + 1
+                        retry_now = retry_now and audio_calls.wedged  # still owed while an open hangs
                         if mic.current is not None and stall_streak > 1:  # one reopen often cures it
                             state.attention.open("microphone", "microphone_stuck")
                         reason = "no audio frames (stream stalled)" if mic.current is not None else "no input stream"
@@ -672,6 +685,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                         reopen_input(f"{reason}{suffix}", kind="mic_error")
                     continue
                 stall_streak = 0
+                retry_now = False
                 state.attention.resolve("microphone")  # it delivers sound
                 now = time.monotonic()
                 if state.input_device != wanted_device:
