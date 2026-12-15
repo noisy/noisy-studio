@@ -20,8 +20,9 @@ beat the end of the socket write. Uncertain means ``uncertain`` or
 ``unknown``; undelivered means ``rejected``, ``unavailable`` or still
 ``queued`` when the trail ends. ``sent`` and ``accepted`` that never got
 confirmed are shown separately, and ``cancelled`` (by you) is not counted.
-Utterance ids continue across restarts, so they are unique unless the
-history was wiped.
+The share covers only utterances the trail mentions: one that never
+reached a hand-off writes nothing to it. Utterance ids continue across
+restarts, so they are unique unless the history was wiped.
 
 The trail should hold only ids and milliseconds. The script still never
 prints a string it read: not ids, details, reasons or tool names. Step
@@ -176,7 +177,8 @@ def render(summary: dict) -> str:
     out += [f"Uncertain or undelivered: {_share(summary['uncertain_or_undelivered'], summary['counted'])}",
             "  with sent or accepted never confirmed: "
             + _share(summary["uncertain_or_undelivered"] + summary["unconfirmed"], summary["counted"]),
-            "  (uncertain: uncertain, unknown; undelivered: rejected, unavailable, still queued)"]
+            "  (uncertain: uncertain, unknown; undelivered: rejected, unavailable, still queued;"
+            " only utterances the trail mentions)"]
     return "\n".join(out)
 
 

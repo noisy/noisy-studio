@@ -50,6 +50,7 @@ def test_delivery_report_summarises_steps_outcomes_and_dates_across_rotated_file
 def test_delivery_report_never_prints_a_string_from_the_trail(report, capsys):
     report.main([str(TRAIL)])
 
-    printed = capsys.readouterr().out
+    captured = capsys.readouterr()
+    printed = captured.out + captured.err
     assert "Uncertain or undelivered: 2 of 8 (25.0%)" in printed
     assert SENTINEL not in printed and "abc12345" not in printed and "provider not registered" not in printed
