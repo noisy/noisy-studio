@@ -130,7 +130,7 @@ describe("AgentTabs", () => {
       props: {
         agents: { ...agents, "id-c": "hand-muted" },
         active: "id-a", viewed: "id-a", speaking: [],
-        muted: ["id-c"], silenced: ["id-b", "id-c"], heard: "id-a",
+        muted: ["id-c"], silenced: ["id-b", "id-c"], heard: ["id-a"], listening: "focus",
         queued: { "id-b": 4, "id-c": 2 },
         ...extra,
       },
@@ -181,7 +181,7 @@ describe("AgentTabs", () => {
 
     it("a settled row Focus points at wears no speaker and no Focus note", () => {
       const settled = focus({
-        heard: "id-s", active: "id-s", settledOpen: true,
+        heard: ["id-s"], active: "id-s", settledOpen: true,
         settledAgents: { total: 1, items: [
           { name: "id-s", label: "Settled draft", project: null, branch: null, last_active_at: 90, ended: false, talk_key: null },
         ] },
@@ -190,7 +190,7 @@ describe("AgentTabs", () => {
     });
 
     it("ADHD marks no row as heard", () => {
-      const wrapper = focus({ heard: null, silenced: ["id-c"] });
+      const wrapper = focus({ heard: [], listening: "adhd", silenced: ["id-c"] });
       expect(wrapper.findAll("button.tab").map(glyphs)).toEqual([[], [".waitcount"], [".mutecount"]]);
     });
   });
@@ -669,6 +669,99 @@ describe("AgentTabs", () => {
     await alpha.trigger("drop");
 
     expect(wrapper.emitted("reorder")).toEqual([[["b1", "a1"]]]);
+  });
+  describe("Pinned: the conversations you hear wherever the mic is", () => {
+    const meta = Object.fromEntries([["a1", "Alpha", "atlas"], ["a2", "Beta", "atlas"], ["w1", "Website", "site"], ["m1", "Muted one", "site"]]
+      .map(([id, label, project], index) => [id, { label, online: true, activated_at: index, offline_since: null, project, branch: "main" }]));
+    // The daemon's Pinned mode: a2 is pinned, the mic is on a1, m1 is muted by hand.
+    const pinned = (extra: Record<string, unknown> = {}) => mount(AgentTabs, {
+      props: {
+        agents: Object.fromEntries(Object.entries(meta).map(([id, row]) => [id, row.label])), meta,
+        active: "a1", viewed: "a1", speaking: [], listening: "pinned",
+        pinned: ["a2"], heard: ["a2", "a1"], muted: ["m1"], silenced: ["m1", "w1"], queued: { w1: 3 },
+        ...extra,
+      },
+    });
+    const rows = (w: ReturnType<typeof pinned>) => w.findAll(".pin-head, .project-head, button.tab, .pin-hint").map((el) =>
+      el.classes("tab") ? el.get(".tab-label").text() : el.classes("pin-hint") ? "(hint)" : `# ${el.get(".project-name").text()}`);
+    const row = (w: ReturnType<typeof pinned>, label: string) => w.findAll("button.tab").find((el) => el.get(".tab-label").text() === label)!;
+
+    it("lists the pinned rows on top, out of their project, each naming its project", () => {
+      const w = pinned();
+      const beta = row(w, "Beta");
+
+      expect([rows(w), beta.classes("pinned-row"), beta.get(".row-badge").text(), beta.get(".where .clip").text()]).toEqual([
+        ["# Pinned", "Beta", "# atlas", "Alpha", "# site", "Website", "Muted one"], true, "A", "atlas · main"]);
+    });
+
+    it.each(["focus", "adhd"] as const)("shows no section in %s: the pins are only kept", (listening) => {
+      expect(rows(pinned({ listening, heard: [] }))).toEqual(["# atlas", "Alpha", "Beta", "# site", "Website", "Muted one"]);
+    });
+
+    it("says how to pin while nobody is pinned", () => {
+      expect(rows(pinned({ pinned: [], heard: ["a1"] })).slice(0, 3)).toEqual(["# Pinned", "(hint)", "# atlas"]);
+    });
+
+    it("marks the pinned row and the mic's row as heard, and says why", () => {
+      const w = pinned();
+      const look = (label: string) => [row(w, label).find(".heard").exists(), row(w, label).classes("quiet"), row(w, label).attributes("title")!.split(" · ").pop()];
+
+      expect([look("Beta"), look("Alpha"), look("Website")]).toEqual([
+        [true, false, "Pinned: you hear it"], [true, false, "Not pinned: heard via the mic"], [false, true, "Not pinned: its messages wait"]]);
+    });
+
+    it("pins and unpins from the row's hover action, in any mode", async () => {
+      const w = pinned({ listening: "focus", heard: ["a1"] });
+      const action = (label: string) => row(w, label).get(".pin");
+      const labels = ["Alpha", "Beta"].map((label) => action(label).text());
+
+      await action("Alpha").trigger("click");
+      await action("Beta").trigger("click");
+
+      expect([labels, w.emitted("pin"), w.emitted("unpin"), w.emitted("select")]).toEqual([["Pin", "Unpin"], [["a1"]], [["a2"]], undefined]);
+    });
+
+    it("refuses to pin a conversation muted by hand, and says why", async () => {
+      const w = pinned();
+      const action = row(w, "Muted one").get(".pin");
+
+      await action.trigger("click");
+
+      expect([action.classes("refused"), action.attributes("title"), w.emitted("pin")]).toEqual([
+        true, "Muted by hand: silent in every mode. Unmute it to pin", undefined]);
+    });
+
+    it("pins a row dropped on the Pinned section", async () => {
+      const w = pinned();
+
+      await row(w, "Website").trigger("dragstart");
+      await w.get(".pin-head").trigger("drop");
+      await row(w, "Alpha").trigger("dragstart");
+      await row(w, "Beta").trigger("drop"); // onto a pinned row: the section too
+
+      expect([w.emitted("pin"), w.emitted("reorder")]).toEqual([[["w1"], ["a1"]], undefined]);
+    });
+
+    it("unpins a pinned row dragged out onto a project, without reordering", async () => {
+      const w = pinned();
+
+      await row(w, "Beta").trigger("dragstart");
+      await row(w, "Website").trigger("drop");
+      await row(w, "Beta").trigger("dragstart");
+      await w.findAll(".project-head")[0].trigger("drop");
+
+      expect([w.emitted("unpin"), w.emitted("reorder")]).toEqual([[["a2"], ["a2"]], undefined]);
+    });
+
+    it("drops the heading of a project whose every row is pinned", () => {
+      expect(rows(pinned({ pinned: ["a2", "a1"], heard: ["a2", "a1"] }))).toEqual(["# Pinned", "Beta", "Alpha", "# site", "Website", "Muted one"]);
+    });
+
+    it("leaves an ended pinned conversation in Settled", () => {
+      const ended = { ...meta, a2: { ...meta.a2, online: false, offline_since: 50 } };
+
+      expect(rows(pinned({ meta: ended, settledOpen: true })).slice(0, 3)).toEqual(["# Pinned", "(hint)", "# atlas"]);
+    });
   });
 });
 

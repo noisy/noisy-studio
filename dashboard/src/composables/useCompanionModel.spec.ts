@@ -107,6 +107,21 @@ it("stops counting a turn as working after 600 s without a hook event, as when E
   expect(surfaces()).toEqual([["a1"], "Editing", "Editing"]);
 });
 
+it("in Pinned mode marks the pinned conversations and the mic's as heard, the rest quiet, a hand mute red", () => {
+  const { model, status } = companion({
+    agents: { a1: 1, a2: 2, a3: 3, a4: 4 }, active_agent: "a1", listening_mode: "pinned", pinned_agents: ["a2", "a4", "gone"],
+    silenced_agents: ["a3", "a4"], muted_agents: ["a4"], queued_by_agent: { a3: 2 }, voice_muted: false,
+  });
+  expect(model.value.agents).toMatchObject([
+    { name: "a1", heard: true, quiet: false, pinned: false },
+    { name: "a2", heard: true, quiet: false, pinned: true },
+    { name: "a3", heard: false, quiet: true, muted: false, waiting: 2 },
+    { name: "a4", heard: false, quiet: false, muted: true, pinned: true },
+  ]);
+  status.value = { ...status.value!, listening_mode: "focus", silenced_agents: ["a2", "a3", "a4"] };
+  expect(model.value.agents.map(a => [a.heard, a.pinned])).toEqual([[true, false], [false, true], [false, false], [false, true]]);
+});
+
 it("marks the actual Focus recipient, excludes hand mutes and never treats quiet as muted", () => {
   const { model, status, viewedAgent } = companion({
     agents: { a1: 1, a2: 2, a3: 3 }, active_agent: "a1", listening_mode: "focus",
