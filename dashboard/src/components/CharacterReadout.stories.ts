@@ -108,6 +108,28 @@ export const Status: StoryObj = {
   }),
 };
 
+/** The native echo tail: the clip has ended, but the daemon keeps the mic
+ * paused a moment longer so it does not hear the speakers' last ring. The
+ * legacy fields still say an agent speaks; the turn says nobody does, and
+ * the strip reads IDLE, not SPEAKING (#214). */
+export const EchoTail: StoryObj = {
+  render: () => ({
+    components: { StatusStrip },
+    setup: () => ({
+      status: {
+        turn: { state: "idle", playback_active: false, owner: null }, ptt_held: false,
+        listening: false, muted: false, recording: false, claude_speaking: true,
+        speaking_agents: ["a1"], playing_utterance_id: 0, queued: 0,
+        session_cost_usd: { user: 0.0021, claude: 0.0226 },
+        credits_usd: 4.53, mode: "live", tts_mode: "live", end_silence_ms: 800, mic_sensitivity: 50,
+        smart_turn: 0, smart_turn_mode: "soft", language: "pl", agents: {},
+        agent_labels: {}, active_agent: null,
+      },
+    }),
+    template: `<div style="max-width:330px"><StatusStrip :status="status" :offline="false" /></div>`,
+  }),
+};
+
 export const RealtimeMic: StoryObj = {
   render: () => ({
     components: { StatusStrip },

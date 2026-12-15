@@ -473,7 +473,13 @@ def _install_quit_handler(state: ListenerState) -> None:
 def _shutdown_watcher(state: ListenerState) -> None:
     while not state.claim_scheduled_shutdown():
         time.sleep(0.5)
-    _exit_daemon(state, "graceful exit (requested via /shutdown)", EXIT_BUDGET_SECONDS)
+    # Only a paused player can be left once the claim is made (#214). It is
+    # frozen, so it would outlive the daemon as a stopped process; its card
+    # is already parked as unheard, so cutting it loses nothing. No log line
+    # here: a blocked stdout must not hold up the save.
+    problem = _attempt("cutting a paused clip", state.stop_playback)
+    reason = "graceful exit (requested via /shutdown)"
+    _exit_daemon(state, f"{reason}; {problem}" if problem else reason, EXIT_BUDGET_SECONDS)
 
 
 def _run(state: ListenerState, config: VadConfig) -> None:

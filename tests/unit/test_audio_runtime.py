@@ -255,3 +255,43 @@ def test_scheduled_shutdown_goes_once_recognition_is_done():
     state.add_transcript("words", card)
 
     assert state.claim_scheduled_shutdown()
+
+
+def _paused_clip(state: ListenerState) -> int:
+    clip = state.create_utterance("claude", "queued", text="Paused answer", agent="agent-1")
+    state.wait_for_user_silence(playback_id=clip)
+    assert state.begin_playback(clip, "agent-1")
+    state.set_playback_paused(lambda: True)
+    return clip
+
+
+def _cards(state: ListenerState) -> list[tuple[str, str]]:
+    return [(card["text"], card["status"]) for card in state.utterances()]
+
+
+def test_a_paused_clip_that_is_never_resumed_does_not_hold_a_restart_and_stays_replayable():
+    state = ListenerState()
+    _paused_clip(state)
+    state.schedule_shutdown(0)
+
+    claimed = state.claim_scheduled_shutdown()
+    restored = ListenerState()
+    restored.load_history(state.snapshot_for_restart())
+
+    unheard = [("Paused answer", "unheard — daemon restarted")]
+    assert (claimed, _cards(state), _cards(restored)) == (True, unheard, unheard)
+
+
+@pytest.mark.parametrize("busy", ["resumed", "recording"])
+def test_a_paused_clip_still_holds_a_restart_once_resumed_or_while_the_user_records(busy):
+    state = ListenerState()
+    _paused_clip(state)
+    if busy == "resumed":
+        state.set_playback_paused(lambda: False)
+    else:
+        state.set_recording(True)
+    state.schedule_shutdown(0)
+
+    claimed = state.claim_scheduled_shutdown()
+
+    assert (claimed, _cards(state)) == (False, [("Paused answer", "playing through speakers…")])

@@ -266,6 +266,28 @@ def postpone_shutdown(state: ListenerState, body: dict) -> tuple[dict, int]:
     return {"shutdown_at": at}, 200
 
 
+def report_speaking(state: ListenerState, body: dict) -> tuple[dict, int]:
+    """POST /speaking - a client that plays its own audio says it is talking.
+    No in-tree client does any more. ``true`` holds the floor for
+    EXTERNAL_SPEAKING_TTL_SECONDS and a repeated ``true`` renews it, so a
+    client that drops before its ``false`` cannot hold the turn or a
+    graceful restart forever (#214); ``false`` ends it at once."""
+    speaking = bool(body.get("speaking", False))
+    state.set_claude_speaking(speaking, body.get("agent"))
+    return {"speaking": speaking}, 200
+
+
+def pause_playback(state: ListenerState) -> tuple[dict, int]:
+    """POST /playback-pause - transport pause freezes the native player in place.
+
+    Capture is muted while the agent speaks so the microphone does not hear
+    the speakers. A PAUSED clip makes no sound, so that reason is gone - and
+    leaving the mute on meant the dashboard showed RECORDING while nothing
+    was captured and the user talked into a dead microphone (day 8). Pausing
+    is usually done PRECISELY in order to say something."""
+    return {"paused": state.set_playback_paused(playback.toggle_pause)}, 200
+
+
 def recall(state: ListenerState, body: dict) -> tuple[dict, int]:
     """POST /cancel - recall a transcript before its agent picks it up. For
     a part of a long message the agent still learns of the recall where it
@@ -1271,10 +1293,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     }
                 )
             elif self.path == "/speaking":
-                body = self._read_json_body()
-                speaking = bool(body.get("speaking", False))
-                state.set_claude_speaking(speaking, body.get("agent"))
-                self._respond({"speaking": speaking})
+                self._respond(*report_speaking(state, self._read_json_body()))
             elif self.path == "/speak":
                 self._handle_speak()
             elif self.path == "/abort-recording":
@@ -1370,16 +1389,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                     state.add_event("agent", f"asked for a summary of {len(texts)} unheard message(s)")
                 self._respond({"summarized": len(texts)})
             elif self.path == "/playback-pause":
-                # Transport pause freezes the native player in place.
-                paused = playback.toggle_pause()
-                # Capture is muted while the agent speaks so the microphone
-                # does not hear the speakers. A PAUSED clip makes no sound,
-                # so that reason is gone - and leaving the mute on meant the
-                # dashboard showed RECORDING while nothing was captured and
-                # the user talked into a dead microphone (day 8). Pausing is
-                # usually done PRECISELY in order to say something.
-                state.set_playback_paused(paused)
-                self._respond({"paused": paused})
+                self._respond(*pause_playback(state))
             elif self.path == "/interrupt":
                 # Stop whatever is on the speakers; queued speech continues.
                 # The stop button is a deliberate dismissal: the clip settles

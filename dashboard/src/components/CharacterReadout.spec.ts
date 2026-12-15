@@ -138,6 +138,18 @@ describe("stateLabel", () => {
 });
 
 describe("StatusStrip", () => {
+  it("reads IDLE in the native echo tail, though the legacy fields still say an agent speaks", () => {
+    const echoTail = status({
+      turn: { state: "idle", playback_active: false, owner: null },
+      listening: false, claude_speaking: true, speaking_agents: ["a1"],
+    });
+
+    const wrapper = mount(StatusStrip, { props: { status: echoTail, offline: false } });
+
+    expect([wrapper.find(".label").text(), wrapper.find(".det").text()])
+      .toEqual(["IDLE", "WAITING FOR ECHO TO FADE"]);
+  });
+
   it("shows total cost and the credits fuel", () => {
     const wrapper = mount(StatusStrip, { props: { status: status({}), offline: false } });
 
