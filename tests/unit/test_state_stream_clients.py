@@ -260,8 +260,12 @@ def test_a_peer_that_never_reads_is_cut_at_the_send_deadline_and_resyncs_on_reco
             # Its first snapshot alone overfills the buffers: sendall blocks
             # before the first keepalive ping is even due.
             stalled = open_peer_that_never_reads(port)
-            assert eventually(lambda: stream.broadcaster.client_count == 2)
-            (stalled_writer,) = [t for t in threading.enumerate() if t.name == "state-writer" and t not in writers]
+
+            def new_writers():  # the handler attaches first, then starts the writer
+                return [t for t in threading.enumerate() if t.name == "state-writer" and t not in writers]
+
+            assert eventually(lambda: stream.broadcaster.client_count == 2 and new_writers())
+            (stalled_writer,) = new_writers()
             for n in range(2, 22):  # more than its outbox holds
                 status["n"] = n
                 stream.broadcaster.tick()
