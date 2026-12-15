@@ -44,7 +44,7 @@ class Sink:
 
         threading.Thread(target=drain, daemon=True).start()
 
-    def send(self, payload):
+    def offer(self, payload):
         encoded = payload.encode()
         start = perf_counter_ns()
         self.writer.sendall(encoded)

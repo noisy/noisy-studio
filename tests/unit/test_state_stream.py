@@ -16,7 +16,7 @@ class FakeSocket:
         self.sent = []
         self.fail = fail
 
-    def send(self, payload):
+    def offer(self, payload):
         if self.fail:
             raise ConnectionError("gone")
         self.sent.append(json.loads(payload))
