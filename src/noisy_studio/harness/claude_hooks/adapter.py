@@ -151,8 +151,8 @@ class ClaudeHooks:
             cwd=str(payload.get("cwd") or "").strip(),
         )
 
-    def deliver(self, messages: list[str], moment: Moment) -> Delivery:
-        return hook_delivery(messages, moment)
+    def deliver(self, messages: list[str], moment: Moment, addressee: str = "") -> Delivery:
+        return hook_delivery(messages, moment, addressee)
 
     def _title(self, payload: dict, transcript: str) -> str:
         explicit = str(payload.get("session_title") or "").strip()

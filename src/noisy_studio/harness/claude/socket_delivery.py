@@ -8,6 +8,7 @@ import uuid
 from noisy_studio.harness import message_parts
 from noisy_studio.harness.claude.socket_transport import Endpoint, send
 from noisy_studio.harness.provider import Availability, Receipt, Registration, Speech
+from noisy_studio.harness.voice_tag import voice_tag
 
 GRACE_SECONDS = 2.0
 GRACE_CAP_SECONDS = 20.0
@@ -28,8 +29,11 @@ class SocketDelivery:
         'Noisy Studio MCP integration needs reloading; do not invent a successful receipt.'
     )
 
-    def __init__(self, journal, sender=send, clock=time.time):
+    def __init__(self, journal, sender=send, clock=time.time, addressee=lambda _conversation: ''):
         self.journal = journal
+        # The tab label a transcript names as its addressee (#40). Called
+        # outside self._lock: the registry may ask availability() under its own.
+        self._addressee = addressee
         self._send = sender
         self._clock = clock
         self._endpoints = {}
@@ -125,10 +129,14 @@ class SocketDelivery:
                 record_receipt(speech, Receipt(speech.utterance_id, conversation, 'uncertain', 'send attempt started; outcome unknown'))
             parts = []
             previous_origin = None
+            try:
+                label = self._addressee(conversation)
+            except Exception:  # noqa: BLE001 - a missing name must not hold claimed speech
+                label = ''
+            transcript_tag = voice_tag(label, origin='Noisy Studio transcript')
             for speech in reserved:
                 # Zero-ID entries are app notifications, not microphone transcripts.
-                origin = ('[VOICE · Noisy Studio transcript]'
-                          if speech.utterance_id else '[NOISY STUDIO] App notification:')
+                origin = transcript_tag if speech.utterance_id else '[NOISY STUDIO] App notification:'
                 if origin != previous_origin:
                     parts.append(origin)
                     previous_origin = origin

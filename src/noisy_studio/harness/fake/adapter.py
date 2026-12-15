@@ -135,10 +135,10 @@ class FakeHarness:
             participant=participant,
         )
 
-    def deliver(self, messages: list[str], moment: Moment) -> Delivery:
+    def deliver(self, messages: list[str], moment: Moment, addressee: str = "") -> Delivery:
         text = " ".join(messages)
         return Delivery(
-            context=f"[FAKE {moment}] {text}",
+            context=f"[FAKE {moment}{f' to {addressee}' if addressee else ''}] {text}",
             system_message=text,
             exit_code=2 if moment == "wake" and self.capabilities.wake == "long_poll" else 0,
         )

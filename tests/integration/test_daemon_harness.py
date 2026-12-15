@@ -147,6 +147,22 @@ def test_title_from_the_hook_renames_the_tab(daemon):
     assert body["conversations"][key]["label"] == "reksio"
 
 
+@pytest.mark.parametrize(("rows", "tag"), [
+    ("title.jsonl", "[VOICE · to reksio] The user just said"),
+    ("session.jsonl", "[VOICE] The user just said"),
+], ids=["a named tab", "a tab with no name yet"])
+def test_a_delivered_message_names_the_tab_it_was_spoken_to(daemon, rows, tag):
+    state, call, event = daemon
+    start = _rows(rows)[0]
+    event(start)
+    key = start["session_id"]
+    state.add_transcript("reset the counter", addressee=key)
+
+    _status, drained = call("GET", f"/drain?conversation={key}")
+
+    assert drained["delivery"]["context"].startswith(f"{tag} (spoken, while you work): reset the counter")
+
+
 def test_bad_payloads_fail_closed(daemon):
     _state, call, _event = daemon
     status, _ = call("POST", "/harness/event", {"harness": "nope", "payload": {}})

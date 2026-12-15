@@ -157,7 +157,11 @@ class AgentProviders:
             conversation = registry.get(key)
             return conversation is not None and not conversation.hidden and not conversation.ended
         waker = SocketWake(journal, can_wake=can_wake) if CLAUDE_DELIVERY == 'hook-wake' else None
-        claude_delivery = SocketDelivery(journal) if CLAUDE_DELIVERY == 'socket' else HookDelivery(registry, journal, waker)
+        def addressee(key):
+            conversation = registry.get(key)
+            return conversation.addressee() if conversation is not None else ''
+        claude_delivery = (SocketDelivery(journal, addressee=addressee) if CLAUDE_DELIVERY == 'socket'
+                           else HookDelivery(registry, journal, waker))
         self._providers = providers if providers is not None else {
             'claude': AgentProvider('claude', 'Claude Code', claude_delivery, ProviderCapabilities(True, True, True, 'transport')),
             'codex': AgentProvider('codex', 'Codex', HookDelivery(registry), capabilities),

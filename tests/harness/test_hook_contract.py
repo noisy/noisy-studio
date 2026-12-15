@@ -115,6 +115,14 @@ def test_6_delivery_wakes_with_exit_2_and_carries_every_message_once(named):
 
 
 @pytest.mark.parametrize("moment", ["wake", "mid_turn"])
+def test_6d_delivery_names_the_conversation_it_was_spoken_to_once(named, moment):
+    # A session must tell "this was for me" from "I can see this" (#40).
+    _, adapter = named
+
+    assert adapter.deliver(["reset the counter"], moment, "Stream day 9").context.count("Stream day 9") == 1
+
+
+@pytest.mark.parametrize("moment", ["wake", "mid_turn"])
 def test_6b_a_message_still_in_parts_holds_the_agent_until_its_final_part(named, moment):
     # A long voice message arrives in parts (#38): the batch's last text
     # says whether more of the same message is coming.
