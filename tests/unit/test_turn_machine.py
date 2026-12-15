@@ -2,7 +2,7 @@ import pytest
 
 from noisy_studio.listener.turn_machine import (
     ClipAction, FrameRoute, MicState, TurnAction, agent_interrupt, frame_route, mic_step,
-    turn_step, user_interrupt, user_turn_wait_seconds,
+    turn_state, turn_step, user_interrupt, user_turn_wait_seconds,
 )
 
 
@@ -89,3 +89,22 @@ def test_local_turn(recording, abort, changed, ptt, held, action):
     assert turn_step(
         recording=recording, abort=abort, dictation_changed=changed, ptt=ptt, held=held,
     ) is action
+
+
+@pytest.mark.parametrize("echo, muted, ptt, held, recording, speaking, expected", [
+    (False, False, False, False, False, False, "idle"),
+    (True, False, False, False, False, False, "idle"),  # echo tail or manual pause
+    (False, False, False, True, False, False, "idle"),  # stale lease in auto
+    (False, False, False, False, True, False, "user_speaking"),
+    (False, False, True, True, False, False, "user_speaking"),
+    (False, False, True, False, True, True, "user_speaking"),
+    (True, False, False, True, False, True, "agent_speaking"),
+    (False, False, False, False, False, True, "agent_speaking"),
+    (True, False, True, True, False, True, "handover"),
+    (True, True, True, True, True, True, "muted"),
+])
+def test_public_turn(echo, muted, ptt, held, recording, speaking, expected):
+    assert turn_state(
+        echo_paused=echo, user_muted=muted, ptt=ptt, held=held,
+        recording=recording, agent_speaking=speaking,
+    ) == expected

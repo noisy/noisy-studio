@@ -35,3 +35,13 @@ it('never exposes paths or routing IDs as titles or persona names', () => {
   expect(stageModel(unsafe, [], 'persona').people.map(p => p.name)).toEqual(['New conversation', 'New conversation']);
   expect(stageModel(unsafe, [], 'conversation').people.map(p => p.name)).toEqual(['New conversation', 'New conversation']);
 });
+
+it('keeps captions until playback actually stops, even on mute or a pending handover', () => {
+  const rows = [row(1, 'playing through speakers…')];
+  for (const state of ['handover', 'muted'] as const) {
+    const turn = { state, playback_active: true, owner: 'a1' };
+    expect(stageModel({ ...status, turn }, rows, 'conversation').caption?.id).toBe(1);
+  }
+  const cut = { state: 'user_speaking', playback_active: false, owner: null } as const;
+  expect(stageModel({ ...status, turn: cut }, rows, 'conversation').caption).toBeNull();
+});

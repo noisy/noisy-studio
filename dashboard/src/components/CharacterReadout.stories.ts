@@ -96,7 +96,8 @@ export const Status: StoryObj = {
     components: { StatusStrip },
     setup: () => ({
       status: {
-        listening: true, muted: false, recording: true, claude_speaking: false,
+        turn: { state: "handover", playback_active: true, owner: "a1" }, ptt_held: true,
+        listening: false, muted: false, recording: false, claude_speaking: true,
         speaking_agents: [], queued: 1, session_cost_usd: { user: 0.0021, claude: 0.0226 },
         credits_usd: 4.53, mode: "live", tts_mode: "live", end_silence_ms: 800, mic_sensitivity: 50,
         smart_turn: 0, smart_turn_mode: "soft", language: "pl", agents: {},
@@ -104,5 +105,14 @@ export const Status: StoryObj = {
       },
     }),
     template: `<div style="max-width:330px"><StatusStrip :status="status" :offline="false" /></div>`,
+  }),
+};
+
+export const RealtimeMic: StoryObj = {
+  render: () => ({
+    components: { StatusStrip },
+    setup: () => ({ status: { turn: { state: "idle", owner: null, playback_active: false },
+      detection_mode: "ptt", realtime_agent: "a1", listening: true } }),
+    template: '<StatusStrip :status="status" :offline="false" />',
   }),
 };

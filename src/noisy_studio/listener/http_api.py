@@ -503,8 +503,7 @@ def status_payload(state: ListenerState) -> dict:
     from noisy_studio.providers import selection
 
     return {
-                            "listening": not state.paused,
-                            "muted": state.user_muted,
+                            **state.turn_snapshot(),
                             "voice_muted": state.voice_muted,
                             "api_key_set": bool(credentials.api_key()),
                             # The gate's real question: is a READY engine
@@ -522,13 +521,8 @@ def status_payload(state: ListenerState) -> dict:
                             "speaker_colors": state.speaker_colors(),
                             "speaker_labels": state.speaker_labels(),
                             "api_key_hint": credentials.api_key_hint(),
-                            "recording": state.recording,
-                            "recording_abort_pending": state.recording_abort_pending,
-                            "claude_speaking": state.claude_speaking,
-                            "playing_utterance_id": state.playing_utterance_id,
                             "stt_latency_ms": state.latency_ms["stt"],
                             "tts_latency_ms": state.latency_ms["tts"],
-                            "speaking_agents": state.speaking_agents,
                             "queued": state.queued_count,
                             "last_transcript_at": state.last_transcript_at,
                             "session_cost_usd": state.session_cost_usd,
@@ -544,12 +538,10 @@ def status_payload(state: ListenerState) -> dict:
                             "mic_sensitivity": state.mic_sensitivity,
                             "smart_turn": state.smart_turn,
                             "smart_turn_mode": state.smart_turn_mode,
-                            "detection_mode": state.detection_mode,
                             "ptt_hold_key": state.ptt_hold_key,
                             "ptt_toggle_key": state.ptt_toggle_key,
                             "ptt_cancel_key": state.ptt_cancel_key,
                             "shutdown_at": state.shutdown_at,
-                            "ptt_held": state.ptt_held,
                             "input_device": state.input_device,
                             # What is actually open right now; differs from
                             # input_device while the pick is unavailable (#41).
@@ -591,7 +583,6 @@ def status_payload(state: ListenerState) -> dict:
                             "realtime_delivery": state.realtime_delivery,
                             "version": DAEMON_VERSION,
                             "latest_version": state.latest_version,
-                            "active_agent": state.active_agent,
                             # The harness-contract view of the tabs (keys,
                             # aliases, live/idle/deaf/ended, listening_until).
                             "conversations": state.conversations.snapshot(),
@@ -1352,10 +1343,7 @@ def _handler_class(state: ListenerState) -> type[BaseHTTPRequestHandler]:
                 # dashboard showed RECORDING while nothing was captured and
                 # the user talked into a dead microphone (day 8). Pausing is
                 # usually done PRECISELY in order to say something.
-                if paused:
-                    state.set_paused(False)
-                elif state.claude_speaking:
-                    state.set_paused(True)
+                state.set_playback_paused(paused)
                 self._respond({"paused": paused})
             elif self.path == "/interrupt":
                 # Stop whatever is on the speakers; queued speech continues.

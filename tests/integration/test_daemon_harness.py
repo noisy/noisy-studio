@@ -334,3 +334,32 @@ def test_an_agents_interrupt_flag_cuts_only_its_own_speech(daemon, monkeypatch):
     call("POST", "/speak", {"text": "mine, newer", "agent": me, "interrupt": True, "wait": False})
     assert stops == ["stop"]
     assert state.playing_clip() is None
+
+
+def test_status_and_stream_agree_on_external_speaker_and_explicit_mute(daemon):
+    state, call, _ = daemon
+    call("POST", "/speaking", {"agent": "agent1", "speaking": True})
+    for muted, expected in [
+        (False, {"state": "agent_speaking", "playback_active": True, "owner": "agent1"}),
+        (True, {"state": "muted", "playback_active": True, "owner": "agent1"}),
+    ]:
+        state.set_user_muted(muted)
+        _, status = call("GET", "/status")
+        assert status["turn"] == http_api.state_snapshot(state)["status"]["turn"] == expected
+        assert status["claude_speaking"] and status["speaking_agents"] == ["agent1"]
+
+
+def test_transport_pause_keeps_the_card_and_releases_the_floor(daemon, monkeypatch):
+    state, call, _ = daemon
+    pauses = iter([True, False])
+    monkeypatch.setattr(http_api.playback, "toggle_pause", lambda: next(pauses))
+    clip = state.create_utterance("claude", "queued", agent="agent1")
+    state.wait_for_user_silence(playback_id=clip)
+    assert state.begin_playback(clip, "agent1")
+    for paused in (True, False):
+        assert call("POST", "/playback-pause", {}) == (200, {"paused": paused})
+        _, status = call("GET", "/status")
+        assert status["listening"] is paused
+        assert status["playing_utterance_id"] == clip
+        assert status["turn"]["state"] == ("idle" if paused else "agent_speaking")
+        assert status["turn"]["playback_active"] is not paused

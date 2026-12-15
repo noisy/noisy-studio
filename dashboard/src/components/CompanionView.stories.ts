@@ -11,6 +11,7 @@ function story(scenario: Scenario): StoryObj {
   } };
 }
 export const Conversation = story('conversation');
+export const Handover = story('handover');
 export const Recording = story('recording');
 export const Muted = story('muted');
 

@@ -1,6 +1,6 @@
 """Pure microphone and playback decisions. The listener remains the source of state."""
 
-from enum import Enum, auto
+from enum import Enum, StrEnum, auto
 
 
 class MicState(Enum):
@@ -19,6 +19,36 @@ def mic_step(*, echo_paused: bool, user_muted: bool, ptt: bool, held: bool) -> M
     if ptt and held:
         return MicState.HANDOVER
     return MicState.ECHO_PAUSED
+
+
+class TurnState(StrEnum):
+    IDLE = auto()
+    USER_SPEAKING = auto()
+    AGENT_SPEAKING = auto()
+    HANDOVER = auto()
+    MUTED = auto()
+
+
+def uses_ptt(detection_mode: str, dictation_session: int) -> bool:
+    """Dictation uses the key lease even in auto mode."""
+    return detection_mode == "ptt" or bool(dictation_session)
+
+
+def turn_state(
+    *, echo_paused: bool, user_muted: bool, ptt: bool, held: bool,
+    recording: bool, agent_speaking: bool,
+) -> TurnState:
+    """Who has the floor? A held key claims it before a segment opens."""
+    mic = mic_step(echo_paused=echo_paused, user_muted=user_muted, ptt=ptt, held=held)
+    if mic is MicState.MUTED:
+        return TurnState.MUTED
+    if mic is MicState.HANDOVER:
+        return TurnState.HANDOVER
+    if recording or (ptt and held):
+        return TurnState.USER_SPEAKING
+    if agent_speaking:
+        return TurnState.AGENT_SPEAKING
+    return TurnState.IDLE
 
 
 class ClipAction(Enum):

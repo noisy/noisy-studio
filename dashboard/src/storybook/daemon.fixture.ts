@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -27,6 +27,14 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
     version:'2.17.0',latest_version:'2.17.0', shutdown_at:next === 'shutdown' ? now+180 : undefined,
     agents_meta:next === 'no-tabs' ? {} : {codex:{label:'Codex',online:true,activated_at:1,offline_since:null},claude:{label:'Code review',online:true,activated_at:2,offline_since:null},docs:{label:'Documentation',online:false,activated_at:3,offline_since:now-60}}
   };
+  if (next === 'handover') {
+    status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
+    status.ptt_held = true;
+    status.listening = false;
+    status.claude_speaking = true;
+    status.speaking_agents = ['codex'];
+    status.playing_utterance_id = 4;
+  }
   Object.assign(status, statusOverrides);
   if(next === 'long') status.agents_meta!.codex.label=status.agent_labels.codex;
   character={humor:40,honesty:100,verbosity:20,talkative:40,voice:'lux',speed:1.1};
@@ -39,7 +47,7 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
   if(next === 'long') texts[3] = ('The event remains queued until the consumer confirms delivery. '+ 'https://example.test/reports/'+ 'long-path-without-breaks-'.repeat(12)+'\n').repeat(8);
   messages=next === 'empty' || next === 'setup' || next === 'no-tabs' ? [] : texts.map((text,i)=>({id:i+1,role:i%2 ? 'claude' : 'user',text,status:i%2 ? 'played' : 'delivered to Codex',voice:i%2 ? 'lux' : undefined,detail:i%2 ? 'Speech · 0.8s' : 'Transcribed · 0.4s',cost_usd:.001,agent:'codex',started_at:now-180+i*30,updated_at:now-180+i*30,committed_at:now-180+i*30}));
   if(next === 'recording') messages.push({id:5,role:'user',text:'Great. Next, let’s look at the slow dashboard query…',status:'recording...',detail:'Capturing your voice',cost_usd:0,agent:'codex',started_at:now,updated_at:now,committed_at:0});
-  if(next === 'speaking') messages[3].status='speaking...';
+  if(next === 'speaking' || next === 'handover') messages[3].status='speaking...';
   if(next === 'queued' || next === 'muted') messages.filter(m=>m.role==='claude').forEach(m=>m.status='unheard');
   localStorage.setItem('noisy-studio.audio-cues', JSON.stringify({enabled:false,recordingHum:false,cues:{}}));
 }

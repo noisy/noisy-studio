@@ -51,6 +51,9 @@ export const ColdStart: Story = {
 /** A conversation with nothing in it yet - switching to a fresh agent. */
 export const EmptyConversation: Story = { args: { ...base, mode: "idle", feed: [] } };
 
+export const MicMutedDuringPlayback: Story = { args: { ...base, muted: true, playbackActive: true, feed: FEED } };
+export const OnAir: Story = { args: { ...base, mode: "on-air", feed: FEED } };
+export const Handover: Story = { args: { ...base, mode: "handover", playbackActive: true, feed: FEED } };
 /** Claude holding the floor: its portrait lit, the spectrum at rest. */
 export const ClaudeSpeaking: Story = { args: { ...base, mode: "claude", feed: FEED } };
 

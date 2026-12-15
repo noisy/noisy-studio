@@ -26,6 +26,7 @@ describe('Companion state and routing',()=>{
     wrapper.unmount();
   });
   it.each([
+    [{mode:'handover'},'Taking the mic'],[{mode:'on-air'},'On air'],
     [{offline:true},'Offline'],[{muted:true},'Microphone muted'],[{voiceMuted:true},'Playback muted'],[{mode:'user'},'Recording'],[{mode:'claude'},'Speaking'],[{activity:'Checking tests'},'Working'],[{},'Ready'],
   ])('labels state %j', (props,label)=>{
     const wrapper=mount(Companion,{props:props as Record<string,never>});
@@ -92,3 +93,12 @@ describe('Companion desktop drag region', () => {
   });
 });
 
+
+it('keeps the playback rail lit when only the microphone is muted', async () => {
+  const wrapper = mount(Companion, { props: { muted: true, playbackActive: true } });
+  expect(wrapper.get('[role="status"]').text()).toBe('Microphone muted');
+  expect(wrapper.get('.rail.right').classes()).toContain('active');
+  await wrapper.setProps({ playbackActive: false });
+  expect(wrapper.get('.rail.right').classes()).not.toContain('active');
+  wrapper.unmount();
+});

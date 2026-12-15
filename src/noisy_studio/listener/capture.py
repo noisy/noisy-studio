@@ -10,7 +10,7 @@ import numpy as np
 from noisy_studio import providers
 from noisy_studio.listener import live_sessions, stt
 from noisy_studio.listener.state import ListenerState
-from noisy_studio.listener.turn_machine import FrameRoute, MicState, TurnAction, frame_route, turn_step
+from noisy_studio.listener.turn_machine import FrameRoute, MicState, TurnAction, frame_route, turn_step, uses_ptt
 from noisy_studio.listener.vad import UtteranceSegmenter, VadConfig
 
 # Display gain for the dashboard mic level: int16 speech RMS is small
@@ -85,7 +85,7 @@ class NativeCapture:
         # whatever the detection mode: the key, not the VAD, says
         # when a dictation starts and ends.
         dictation = state.dictation_session
-        ptt = state.detection_mode == "ptt" or bool(dictation)
+        ptt = uses_ptt(state.detection_mode, dictation)
         if state.mic_state(ptt=ptt) is MicState.HANDOVER:
             if self._barge_in(bool(dictation)):
                 _log("[recording] push-to-talk interrupted the agent")

@@ -44,7 +44,8 @@ export interface CompanionAgent {
 
 const props = withDefaults(
   defineProps<{
-    mode?: "claude" | "user" | "idle";
+    playbackActive?: boolean;
+    mode?: "claude" | "user" | "on-air" | "handover" | "idle";
     muted?: boolean;
     voiceMuted?: boolean;
     offline?: boolean;
@@ -189,6 +190,8 @@ const waitingCount = computed(() => activeAgent.value?.waiting || props.waiting 
 const stateLabel = computed(() => {
   if (props.offline) return 'Offline';
   if (props.muted) return 'Microphone muted';
+  if (props.mode === 'handover') return 'Taking the mic';
+  if (props.mode === 'on-air') return 'On air';
   if (props.mode === 'user') return 'Recording';
   if (props.mode === 'claude') return 'Speaking';
   if (props.voiceMuted) return 'Playback muted';
@@ -407,7 +410,7 @@ watch(
       <button v-if="canHide" type="button" class="hide-widget" aria-label="Hide widget" title="Hide the widget - show it again from the menu bar icon" @click="hideWidget">–</button>
     </header>
     <!-- Left rail: the user's indicator. Lights up while they talk. -->
-    <div class="rail left" :class="{ active: mode === 'user' }">
+    <div class="rail left" :class="{ active: mode === 'user' || mode === 'on-air' }">
       <svg viewBox="0 0 100 100" class="hex" aria-hidden="true">
         <rect width="100" height="100" rx="24" fill="var(--surface-hover)" />
         <!-- Always drawn: silence is a slow breath, speech rides on top. -->
@@ -417,7 +420,7 @@ watch(
             rx="2" />
         </g>
       </svg>
-      <span>{{ muted ? "Mic off" : mode === "user" ? "Recording" : "Microphone" }}</span>
+      <span>{{ muted ? "Mic off" : mode === "user" || mode === "on-air" ? stateLabel : "Microphone" }}</span>
     </div>
 
     <!-- The thread: pixel-clamped, scrollable, pinned to the newest. -->
@@ -489,7 +492,7 @@ watch(
     <div v-if="tip" class="avatar-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">{{ tip.text }}</div>
 
     <!-- Session controls stay below the scrollable conversation. -->
-    <div class="rail right" :class="{ active: mode === 'claude' }">
+    <div class="rail right" :class="{ active: playbackActive || mode === 'claude' }">
       <!-- Selection preserves the session order and button sizes. -->
       <button
         v-for="a in agents"
