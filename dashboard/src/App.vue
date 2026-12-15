@@ -6,7 +6,6 @@ import { provide, computed, nextTick, onMounted, ref, watch } from "vue";
 import { getDevices, runDiagnostics, saveApiKey, type DiagnosticChecks } from "./api/client";
 import type { InputDevice } from "./types";
 import { usePlayback } from "./composables/usePlayback";
-import ActivityLine from "./components/ActivityLine.vue";
 import AgentTabs from "./components/AgentTabs.vue";
 import ColumnResizer from "./components/ColumnResizer.vue";
 import { LEFT_COLUMN_WIDTH, useColumnWidth } from "./composables/useColumnWidth";
@@ -84,7 +83,6 @@ function eventTime(ts: number): string {
     .join(":");
 }
 const { level } = useMicStream();
-
 
 // A dev instance is any daemon serving off the production port. The page
 // carries no label for it (the dev app's own yellowish icon says so) and
@@ -369,7 +367,7 @@ const { shutdownLabel, shutdownPending, shutdown, grantHotkeys, grantDictation }
             :hotkeys="status?.hotkeys ?? null"
             :dictation="status?.dictation ?? null"
             :checks="visibleChecks"
-            :checks-running="checksRunning"
+            :checks-running="checksRunning" :key-error="keyError"
             @save="saveKey"
             @pick-device="pickMic"
             @set-hotkey="setHotkey"

@@ -100,3 +100,5 @@ export const LiveControlsPending = action('settings-pending', '.realtime button.
 export const LiveControlsRefused = action('settings-failed', '.realtime button.live');
 export const RestartPending = action('shutdown-pending', '.shutdown-bar button.now');
 export const RestartRefused = action('shutdown-refused', '.shutdown-bar button.now');
+
+export const PermissionRequired = story('permission-required');

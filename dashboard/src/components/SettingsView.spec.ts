@@ -86,3 +86,10 @@ describe("SettingsView", () => {
     expect(wrapper.emitted("openStage")).toHaveLength(1);
   });
 });
+
+it("shows a replacement key refusal beside the masked field", async () => {
+  const wrapper = mount(SettingsView, { props: { apiKeyHint: "configured", keyError: "Verification failed" } });
+  await wrapper.findAll(".tabbtn").find(b => b.text() === "System")!.trigger("click");
+  expect(wrapper.get('[role="alert"]').text()).toBe("Verification failed");
+  wrapper.unmount();
+});

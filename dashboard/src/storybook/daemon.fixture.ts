@@ -1,7 +1,7 @@
 /** Storybook-only daemon. Never sends network requests or plays real audio. */
 import type { Character, ConversationHotkeyResult, DaemonStatus, ListeningMode, SettingsPatch, Utterance } from '../types';
 import type { DiagnosticChecks, ProvidersInfo } from '../api/client';
-export type Scenario = 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
+export type Scenario = 'permission-required' | 'shutdown-pending' | 'shutdown-refused' | 'handover' | 'conversation' | 'recording' | 'speaking' | 'queued' | 'muted' | 'offline' | 'error' | 'settings-pending' | 'settings-failed' | 'switch-pending' | 'switch-failed' | 'empty' | 'setup' | 'shutdown' | 'long' | 'no-tabs' | 'local-speech';
 let taskSnapshot: import('../components/task-progress/types').TaskSnapshot = {threads:{},error:null};
 let scenario: Scenario = 'conversation';
 let status: DaemonStatus;
@@ -28,6 +28,10 @@ export function resetScenario(next: Scenario, statusOverrides: Partial<DaemonSta
     agents_meta:next === 'no-tabs' ? {} : {codex:{label:'Codex',online:true,activated_at:1,offline_since:null},claude:{label:'Code review',online:true,activated_at:2,offline_since:null},docs:{label:'Documentation',online:false,activated_at:3,offline_since:now-60}}
   };
   if (next.startsWith('settings-')) status.realtime_available = true;
+  if (next === 'permission-required') {
+    status.hotkeys!.permission = 'missing';
+    status.dictation!.permission = 'missing';
+  }
   if (next === 'handover') {
     status.turn = { state: 'handover', playback_active: true, owner: 'codex' };
     status.ptt_held = true;

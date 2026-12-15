@@ -68,3 +68,9 @@ export const SoundsTab: StoryObj<typeof SettingsView> = {
     mounted() { (this.$el as HTMLElement).querySelectorAll<HTMLButtonElement>(".tabbtn").forEach((b) => { if (b.textContent?.trim() === "Sounds") b.click(); }); },
   }),
 };
+
+const systemTab: StoryObj<typeof SettingsView>["play"] = ({ canvasElement }) => {
+  [...canvasElement.querySelectorAll<HTMLButtonElement>(".tabbtn")].find(b => b.textContent?.trim() === "System")?.click();
+};
+export const CheckingKey = { ...Configured, args: { ...Configured.args, checksRunning: true }, play: systemTab };
+export const KeyRefused = { ...Configured, args: { ...Configured.args, keyError: "The key failed verification. Nothing was saved." }, play: systemTab };

@@ -5,7 +5,7 @@ import { createIntents } from "./composables/useIntents";
 import App from './App.vue';
 import StageLive from './components/StageLive.vue';
 import SettingsView from './components/SettingsView.vue';
-import { setPtt } from './api/client';
+import { setPtt, requestDictationPermission } from './api/client';
 import { useSettingsNav } from './composables/useSettingsNav';
 import { getStatus, getUtterances, resetScenario } from './storybook/daemon.fixture';
 
@@ -13,7 +13,7 @@ let daemon: Record<string, unknown>;
 vi.mock('./composables/useDaemonState', () => ({ useDaemonState: () => daemon }));
 vi.mock('./composables/useMicStream', () => ({ useMicStream: () => ({ level: ref(0) }) }));
 vi.mock('./composables/useAudioCues', () => ({ useAudioCues: () => ({ prefs: ref({ cues:{} }), enabled: ref(false) }) }));
-vi.mock('./api/client', async () => ({ ...await vi.importActual('./api/client'), getTaskProgress: vi.fn(async () => ({threads:{}})), setPtt: vi.fn(async () => {}), getDevices: vi.fn(async () => []) }));
+vi.mock('./api/client', async () => ({ ...await vi.importActual('./api/client'), requestDictationPermission: vi.fn(), getTaskProgress: vi.fn(async () => ({threads:{}})), setPtt: vi.fn(async () => {}), getDevices: vi.fn(async () => []) }));
 beforeEach(async () => {
   vi.useFakeTimers();
   resetScenario('shutdown');
@@ -136,5 +136,15 @@ it("leaves the countdown and controls available after an offline restart request
   await wrapper.vm.$nextTick();
   expect(banner.props("pending")).toBe(false);
   expect(wrapper.getComponent({ name: "IntentTicker" }).props("failure")).toContain("Restart");
+  wrapper.unmount();
+});
+
+it("shows a missing permission even when the prompt endpoint succeeds", async () => {
+  vi.mocked(requestDictationPermission).mockResolvedValueOnce({ permission: "missing", active: false });
+  const wrapper = shallowMount(App, MOUNT);
+  await wrapper.get(".settings-toggle").trigger("click");
+  wrapper.getComponent(SettingsView).vm.$emit("grantDictation");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(wrapper.getComponent({ name: "IntentTicker" }).props("failure")).toContain("Accessibility");
   wrapper.unmount();
 });

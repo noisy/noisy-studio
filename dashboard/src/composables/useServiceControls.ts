@@ -30,12 +30,21 @@ export function useServiceControls(intents: Intents) {
     });
   }
 
+  function permission(label: string, request: () => Promise<{ permission: string }>) {
+    return intents.run({
+      key: label, label, policy: "refuse",
+      send: async () => {
+        if ((await request()).permission !== "granted") {
+          throw new Error("Access is still required. Check Privacy & Security in System Settings.");
+        }
+      },
+    });
+  }
+
   return {
     shutdownLabel, shutdown,
     shutdownPending: computed(() => intents.hasPrefix("shutdown")),
-    grantHotkeys: () => intents.run({ key: "hotkeys-access", policy: "refuse",
-      label: "Input Monitoring permission", send: requestHotkeyPermission }),
-    grantDictation: () => intents.run({ key: "dictation-access", policy: "refuse",
-      label: "Accessibility permission", send: requestDictationPermission }),
+    grantHotkeys: () => permission("Input Monitoring", requestHotkeyPermission),
+    grantDictation: () => permission("Accessibility", requestDictationPermission),
   };
 }
