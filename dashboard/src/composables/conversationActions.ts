@@ -66,9 +66,12 @@ export function conversationActions(intents: Intents) {
       send: () => api.setAgentPinned(name, pinned),
       preview: s => previewPin(s, name, pinned),
       confirms: s => !!s.pinned_agents?.includes(name) === pinned,
-      failure: reason => (reason as { status?: number })?.status === 409
-        ? "A muted conversation cannot be pinned. Unmute it first."
-        : `Could not ${pinned ? "pin" : "unpin"} the conversation. Check the list and retry.`,
+      failure: reason => {
+        const code = (reason as { status?: number })?.status;
+        if (code === 409) return "A muted conversation cannot be pinned. Unmute it first.";
+        if (code === 503) return "Could not save the pinned conversations. Check storage and retry.";
+        return `Could not ${pinned ? "pin" : "unpin"} the conversation. Check the list and retry.`;
+      },
     });
   }
 

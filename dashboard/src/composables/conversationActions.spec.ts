@@ -67,6 +67,16 @@ describe("pinning a conversation", () => {
     expect([queued, calls, await done]).toEqual([[[["b", "c"], [], ["Pin conversation"]], []], [["c", true]], true]);
   });
 
+  it("says storage failed when the daemon could not save the pin", async () => {
+    const s = setup();
+    refuse = 503;
+
+    const ok = await s.pinAgent("c");
+
+    expect([ok, s.shown()[0], s.intents.failure.value]).toEqual([
+      false, ["b"], "Pin conversation · Could not save the pinned conversations. Check storage and retry."]);
+  });
+
   it("takes the preview back and says why when the daemon refuses a muted conversation", async () => {
     const s = setup({ muted_agents: ["c"] });
     refuse = 409;
