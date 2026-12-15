@@ -111,15 +111,19 @@ agents hear each other.
   conversations that are not pinned), then, after a hairline, a dashed badge
   for the mic's conversation when it is not pinned ("heard via the mic").
   More pins than slots (4, 3 under a 1100 px window) fold into "+N"; the
-  mic's badge is never the hidden one. In Focus and ADHD the badges stay,
-  dimmed and inert.
+  mic's badge is never the hidden one. In Focus and ADHD only the pins
+  stay, dimmed and inert; "+" and the dashed badge belong to Pinned mode,
+  and with nothing pinned the segment is a plain 62 px one.
 - **The middle segment is as wide as its content.** This is Krzysztof's
   explicit exception to the fixed-slot rule - do not "fix" it back to a
   reserved width. It stays deliberate because the width is computed from
   script constants (`PIN_*` in `HeaderVoiceControls.vue`) and animated
   (180 ms; `width:auto` does not transition and `interpolate-size` is not in
-  the app's Chromium 128), Focus and ADHD keep their 62 px, and a mode
-  switch never changes the width (the dashed badge stays, dimmed).
+  the app's Chromium 128) and Focus and ADHD keep their 62 px. The header
+  wraps by content (the logo keeps its width, the controls drop under it),
+  so nothing overlaps at any width; under 1000 px the tagline goes, so a
+  header with nothing pinned stays on one row down to about 940 px, as
+  before Pinned.
 - **List:** in Pinned mode a "Pinned" section sits above the projects, in
   pin order; its rows leave their project and name it on the second line
   (project badge + "project · branch"). A project whose every row is pinned
@@ -127,7 +131,8 @@ agents hear each other.
   (the Focus mark); the rest stay plain with their amber count. Nobody
   pinned: the section says how to pin and is the drop target.
 - **Three ways to pin:** the row's hover action (Pin / Unpin, in every
-  mode; under a 300 px column the pin glyph alone, lit when pinned), a drag
+  mode; under a 300 px column - the default 268 too - the pin glyph alone,
+  lit when pinned), a drag
   onto the Pinned section (and back onto a project to unpin), the header's
   "+". Unpin also with ✕ on a badge.
 - **Opening is not pinning.** Opening a conversation moves the mic there, so
@@ -135,8 +140,15 @@ agents hear each other.
   the conversation ("Not pinned · heard via the mic" + a clear Pin). The line
   shows only in Pinned mode and keeps one height in every state.
 - **A hand mute beats a pin:** a muted conversation cannot be pinned (the
-  action says why, the daemon answers 409); one muted after it was pinned
-  keeps its pin, silent, its badge red.
+  action or a drop does nothing and says why, the daemon answers 409); one
+  muted after it was pinned keeps its pin, silent, its badge red.
+- **Never say "you hear it" while the daemon is silent.** With all agents
+  muted nobody is marked heard and the line reads "silent while all agents
+  are muted"; while a real-time session has the speaker only the mic's row
+  stays marked - the daemon parks the pinned ones too.
+- **Settle or Snooze takes the pin off** (with the mute, `dismiss_agent`):
+  no screen could unpin a conversation that is not listed. A drop on a
+  Settled row changes nothing; only a drop on a project unpins.
 - Pin and unpin are intents (`conversationActions`): previewed, confirmed
   by the snapshot, queued while offline, a refusal shown and taken back.
 
