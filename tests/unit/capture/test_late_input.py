@@ -26,7 +26,7 @@ class FakePortAudio:
         self.alive: list[FakeStream] = []
         self.most_alive = 0
         self.cut_off: list[FakeStream] = []
-        self.broken = False
+        self.broken: set[str] = set()  # devices that refuse to open
         self.hold_at = ""  # "open": no stream yet; "handover": it delivers, but its opener has not returned
         self._release = threading.Event()
 
@@ -61,7 +61,7 @@ class FakeStream:
         self.portaudio, self.callback, self.name = portaudio, callback, device
         portaudio.opens.append(device)
         portaudio.wait_if_held("open")
-        if portaudio.broken:
+        if device in portaudio.broken:
             raise daemon.sd.PortAudioError("Internal PortAudio error")
 
     def start(self):
@@ -197,9 +197,9 @@ def test_a_late_open_that_fails_is_retried_after_the_same_backoff(replay, portau
     opens = []
 
     def fail_late(_state):
-        portaudio.broken = True
+        portaudio.broken = {"Headset", ""}
         portaudio.release()
-        portaudio.broken = False
+        portaudio.broken = set()
 
     state = replay.run(
         lambda _s: portaudio.hold("open"), STALL, fail_late, BEFORE_RETRY,
@@ -218,3 +218,40 @@ def test_a_stream_that_opens_after_the_daemon_stopped_listening_is_closed(replay
     portaudio.release()
 
     assert (portaudio.opens, portaudio.alive) == (["Headset", "Headset"], [])
+
+
+def mic_events(state) -> list[str]:
+    return [event["kind"] for event in state.events_since(0) if event["kind"].startswith("mic_")]
+
+
+def test_the_warning_about_a_stall_is_withdrawn_when_the_reopened_microphone_is_heard(replay, portaudio, guard):
+    seen = []
+
+    replay.run(STALL, lambda s: seen.append(mic_events(s)), signal(3), lambda s: seen.append(mic_events(s)))
+
+    assert seen == [["mic_error"], ["mic_error", "mic_recovered"]]
+
+
+def test_the_warning_is_withdrawn_once_the_late_microphone_is_heard(replay, portaudio, guard):
+    seen = []
+
+    replay.run(
+        lambda _s: portaudio.hold("open"), STALL, lambda s: seen.append(mic_events(s)),
+        lambda _s: portaudio.release(), signal(3), lambda s: seen.append(mic_events(s)),
+    )
+
+    stalled = ["mic_error", "mic_error"]  # no frames, then no answer from the audio system
+    assert seen == [stalled, [*stalled, "mic_recovered"]]
+
+
+def test_a_stand_in_microphone_does_not_withdraw_the_warning_about_the_pick(replay, portaudio, guard):
+    portaudio.broken = {"Headset"}
+    seen = []
+
+    replay.run(
+        signal(3), lambda s: seen.append((s.active_input_device, mic_events(s))),
+        lambda _s: portaudio.broken.clear(), silence(400),  # past the 10 s retry of the pick
+        lambda s: seen.append((s.active_input_device, mic_events(s))),
+    )
+
+    assert seen == [("", ["mic_error"]), ("Headset", ["mic_error", "mic_recovered"])]

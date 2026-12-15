@@ -183,8 +183,11 @@ function createDaemonState(pollMs: number): SharedDaemonState {
     const fresh = events.filter((e) => e.seq > lastEventSeq);
     if (!fresh.length) return;
     lastEventSeq = fresh[fresh.length - 1].seq;
-    const failures = fresh.filter((e) => e.kind.endsWith("_error"));
-    failures.forEach(appendError);
+    for (const event of fresh) {
+      // The microphone is heard again: its warning is no longer true.
+      if (event.kind === "mic_recovered") errors.value = errors.value.filter((e) => e.kind !== "mic_error");
+      else if (event.kind.endsWith("_error")) appendError(event);
+    }
   }
 
   /* Polling fallback: used until the state stream is open, and again

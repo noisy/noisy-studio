@@ -566,6 +566,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     wanted_device = state.input_device  # the pick we last acted on
     last_pick_retry = time.monotonic()
     stall_streak = 0  # consecutive reopens that never produced a frame
+    mic_failing = False  # a mic_error was reported and the pick has not been heard since
 
     def input_changed() -> None:
         nonlocal last_pick_retry
@@ -581,10 +582,12 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         )
 
     def open_input() -> None:
-        nonlocal wanted_device
+        nonlocal wanted_device, mic_failing
         wanted_device = state.input_device
         answered = mic.open(wanted_device)
         input_changed()
+        if mic.current is None or mic.device != wanted_device:
+            mic_failing = True
         if not answered:
             audio_system_not_responding()
 
@@ -601,7 +604,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
         open_input()
         try:
             def reopen_input(reason: str, kind: str = "mic") -> None:
-                nonlocal last_pick_retry
+                nonlocal last_pick_retry, mic_failing
                 if audio_calls.wedged:
                     # Never touch PortAudio under a call still stuck in it.
                     _log(f"[mic] {reason} — still waiting for the audio system")
@@ -612,6 +615,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                     return  # it came back since the loop last looked
                 _log(f"[mic] {reason} — reopening input stream")
                 state.add_event(kind, f"input reopened: {reason}")
+                mic_failing = mic_failing or kind == "mic_error"
                 capture.reset_input()
                 released = mic.close()
                 # PortAudio enumerates devices ONCE per initialization, so a
@@ -687,6 +691,11 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                 if frame_gap > AUDIO_GAP_REOPEN_SECONDS:
                     reopen_input(f"{frame_gap:.0f}s audio gap (sleep/device change?)")
                     continue
+                if mic_failing and mic.device == state.input_device:
+                    # Audio, not an open stream, is the proof: a stalled one
+                    # opens fine. A stand-in leaves the warning standing.
+                    mic_failing = False
+                    state.add_event("mic_recovered", f"listening on {mic.device or 'system default'} again")
                 capture.feed(frame, now)
         except KeyboardInterrupt:
             _log("noisy-studio-listener: stopping")
