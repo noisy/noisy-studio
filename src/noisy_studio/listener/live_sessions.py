@@ -74,6 +74,14 @@ SESSION_ENDED_NOTE_KEY = "realtime-ended"
 UNVOICED_STATUS = "unheard — real-time ended before voicing it"
 
 
+def _return_unvoiced(state: ListenerState, ref: int) -> None:
+    """An answer its real-time session never voiced goes back to catch-up,
+    which plays it with the daemon's own TTS: render that ahead now. Answers
+    the session does voice never pay for a TTS clip."""
+    state.update_utterance(ref, status=UNVOICED_STATUS, status_code="unheard")
+    speech.render_ahead(state, ref)
+
+
 def send_to_conversation(state: ListenerState, agent: str, text: str) -> int:
     """Deliver text to a conversation as if the user had said it there."""
     utterance_id = state.create_utterance("user", "queued", agent=agent)
@@ -517,7 +525,7 @@ class LiveSessions:
         session = LiveSession(speaker, ConversationBridge(state, agent, provider.name), clock=self._clock,
                               note=lambda message: state.add_event("realtime", message), recorder=recorder,
                               voiced=lambda ref: state.update_utterance(ref, status=speech.LIVE_SESSION_VOICED_STATUS, status_code="played"),
-                              unvoiced=lambda ref: state.update_utterance(ref, status=UNVOICED_STATUS, status_code="unheard"),
+                              unvoiced=lambda ref: _return_unvoiced(state, ref),
                               forgotten=lambda item_id: self._drop_brief(agent, item_id))
         live = _Live(agent, provider, session, speaker, language=_language_hint(state))
         live.persona, live.voice, live.speed = self._persona(agent)

@@ -2,7 +2,8 @@
 
 A message that cannot play now parks as UNHEARD: its conversation is muted
 by hand, Focus is on another one, Mute all agents is on, or a real-time
-session has the speaker. Rendering it then, in the background, means the later replay plays from the audio cache instead of
+session has the speaker or never voiced it. Rendering it then, in the
+background, means the later replay plays from the audio cache instead of
 waiting for TTS.
 
 Only rendering happens here; nothing touches the speaker or the card's

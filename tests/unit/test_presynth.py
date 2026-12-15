@@ -174,6 +174,18 @@ def test_a_subagents_message_is_rendered_in_the_voice_its_replay_uses(state, fak
     assert (fake_tts.rendered, speakers) == (["From the researcher."], [b"audio:From the researcher."])
 
 
+def test_an_answer_its_real_time_session_never_voiced_is_rendered_ahead(state, fake_tts, speakers):
+    from noisy_studio.listener import live_sessions
+
+    card_id = state.create_utterance("claude", speech.LIVE_SESSION_WAITING_STATUS, status_code="holding",
+                                     text="Never voiced.", agent="a2")
+    live_sessions._return_unvoiced(state, card_id)
+    _drain(state)
+
+    assert (fake_tts.rendered, speakers, state.utterances("a2")[0]["status_code"]) == (
+        ["Never voiced."], [], "unheard")
+
+
 def test_rendering_ahead_leaves_the_card_unheard_and_records_its_cost(state, fake_tts, speakers):
     state.set_voice_muted(True)
 

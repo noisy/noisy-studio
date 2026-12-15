@@ -518,8 +518,10 @@ def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_retu
     state.speech.cache = audio_cache.AudioCache(directory=None)
     request.addfinalizer(state.shutdown_speech)
     monkeypatch.setattr(speech, "_tts_streaming", lambda _state, _provider: False)
+    rendered = []
 
     async def fake_synthesize(text, voice, language, speed):
+        rendered.append(text)
         return tts.SynthesizedAudio(b"mp3", "audio/mpeg", 0.0)
 
     monkeypatch.setattr(speech.tts, "synthesize", fake_synthesize)
@@ -535,10 +537,13 @@ def test_an_answer_relayed_through_speech_waits_then_settles_when_voiced_or_retu
     session.on_event(ReplyStarted("answer-1"))
     session.on_event(ReplyDone("answer-1"))
     manager.stop("mri")  # the second never was
+    assert state.speech.ahead.drain(5)
 
-    assert (waiting, [u["status"] for u in state.utterances("mri")]) == (
+    # Only the answer back in catch-up gets the daemon's own TTS, ahead.
+    assert (waiting, [u["status"] for u in state.utterances("mri")], rendered) == (
         ["queued — waiting for real-time"] * 2,
-        ["played — voiced by real-time", UNVOICED_STATUS])
+        ["played — voiced by real-time", UNVOICED_STATUS],
+        ["Druga."])
 
 
 
