@@ -1,0 +1,140 @@
+import { computed, inject, shallowReactive, ref, type InjectionKey, type Ref } from "vue";
+import type { DaemonStatus } from "../types";
+
+type Intent = {
+  label: string;
+  policy: "queue" | "refuse";
+  key: string;
+  send: () => Promise<unknown>;
+  preview?: (snapshot: DaemonStatus) => Partial<DaemonStatus>;
+  // Commands without a durable snapshot field (e.g. queueing speech) have
+  // only the command acknowledgement. Never infer playback from acceptance.
+  confirms?: (snapshot: DaemonStatus) => boolean;
+  timeout?: number;
+  kind?: string;
+  failure?: (reason: unknown) => string;
+};
+type Entry = { intent: Intent; finish: (ok: boolean) => void; check?: () => void; cancelWait?: () => void };
+const CONFIRM_MS = 3000;
+const OFFLINE = "Voice service offline. Reconnect and try again.";
+const TIMEOUT = "No confirmation from the voice service. Check the current state and retry.";
+
+export function createIntents(
+  replica: Ref<DaemonStatus | null>,
+  offline: Ref<boolean>,
+  report: (kind: string, detail: string) => void,
+  reconcile: () => void,
+) {
+  const pending = shallowReactive(new Map<string, Entry>());
+  const sending = new Set<string>();
+  const failure = ref("");
+  const labels = computed(() => [...new Set([...pending.values()].map(e => e.intent.label))]);
+  const status = computed(() => {
+    let shown = replica.value;
+    if (shown) for (const { intent } of pending.values()) {
+      if (intent.preview) shown = { ...shown, ...intent.preview(shown) };
+    }
+    return shown;
+  });
+
+  function fail(intent: Intent, reason: unknown) {
+    const storage = reason instanceof Error && "status" in reason && reason.status === 503 && intent.kind === "preference_error";
+    const detail = typeof reason === "string" ? reason : intent.failure?.(reason)
+      ?? (reason instanceof Error ? reason.message : "The voice service refused the request.");
+    failure.value = `${intent.label} · ${detail}`;
+    report(storage ? "settings_error" : intent.kind ?? "command_error", failure.value);
+  }
+
+  // At most one POST per setting in flight. A newer preview immediately
+  // replaces the old one, including during an offline interval.
+  function run(intent: Intent): Promise<boolean> {
+    const { key } = intent;
+    failure.value = "";
+    if (offline.value && intent.policy === "refuse") {
+      fail(intent, OFFLINE);
+      return Promise.resolve(false);
+    }
+    if (pending.has(key) && intent.policy === "refuse") {
+      fail(intent, "Already pending.");
+      return Promise.resolve(false);
+    }
+    const previous = pending.get(key);
+    previous?.cancelWait?.();
+    previous?.finish(false);
+    return new Promise(resolve => {
+      pending.set(key, { intent, finish: resolve });
+      dispatch(key);
+    });
+  }
+
+  function dispatch(key: string) {
+    const entry = pending.get(key);
+    if (!entry || entry.check || sending.has(key) || offline.value) return;
+    const { intent } = entry;
+    sending.add(key);
+    const before = replica.value;
+    let done = false;
+    const timer = setTimeout(() => settle(TIMEOUT), intent.timeout ?? CONFIRM_MS);
+    function settle(error?: unknown) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      sending.delete(key);
+      if (pending.get(key) !== entry) {
+        dispatch(key);
+        return;
+      }
+      pending.delete(key);
+      if (error !== undefined) fail(intent, error);
+      entry!.finish(error === undefined);
+    }
+    async function send() {
+      try {
+        await intent.send();
+        if (done) return;
+        if (!intent.confirms || pending.get(key) !== entry) return settle();
+        sending.delete(key);
+        entry!.cancelWait = () => clearTimeout(timer);
+        entry!.check = () => {
+          const snapshot = replica.value;
+          if (snapshot && snapshot !== before && intent.confirms!(snapshot)) settle();
+        };
+        entry!.check();
+        if (!done) reconcile(); // unchanged value on a quiet stream
+      } catch (reason) {
+        settle(reason ?? "The request failed.");
+      }
+    }
+    void send();
+  }
+
+  function applied() {
+    for (const [key, entry] of [...pending]) {
+      if (entry.check) entry.check();
+      else dispatch(key);
+    }
+  }
+
+  // Inline forms already render their own busy state and specific errors.
+  // Give them the same offline and timeout handling while preserving results.
+  async function request<T>(label: string, send: () => Promise<T>, timeout = 30000): Promise<T> {
+    let value!: T;
+    let cause: unknown;
+    const ok = await run({ key: label, label, policy: "refuse", timeout,
+      send: async () => { value = await send(); },
+      failure: reason => { cause = reason; return "Request failed. Check the details and retry."; },
+    });
+    if (!ok) throw cause ?? new Error(failure.value);
+    return value;
+  }
+
+  return { status, labels, failure, run, applied, request };
+}
+
+export type Intents = ReturnType<typeof createIntents>;
+export const intentKey: InjectionKey<Intents> = Symbol("dashboard intents");
+export function useIntentRequest() {
+  const intents = inject(intentKey, null);
+  // Components also run alone in Storybook without an App or a state stream.
+  return intents?.request ?? (<T>(_label: string, send: () => Promise<T>) => send());
+}
