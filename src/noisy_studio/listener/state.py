@@ -262,6 +262,9 @@ class ListenerState:
         # Global hotkeys (#104): {action: chord text}. The legacy ptt_*_key
         # views below read hold / toggle / scratch out of this map.
         self._hotkeys: dict[str, str] = {}
+        # Actions whose saved shortcut could not be read at boot (#202): off,
+        # and shown beside their field until the user picks a key again.
+        self.unreadable_hotkeys: dict[str, dict[str, str]] = {}
         # Scratch-my-words (#30 follow-up): set by the cancel hotkey or the
         # /abort-recording endpoint, consumed by the audio loop. It holds
         # who asked, for the log; "" = no request (#208).

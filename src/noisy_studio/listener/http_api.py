@@ -417,6 +417,8 @@ def _hotkeys_snapshot(state: ListenerState) -> dict:
         }
     )
     base["stored"] = state.hotkeys  # every chord the user set, armed or not
+    # A saved shortcut that could not be read is off; say so beside its field.
+    base["problems"] = {**state.unreadable_hotkeys, **base["problems"]}
     return base
 
 
