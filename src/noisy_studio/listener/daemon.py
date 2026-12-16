@@ -225,6 +225,13 @@ def _archive_utterance_audio(utterance_id: int, wav_bytes: bytes) -> None:
         pass  # archiving is best-effort; transcription must not suffer
 
 
+def _mic_error(state: ListenerState, warning: str, detail: str = "", *, about: str = "microphone") -> None:
+    """Warn once per outage. While the Mac sleeps every retry fails, all
+    night: the log keeps each attempt, the warnings trail keeps the fact."""
+    if state.attention.is_news(about, warning):
+        state.add_event("mic_error", detail or warning)
+
+
 def _open_input_stream(state, config, on_audio, wanted: str) -> OpenedInput:
     """Open the wanted microphone or its stand-in. This runs on a guard's
     worker thread, maybe after the capture loop stopped waiting for it, so it
@@ -282,10 +289,11 @@ def _open_selected_input_stream(
         if not selected:
             _log(f"[mic] no native microphone available after {seconds:.1f} s ({error}) — will retry")
             state.attention.open("microphone", "no_microphone")
-            state.add_event("mic_error", "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
+            _mic_error(state, "No native microphone is available. Connect a microphone or check system permissions; Noisy Studio will retry.")
             return None, ""
         _log(f"[mic] cannot open '{selected}' after {seconds:.1f} s: {error} — using system default for now, will retry")
-        state.add_event("mic_error", f"cannot open the selected microphone '{selected}' — system default for now, retrying")
+        _mic_error(state, f"cannot open the selected microphone '{selected}' — system default for now, retrying",
+                   about="preferred microphone")
         stream, opened = _open_selected_input_stream(state, config, on_audio, wanted="")
         return stream, opened
     _log(f"[mic] listening on {selected or 'system default'} — opened after {time.monotonic() - started:.1f} s")
@@ -584,8 +592,8 @@ def _run(state: ListenerState, config: VadConfig) -> None:
 
     def audio_system_not_responding() -> None:
         state.attention.open("microphone", "microphone_stuck")
-        state.add_event(
-            "mic_error",
+        _mic_error(
+            state,
             "The audio system is not responding; Noisy Studio keeps retrying. "
             "Restart the app if the microphone does not come back.",
         )
@@ -621,7 +629,10 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                 if adopt_late_input():
                     return  # it came back since the loop last looked
                 _log(f"[mic] {reason} — reopening input stream")
-                state.add_event(kind, f"input reopened: {reason}")
+                if kind == "mic_error":
+                    _mic_error(state, reason.split(",")[0], f"input reopened: {reason}")  # without ", attempt 3"
+                else:
+                    state.add_event(kind, f"input reopened: {reason}")
                 capture.reset_input()
                 released = mic.close()
                 # PortAudio enumerates devices ONCE per initialization, so a
@@ -687,6 +698,8 @@ def _run(state: ListenerState, config: VadConfig) -> None:
                 stall_streak = 0
                 retry_now = False
                 state.attention.resolve("microphone")  # it delivers sound
+                if mic.device == state.input_device:
+                    state.attention.resolve("preferred microphone")
                 now = time.monotonic()
                 if state.input_device != wanted_device:
                     reopen_input("microphone switched")

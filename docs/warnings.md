@@ -77,7 +77,7 @@ footer speaks up too.
 
 | Kind | What happened | In the footer |
 |---|---|---|
-| `mic_error` | The microphone could not be opened, or went silent | When there is none, or it stays silent. Not while the system's default stands in for yours |
+| `mic_error` | The microphone could not be opened, or went silent. Once per outage, not per retry: while the Mac sleeps every retry fails | When there is none, or it stays silent. Not while the system's default stands in for yours |
 | `stt_error`, `speak_error` | Recognition or speech failed | When the key was refused. Otherwise the message's card shows it |
 | `history_save_error` | History could not be saved | Yes |
 | `settings_error` | Settings could not be saved, or a saved one was damaged | When saving fails, or a shortcut is off |

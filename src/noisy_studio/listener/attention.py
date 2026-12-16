@@ -29,6 +29,7 @@ class Attention:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._open: dict[str, str] = {}  # what it is about -> code
+        self._told: dict[str, set[str]] = {}  # what it is about -> what was warned of since it last worked
 
     def open(self, about: str, code: str) -> None:
         with self._lock:
@@ -37,6 +38,17 @@ class Attention:
     def resolve(self, about: str) -> None:
         with self._lock:
             self._open.pop(about, None)
+            self._told.pop(about, None)
+
+    def is_news(self, about: str, warning: str) -> bool:
+        """True the first time this is said since `about` last worked. What is
+        retried for hours is one warning, not one per attempt."""
+        with self._lock:
+            told = self._told.setdefault(about, set())
+            if warning in told:
+                return False
+            told.add(warning)
+            return True
 
     def is_open(self, about: str) -> bool:
         with self._lock:

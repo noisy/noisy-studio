@@ -288,3 +288,30 @@ def test_waking_while_an_open_still_hangs_retries_as_soon_as_it_lets_go(replay, 
     )
 
     assert opens == [3, 4]
+
+
+def test_an_outage_is_one_warning_of_each_kind_however_long_it_lasts(replay, portaudio, guard):
+    portaudio.broken = {"Headset", ""}
+    counts = []
+
+    def count(state):
+        counts.append(sorted(event["detail"].split(" ")[0] for event in state.events_since(0) if event["kind"] == "mic_error"))
+
+    replay.run(
+        NoFrames(12), count, NoFrames(600), count,  # ten more minutes of failing retries
+        lambda _s: portaudio.broken.clear(), NoFrames(70), signal(5),
+        lambda _s: portaudio.broken.update({"Headset", ""}), NoFrames(60), count,
+    )
+
+    once = ["No", "cannot", "input"]
+    assert counts[:2] == [once, once]
+    assert len(counts[2]) > len(once)  # it worked in between, so a new outage is news again
+
+
+def test_a_missing_headset_is_one_warning_while_the_stand_in_works(replay, portaudio, guard):
+    portaudio.broken = {"Headset"}
+    seen = []
+
+    replay.run(silence(1200), lambda s: seen.append([e["kind"] for e in s.events_since(0) if e["kind"] == "mic_error"]))
+
+    assert (seen, portaudio.opens.count("Headset") > 2) == ([["mic_error"]], True)  # it keeps trying, it doesn't keep telling
