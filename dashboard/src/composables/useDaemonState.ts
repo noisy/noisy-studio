@@ -45,7 +45,7 @@ export interface DaemonState {
   restoreAgent: (name: string) => void;
   snoozeAgent: (name: string, until: number) => void;
   reorderAgents: (order: string[]) => void;
-  pinAgent: (name: string) => void;
+  pinAgent: (name: string, before?: string | null) => void;
   unpinAgent: (name: string) => void;
 }
 

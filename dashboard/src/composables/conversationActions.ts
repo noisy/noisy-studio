@@ -1,5 +1,5 @@
 import * as api from "../api/client";
-import { previewPin } from "../pinned";
+import { changedPins, previewPin } from "../pinned";
 import type { Intents } from "./useIntents";
 
 export function conversationActions(intents: Intents) {
@@ -60,12 +60,13 @@ export function conversationActions(intents: Intents) {
   // Pin or unpin: idempotent, so it queues while the voice service is away.
   // The preview shows it at once; a snapshot confirms it; a refusal (a
   // conversation muted by hand) is reported like any failed command.
-  function setPinned(name: string, pinned: boolean) {
+  function setPinned(name: string, pinned: boolean, before?: string | null) {
     return intents.run({
       key: `pin:${name}`, label: pinned ? "Pin conversation" : "Unpin conversation", policy: "queue",
-      send: () => api.setAgentPinned(name, pinned),
-      preview: s => previewPin(s, name, pinned),
-      confirms: s => !!s.pinned_agents?.includes(name) === pinned,
+      send: () => api.setAgentPinned(name, pinned, before),
+      preview: s => previewPin(s, name, pinned, before),
+      confirms: s => !!s.pinned_agents?.includes(name) === pinned
+        && (before === undefined || changedPins(s.pinned_agents ?? [], name, pinned, before).every((kept, i) => kept === s.pinned_agents?.[i])),
       failure: reason => {
         const code = (reason as { status?: number })?.status;
         if (code === 409) return "A muted conversation cannot be pinned. Unmute it first.";
@@ -75,5 +76,5 @@ export function conversationActions(intents: Intents) {
     });
   }
 
-  return { reorderAgents, pinAgent: (name: string) => setPinned(name, true), unpinAgent: (name: string) => setPinned(name, false), dismissAgent: (name: string) => settle(name), snoozeAgent: settle, restoreAgent, setTalkKey };
+  return { reorderAgents, pinAgent: (name: string, before?: string | null) => setPinned(name, true, before), unpinAgent: (name: string) => setPinned(name, false), dismissAgent: (name: string) => settle(name), snoozeAgent: settle, restoreAgent, setTalkKey };
 }

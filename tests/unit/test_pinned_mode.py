@@ -144,6 +144,26 @@ def test_pinning_over_http_is_idempotent_saved_and_shown_in_the_status(state, po
         (200, {"pinned_agents": ["b", "c"]}), ["b", "c"], ["b", "c"])
 
 
+def test_pins_are_put_in_order_one_move_at_a_time(state, post, tmp_path):
+    for name in ("b", "c", "d"):
+        post("/pin-agent", {"agent": name})
+
+    orders = [post("/pin-agent", body)[1]["pinned_agents"] for body in (
+        {"agent": "d", "before": "b"},   # to the front
+        {"agent": "d", "before": "b"},   # the same move twice changes nothing
+        {"agent": "d", "before": None},  # to the end
+        {"agent": "a", "before": "c"},   # a new pin straight into its place
+        {"agent": "b"},                  # pinning again without a place keeps it
+        {"agent": "b", "before": "gone"},  # unpinned meanwhile: last, not lost
+        {"agent": "c", "before": "c"},   # in front of itself is no place: last
+    )]
+
+    assert orders == [["d", "b", "c"], ["d", "b", "c"], ["b", "c", "d"], ["b", "a", "c", "d"], ["b", "a", "c", "d"],
+                      ["a", "c", "d", "b"], ["a", "d", "b", "c"]]
+    assert json.loads((tmp_path / "settings.json").read_text())["pinned_agents"] == orders[-1]
+    assert post("/pin-agent", {"agent": "b", "before": 3})[0] == 400
+
+
 def test_unpinning_over_http_takes_the_pin_off_even_twice(state, post):
     post("/pin-agent", {"agent": "b"})
 

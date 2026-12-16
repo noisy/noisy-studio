@@ -3,6 +3,7 @@ import { foldedProjectSummary, groupAgents, moveProject, moveWithinProject, rows
 import type { ListeningMode, SettledAgent, SettledAgents, WaitingForUser } from "../types";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { agentIndicator, agentState, agentStatus, askNote, focusNote, type AgentState } from "../agentState";
+import { pinDropPlace } from "../pinned";
 import { waitLine } from "../waitingForUser";
 import { conversationLabel } from "../conversationLabel";
 import { chordLabel, projectHue, waitLabel } from "./tabDetails";
@@ -118,7 +119,7 @@ const emit = defineEmits<{
   restore: [name: string]; // bring a Settled one back to its project (/restore-agent)
   snooze: [name: string, until: number]; // settle it until `until` (epoch s), then it comes back
   reorder: [names: string[]];
-  pin: [name: string]; // hear it in Pinned mode (/pin-agent); kept in every mode
+  pin: [name: string, before?: string | null]; // hear it in Pinned mode (/pin-agent), in front of `before` (null: last); kept in every mode
   unpin: [name: string];
 }>();
 
@@ -229,6 +230,11 @@ const items = computed<Item[]>(() => {
         ]
       : []),
   ];
+});
+const isPinnedItem = (item: Item) => item.kind === "pinned" || item.kind === "pin-hint" || (item.kind === "tab" && item.tab.pinnedRow);
+const sections = computed(() => {
+  const lit = items.value.filter(isPinnedItem);
+  return [...(lit.length ? [{ lit: true, items: lit }] : []), { lit: false, items: items.value.filter((item) => !isPinnedItem(item)) }];
 });
 // Settled and Pinned rows sit outside their project, so their second line
 // names it (a Pinned row also wears the project's badge).
@@ -360,15 +366,26 @@ function togglePin(tab: Tab) {
   if (tab.pinned) emit("unpin", tab.name);
   else emit("pin", tab.name);
 }
-// Drag (Pinned mode): a row dropped on the Pinned section is pinned; a
-// pinned row dropped anywhere on the projects is unpinned.
+// Drag (Pinned mode): a row dropped on the Pinned section is pinned, on a
+// pinned row it takes that place - so pinned rows are put in order the way the
+// rows of a project are; a pinned row dropped anywhere on the projects is
+// unpinned.
 const pinDrop = ref(false);
-function onPinDrop() {
+function onPinDrop(target?: string) {
   const name = dragging.value;
   dragging.value = null;
   pinDrop.value = false;
   // A hand-muted row is not pinned by a drop either (its Pin says why).
-  if (name && !props.pinned.includes(name) && !props.muted.includes(name)) emit("pin", name);
+  if (!name || name === target || (props.muted.includes(name) && !props.pinned.includes(name))) return;
+  if (target) emit("pin", name, pinDropPlace(pinnedRows.value, name, target));
+  else if (!props.pinned.includes(name)) emit("pin", name);
+}
+function onPinDragOver(event: DragEvent) {
+  event.preventDefault();
+  pinDrop.value = !!dragging.value && !props.pinned.includes(dragging.value); // putting in order changes nothing about the section
+}
+function onPinDragLeave(event: DragEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) pinDrop.value = false;
 }
 function unpinDragged(): boolean {
   const name = dragging.value;
@@ -386,7 +403,7 @@ function onProjectDrop(target: string | null) {
   if (order) emit("reorder", order);
 }
 function onDrop(target: Tab) {
-  if (target.pinnedRow) return onPinDrop();
+  if (target.pinnedRow) return onPinDrop(target.name);
   // Settled is not a project: a drop there changes nothing, pinned or not.
   if (target.settled) { dragging.value = null; return; }
   if (unpinDragged()) return;
@@ -440,7 +457,13 @@ const capture = useKeyCapture((name, result) => {
 
 <template>
   <nav v-if="tabCount" ref="navEl" class="tabs" :class="{ 'pin-icon-only': navWidth < PIN_WORD_FROM_PX }" aria-label="Conversations" :style="gridVars">
-    <template v-for="item in items" :key="item.key">
+    <!-- Two parts: the lit Pinned section (Pinned mode), then everything else,
+         which adds no box of its own. The whole Pinned section is a drop target. -->
+    <div
+      v-for="section in sections" :key="section.lit ? 'pinned' : 'rest'" :class="section.lit ? ['pin-section', { drop: pinDrop }] : 'rest'"
+      @dragover="section.lit && onPinDragOver($event)" @dragleave="section.lit && onPinDragLeave($event)" @drop="section.lit && ($event.preventDefault(), onPinDrop())"
+    >
+    <template v-for="item in section.items" :key="item.key">
       <!-- A project heading: badge, name + fold chevron, and how many
            messages wait for you there (amber, in the meta column). Click it
            to fold the project; folded, the count moves beside the name and
@@ -450,17 +473,13 @@ const capture = useKeyCapture((name, result) => {
       <!-- Pinned mode: the conversations you hear wherever the mic is, in
            pin order, above the projects. Drop a row here to pin it. -->
       <div
-        v-if="item.kind === 'pinned'" class="head pin-head" :class="{ drop: pinDrop }"
-        title="Pinned: you hear these, and the conversation the mic is on"
-        @dragover.prevent="pinDrop = !!dragging" @dragleave="pinDrop = false" @drop.prevent="onPinDrop"
+        v-if="item.kind === 'pinned'" class="head pin-head"
+        title="Pinned: you hear these, and the conversation the mic is on. Drag the rows to put them in order"
       >
         <span class="lead"><svg class="pin-glyph" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 1.6h3.6l-.5 3.1 1.8 1.9H2.9l1.8-1.9zM6 6.6v3.8" /></svg></span>
         <span class="project-name clip">Pinned</span>
       </div>
-      <p
-        v-else-if="item.kind === 'pin-hint'" class="pin-hint" :class="{ drop: pinDrop }"
-        @dragover.prevent="pinDrop = !!dragging" @dragleave="pinDrop = false" @drop.prevent="onPinDrop"
-      >Nobody pinned. Drag a conversation here, or use Pin on its row.</p>
+      <p v-else-if="item.kind === 'pin-hint'" class="pin-hint">Nobody pinned. Drag a conversation here, or use Pin on its row.</p>
       <div
         v-else-if="item.kind === 'project'" class="head project-head" :class="{ unknown: !item.project, dragging: draggingProject?.project === item.project, folded: item.folded }"
         role="button" tabindex="0" :aria-expanded="!item.folded" draggable="true"
@@ -597,6 +616,7 @@ const capture = useKeyCapture((name, result) => {
         </span>
       </button>
     </template>
+    </div>
     <!-- "hover" style: every repository the thread entered, one per line. -->
     <div v-if="repoCard && cardRepos.length" class="repo-card" role="tooltip" :style="{ left: repoCard.x + 'px', top: repoCard.y + 'px' }">
       <p class="repo-card-status">{{ cardStatus }}</p>
@@ -649,13 +669,18 @@ const capture = useKeyCapture((name, result) => {
 .section { border:0; border-top:1px solid var(--line); border-radius:0; background:none; text-align:left; cursor:pointer; height:calc(var(--head) + 4px); padding-top:4px; }
 .section b { font-weight:600; color:var(--faint); }
 .section:hover { color:var(--ink); }
-/* Pinned: the section you hear wherever the mic is. Cyan, a picked mode. */
+/* Pinned: the section you hear wherever the mic is. Cyan, a picked mode: a
+   lit band, so it reads as one thing apart from the projects. */
+.rest { display:contents; }
+.pin-section + .rest > .head:first-child { margin-top:var(--groupGap); }
+.pin-section {
+  display:flex; flex-direction:column; gap:2px; margin:0 -1px; padding:0 0 2px; border-radius:8px; /* the rows stay on the list's grid */
+  border:1px solid color-mix(in srgb, var(--cyan) 45%, transparent); background:color-mix(in srgb, var(--cyan) 6%, transparent);
+}
+.pin-section.drop { border-color:var(--cyan); background:color-mix(in srgb, var(--cyan) 14%, transparent); }
 .pin-head { color:var(--ink); }
 .pin-glyph { width:12px; height:12px; fill:none; stroke:var(--cyan); stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
-.pin-head.drop, .pin-hint.drop { color:var(--cyan); }
-.pin-head.drop { box-shadow:inset 0 -1px 0 var(--cyan); }
 .pin-hint { margin:0; padding:4px var(--padX) 4px calc(var(--padX) + var(--lead) + var(--gap)); font:11px/16px var(--sans); color:var(--muted); border-radius:6px; }
-.pin-hint.drop { background:var(--row-hover); }
 .row-badge { flex:none; width:12px; height:12px; border-radius:3px; font:700 8px/12px var(--sans); text-align:center; color:#fff; background:hsl(var(--hue, 0) 45% 42%); }
 .chev { font-size:10px; transition:transform .12s; }
 .chev.open { transform:rotate(90deg); }

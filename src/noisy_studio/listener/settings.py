@@ -7,6 +7,7 @@ import threading
 
 from noisy_studio.config_dir import CONFIG_DIR_ENV_VAR, belongs_to_installed_app
 from noisy_studio.listener import tuning
+from noisy_studio.listener.pinned import KEEP_PLACE, set_pinned
 from noisy_studio.listener.state import LISTENING_MODES, ListenerState
 
 _WRITE_LOCK = threading.Lock()
@@ -125,15 +126,13 @@ def update_mode(state: ListenerState, path: Path, field: str, mode: object) -> d
     return {field: mode}
 
 
-def update_pinned(state: ListenerState, path: Path, name: str, pinned: bool) -> list[str]:
+def update_pinned(state: ListenerState, path: Path, name: str, pinned: bool, before: object = KEEP_PLACE) -> list[str]:
     """Unpinning can cut an audible clip. Only apply after the write succeeds.
     The write lock covers read, save and apply, so concurrent pins neither
     lose one another nor leave the file behind memory."""
-    from noisy_studio.listener.pinned import set_pinned
-
     with _WRITE_LOCK:
-        _store(path, {**_snapshot(state), "pinned_agents": state.pins.changed(name, pinned)})
-        return set_pinned(state, name, pinned)
+        _store(path, {**_snapshot(state), "pinned_agents": state.pins.changed(name, pinned, before)})
+        return set_pinned(state, name, pinned, before)
 
 
 def update(state: ListenerState, path: Path, body: dict) -> dict:

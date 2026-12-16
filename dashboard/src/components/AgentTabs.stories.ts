@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
+import { changedPins } from "../pinned";
 import { h, ref } from "vue";
 import AgentTabs from "./AgentTabs.vue";
 import HudPanel from "./HudPanel.vue";
@@ -371,7 +372,7 @@ const pinnedList = (start: { pinned?: string[]; active?: string; width?: number;
         silenced: listed.filter((id) => !heard.includes(id)),
       };
     };
-    const onPin = (id: string) => { if (!muted.includes(id)) pinned.value = [...pinned.value, id]; };
+    const onPin = (id: string, before?: string | null) => { if (!muted.includes(id)) pinned.value = changedPins(pinned.value, id, true, before); };
     const onUnpin = (id: string) => { pinned.value = pinned.value.filter((kept) => kept !== id); };
     return { args, onPin, onUnpin, active, width: start.width ?? 268 };
   },
@@ -413,6 +414,18 @@ export const PinnedDropRules: StoryObj<typeof AgentTabs> = {
     await drag("QA docs", canvasElement.querySelector<HTMLElement>(".pin-head")!);
     await drag("mobile TestFlight", canvasElement.querySelector<HTMLElement>(".pin-head")!);
     await drag("Bucky", row("website CTA"));
+  },
+};
+
+/** Pinned rows in an order of your own: three pinned, then the last one is
+ *  dragged onto the first and takes its place. Try it by hand too. */
+export const PinnedReordered: StoryObj<typeof AgentTabs> = {
+  render: () => pinnedList({ pinned: ["bucky", "release", "qa"] }),
+  play: async ({ canvasElement }) => {
+    const row = (label: string) => [...canvasElement.querySelectorAll<HTMLElement>("button.tab")].find((el) => el.textContent?.includes(label))!;
+    for (let i = 0; i < 50 && !canvasElement.querySelector(".pin-head"); i++) await new Promise((resolve) => setTimeout(resolve, 30));
+    row("QA docs").dispatchEvent(new Event("dragstart", { bubbles: true }));
+    row("Bucky").dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
   },
 };
 

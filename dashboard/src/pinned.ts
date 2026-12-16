@@ -61,11 +61,31 @@ export function pinFace(status: DaemonStatus | null, name: string) {
   return { name, label, initials, project: status?.agents_meta?.[name]?.project ?? null };
 }
 
+/** The pins after `name` is pinned, moved or unpinned (the daemon's own rule,
+ *  listener/pinned.py): in front of `before`, last for null; left out, a new
+ *  pin goes last and an old one keeps its place. */
+export function changedPins(pins: string[], name: string, pinned: boolean, before?: string | null): string[] {
+  const others = pins.filter((kept) => kept !== name);
+  if (!pinned) return others;
+  if (before === undefined && pins.includes(name)) return [...pins];
+  const at = before ? others.indexOf(before) : -1;
+  return at === -1 ? [...others, name] : [...others.slice(0, at), name, ...others.slice(at)];
+}
+
+/** Where a row dropped on `target` lands, as the pin it goes in front of
+ *  (null: last). The same feel as inside a project: a pinned row takes the
+ *  target's place, so going down it lands after it; a new one lands in front. */
+export function pinDropPlace(rows: string[], name: string, target: string): string | null {
+  const from = rows.indexOf(name), to = rows.indexOf(target);
+  if (from === -1 || from > to) return target;
+  return rows[to + 1] ?? null;
+}
+
 /** The snapshot as it will read once the daemon takes a pin or unpin: the
  *  list, and in Pinned mode who is silenced (a pinned one is heard; an
  *  unpinned one waits unless the mic is on it). */
-export function previewPin(status: DaemonStatus, name: string, pinned: boolean): Partial<DaemonStatus> {
-  const pinned_agents = [...(status.pinned_agents ?? []).filter((kept) => kept !== name), ...(pinned ? [name] : [])];
+export function previewPin(status: DaemonStatus, name: string, pinned: boolean, before?: string | null): Partial<DaemonStatus> {
+  const pinned_agents = changedPins(status.pinned_agents ?? [], name, pinned, before);
   if (status.listening_mode !== "pinned" || status.muted_agents?.includes(name)) return { pinned_agents };
   const silenced = (status.silenced_agents ?? []).filter((kept) => kept !== name);
   return { pinned_agents, silenced_agents: pinned || name === status.active_agent ? silenced : [...silenced, name].sort() };

@@ -164,8 +164,8 @@ export function setAgentMuted(agent: string, muted: boolean): Promise<void> {
 }
 
 /** Pin a conversation: heard in Pinned mode, beside the mic's. Idempotent. */
-export function setAgentPinned(agent: string, pinned: boolean): Promise<void> {
-  return post("/pin-agent", { agent, pinned });
+export function setAgentPinned(agent: string, pinned: boolean, before?: string | null): Promise<void> {
+  return post("/pin-agent", before === undefined ? { agent, pinned } : { agent, pinned, before });
 }
 
 /** Focus: hear only the conversation you talk to. Pinned: the pinned ones

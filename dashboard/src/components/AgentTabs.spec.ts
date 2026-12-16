@@ -804,7 +804,35 @@ describe("AgentTabs", () => {
       await row(w, "Alpha").trigger("dragstart");
       await row(w, "Beta").trigger("drop"); // onto a pinned row: the section too
 
-      expect([w.emitted("pin"), w.emitted("reorder")]).toEqual([[["w1"], ["a1"]], undefined]);
+      // On the heading: at the end. On a pinned row: in front of it.
+      expect([w.emitted("pin"), w.emitted("reorder")]).toEqual([[["w1"], ["a1", "a2"]], undefined]);
+    });
+
+    it("puts pinned rows in order by dragging one onto another, down as well as up", async () => {
+      const w = pinned({ pinned: ["a2", "w1", "a1"] }); // Beta, Website, Alpha
+      for (const [from, onto] of [["Alpha", "Beta"], ["Beta", "Website"], ["Beta", "Alpha"], ["Beta", "Beta"]]) {
+        await row(w, from!).trigger("dragstart");
+        await row(w, onto!).trigger("drop");
+      }
+
+      // The dragged row takes the target's place: up in front of it, down after it; on itself nothing happens.
+      expect([w.emitted("pin"), w.emitted("unpin"), w.emitted("reorder")])
+        .toEqual([[["a1", "a2"], ["a2", "a1"], ["a2", null]], undefined, undefined]);
+    });
+
+    it("sets the pinned rows apart in a section of their own, which lights up for a row that would be pinned", async () => {
+      const w = pinned();
+      const section = w.get(".pin-section");
+      expect([section.findAll("button.tab").length, section.find(".project-head").exists(), w.findAll(".pin-section ~ .rest button.tab").length]).toEqual([1, false, 3]);
+      const lit = [];
+      for (const name of ["Website", "Beta"]) { // a new one; a pinned one only changes the order
+        await row(w, name).trigger("dragstart");
+        await section.trigger("dragover");
+        lit.push(section.classes("drop"));
+        await section.trigger("dragleave");
+      }
+      expect([lit, section.classes("drop")]).toEqual([[true, false], false]);
+      expect(pinned({ listening: "focus" }).find(".pin-section").exists()).toBe(false);
     });
 
     it("does not pin a hand-muted row dropped on the section", async () => {

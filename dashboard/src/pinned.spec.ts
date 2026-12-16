@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heardViaMicOnly, pinBadges, pinCandidates, pinFace, pinnedAgents, previewPin } from "./pinned";
+import { changedPins, heardViaMicOnly, pinBadges, pinDropPlace, pinCandidates, pinFace, pinnedAgents, previewPin } from "./pinned";
 import type { DaemonStatus } from "./types";
 
 const status = (patch: Partial<DaemonStatus>) => ({
@@ -70,4 +70,16 @@ describe("pinned", () => {
       { pinned_agents: ["b", "c"] },
     ]);
   });
+});
+
+// The same moves as tests/unit/test_pinned_mode.py: the preview must show what the daemon will say.
+it("puts pins in order by the daemon's own rule", () => {
+  const moves: [string, string | null | undefined][] = [["d", "b"], ["d", null], ["a", "c"], ["b", undefined], ["b", "gone"], ["c", "c"]];
+  let pins = ["b", "c", "d"];
+  expect(moves.map(([name, before]) => (pins = changedPins(pins, name, true, before)).join(""))).toEqual(["dbc", "bcd", "bacd", "bacd", "acdb", "adbc"]);
+});
+
+it("drops a row in the target's place", () => {
+  const rows = ["a", "b", "c"];
+  expect([pinDropPlace(rows, "c", "a"), pinDropPlace(rows, "a", "b"), pinDropPlace(rows, "a", "c"), pinDropPlace(rows, "new", "b")]).toEqual(["a", "c", null, "b"]);
 });

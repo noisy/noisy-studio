@@ -124,8 +124,10 @@ agents hear each other.
   so nothing overlaps at any width; under 1000 px the tagline goes, so a
   header with nothing pinned stays on one row down to about 940 px, as
   before Pinned.
-- **List:** in Pinned mode a "Pinned" section sits above the projects, in
-  pin order; its rows leave their project and name it on the second line
+- **List:** in Pinned mode a "Pinned" section sits above the projects, a lit
+  cyan band of its own (6% fill, 45% border; brighter while a row that would
+  be pinned hovers over it). New pins go last; dragging a row onto a pinned
+  one gives it that place (`before` in `POST /pin-agent`). Its rows leave their project and name it on the second line
   (project badge + "project · branch"). A project whose every row is pinned
   shows no heading. Pinned rows and the mic's row wear the lit cyan speaker
   (the Focus mark); the rest stay plain with their amber count. Nobody
