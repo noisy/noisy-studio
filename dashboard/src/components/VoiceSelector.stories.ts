@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3";
+import { FAVOURITE_VOICES_KEY } from "../composables/useFavouriteVoices";
 import VoiceSelector from "./VoiceSelector.vue";
 
 const meta: Meta<typeof VoiceSelector> = {
@@ -25,3 +26,16 @@ export const LongLabel: StoryObj<typeof VoiceSelector> = {
   args: { voice: "lux", voiceLabels: { lux: "macOS system voice" } },
   decorators: [() => ({ template: '<div style="width:160px;"><story /></div>' })],
 };
+
+const starred = (...names: string[]) => () => {
+  localStorage.setItem(FAVOURITE_VOICES_KEY, JSON.stringify(names));
+  window.dispatchEvent(new StorageEvent("storage", { key: FAVOURITE_VOICES_KEY }));
+};
+const tall = [() => ({ template: '<div style="width:300px;height:520px;padding:16px;"><story /></div>' })];
+const unfold: StoryObj<typeof VoiceSelector>["play"] = ({ canvasElement }) => canvasElement.querySelector<HTMLButtonElement>(".voicecur")?.click();
+
+/** The open list with no favourites: an outlined star waits in every row. */
+export const OpenNoFavourites: StoryObj<typeof VoiceSelector> = { args: { voice: "altair" }, decorators: tall, beforeEach: starred(), play: unfold };
+
+/** Favourites first, a line under the last one. A star changes the order from the next opening. */
+export const OpenWithFavourites: StoryObj<typeof VoiceSelector> = { args: { voice: "lux" }, decorators: tall, beforeEach: starred("lux", "rex", "luna"), play: unfold };
