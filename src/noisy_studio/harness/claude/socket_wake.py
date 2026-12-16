@@ -26,6 +26,7 @@ class SocketWake:
         self._failure = ''
         self._can_wake = can_wake
         self._unsupported = set()
+        self._pending = None  # what the listener still holds for a conversation
 
     def attach(self, registration):
         if registration.participant or registration.connection is None:
@@ -53,6 +54,10 @@ class SocketWake:
                 if event.kind == 'session_started' and event.participant is None:
                     # Explicit session restart permits a fresh control signal, never
                     # a replay of speech. Late retired controls remain recognizable.
+                    self.journal.retire_wakes(event.conversation)
+                if event.kind == 'turn_ended' and event.participant is None:
+                    # A wake still open now never reached us: its hook ran while
+                    # the daemon was restarting. Left open, it blocks the next one.
                     self.journal.retire_wakes(event.conversation)
                 if event.kind == 'session_ended' and event.participant is None:
                     self._endpoints.pop(event.conversation, None)
@@ -105,6 +110,13 @@ class SocketWake:
         for conversation, speeches in groups.items():
             if not self._can_wake(conversation):
                 continue
+            if self._pending is not None:
+                # The hook hands out only what the listener holds. Waking for
+                # anything else collects nothing, so the next tick would wake again.
+                held = {self.journal.key(speech) for speech in self._pending(conversation)}
+                speeches = [speech for speech in speeches if self.journal.key(speech) in held]
+                if not speeches:
+                    continue
             now = self._clock()
             first = min(s.created_at for s in speeches)
             quiet = max(max(s.created_at for s in speeches), self._quiet_since.get(conversation, 0))
@@ -119,9 +131,10 @@ class SocketWake:
                     record_receipt(speech, Receipt(speech.utterance_id, conversation, 'unavailable',
                         'Your voice message is still queued. ' + result.detail))
 
-    def start(self, record_receipt, recording):
+    def start(self, record_receipt, recording, pending):
         if self._worker:
             return
+        self._pending = pending
         def work():
             while not self._stop.wait(0.25):
                 try:

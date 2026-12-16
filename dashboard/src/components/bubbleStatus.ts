@@ -30,6 +30,7 @@ const USER_CHIPS: Record<UserState, StatusChip> = {
   cancelled: { kind: "off", label: "✕ CANCELLED" },
   // Loud by design: the user spoke into a tab whose session is offline.
   undelivered: { kind: "fail", label: "✕ NO LISTENER" },
+  expired: { kind: "fail", label: "✕ NOT DELIVERED" },
 };
 
 const CLAUDE_CHIPS: Record<ClaudeState, StatusChip> = {

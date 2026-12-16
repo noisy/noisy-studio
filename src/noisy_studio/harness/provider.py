@@ -11,7 +11,7 @@ from typing import Literal, Protocol
 
 from noisy_studio.harness.base import Event
 
-DeliveryState = Literal['queued', 'sent', 'accepted', 'confirmed', 'rejected', 'unavailable', 'uncertain', 'unknown', 'cancelled']
+DeliveryState = Literal['queued', 'sent', 'accepted', 'confirmed', 'rejected', 'unavailable', 'uncertain', 'unknown', 'cancelled', 'expired']
 
 
 # A rejected send may be recalled or picked up by a hook after rollback,

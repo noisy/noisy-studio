@@ -544,6 +544,7 @@ def _run(state: ListenerState, config: VadConfig) -> None:
     threading.Thread(target=_shutdown_watcher, args=(state,), daemon=True).start()
     _install_quit_handler(state)  # only now: an exit before _load_history would save an empty history
     server = start_http_api(state, port)
+    state.conversations.providers.start_waking(state.record_delivery, lambda: state.recording, state.pending_send)
     if os.environ.get(MANAGEMENT_KEY_ENV_VAR) and os.environ.get(TEAM_ID_ENV_VAR):
         threading.Thread(target=_poll_credits, args=(state,), daemon=True).start()
     frames: StampedFrames[np.ndarray] = StampedFrames()

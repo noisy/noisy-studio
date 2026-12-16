@@ -60,13 +60,11 @@ class HookDelivery:
 
     def start(self, record_receipt, reserve, recording, restore=None):
         if self.journal:
-            for speech, receipt in self.journal.entries():
-                if receipt.state in ('cancelled', 'confirmed'):
-                    record_receipt(speech, receipt)
-                else:
-                    (restore or record_receipt)(speech, receipt)
+            self.journal.replay(self.journal.entries(), record_receipt, restore)
+
+    def start_waking(self, record_receipt, recording, pending):
         if self.waker:
-            self.waker.start(record_receipt, recording)
+            self.waker.start(record_receipt, recording, pending)
 
     def stop(self):
         if self.waker:
@@ -197,6 +195,14 @@ class AgentProviders:
             start = getattr(provider._implementation, 'start', None)
             if start:
                 start(record_receipt, reserve, recording, restore)
+
+    def start_waking(self, record_receipt, recording, pending):
+        """Only once the daemon answers hooks: a woken agent's hook comes back
+        within milliseconds, and a wake it cannot report stays open."""
+        for provider in self._providers.values():
+            start = getattr(provider._implementation, 'start_waking', None)
+            if start:
+                start(record_receipt, recording, pending)
 
     def get(self, name: str):
         return self._providers.get(provider_name(name))

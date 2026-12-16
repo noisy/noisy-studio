@@ -181,11 +181,7 @@ class SocketDelivery:
         except Exception:
             self._failure = 'delivery journal unavailable; delivery paused'
             return
-        for speech, receipt in entries:
-            if receipt.state in ('cancelled', 'confirmed'):
-                record_receipt(speech, receipt)
-            else:
-                (restore or record_receipt)(speech, receipt)
+        self.journal.replay(entries, record_receipt, restore)
 
         def work():
             while not self._stop.wait(0.2):

@@ -25,6 +25,7 @@
   {"role": "user", "status": "sent — detail", "expected": "sent"},
   {"role": "user", "status": "delivery uncertain — detail", "expected": "uncertain"},
   {"role": "user", "status": "unavailable — detail", "expected": "unavailable"},
+  {"role": "user", "status": "not delivered — detail", "expected": "expired"},
   {"role": "user", "status": "delivery rejected — detail", "expected": "rejected"},
   {"role": "user", "status": "accepted — detail", "expected": "accepted"},
   {"role": "user", "status": "delivery confirmed — detail", "expected": "confirmed"},

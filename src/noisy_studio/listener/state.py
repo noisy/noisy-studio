@@ -17,7 +17,7 @@ from noisy_studio.listener.pinned import NOT_PINNED, PinnedSet
 from noisy_studio.listener.transcript_queue import Transcript, TranscriptQueue
 from noisy_studio.listener.history import ConversationHistory
 from noisy_studio.harness import message_parts
-from noisy_studio.harness.provider import Receipt, Speech
+from noisy_studio.harness.provider import HOOK_PICKUP, Receipt, Speech
 from noisy_studio.listener.character_traits import canonical_character_traits
 from noisy_studio.listener.conversation_labels import UNNAMED_CONVERSATION, conversation_label
 from noisy_studio.listener import tuning, warning_log
@@ -30,7 +30,7 @@ from noisy_studio.listener.tuning import (
     REALTIME_DELIVERY_PAUSES as REALTIME_DELIVERY_PAUSES,
 )
 from noisy_studio.listener.utterance_status import (
-    apply_status, in_flight, newest_in_flight, restore_card, set_status, status_code as decode_status,
+    apply_status, expire, in_flight, newest_in_flight, restore_card, set_status, status_code as decode_status,
 )
 from noisy_studio.listener.vad import DEFAULT_MIC_SENSITIVITY, DEFAULT_MAX_UTTERANCE_MS
 
@@ -1108,7 +1108,8 @@ class ListenerState:
         Call AFTER load_utterances: the cards these belong to were coerced to
         'dropped — daemon restart' there, and here they go back to awaiting
         pickup, because the new process CAN deliver them. Messages older than
-        PENDING_MAX_AGE_SECONDS stay dropped. Returns how many were restored.
+        PENDING_MAX_AGE_SECONDS are not delivered, and their cards say so.
+        Returns how many were restored.
         """
         now = time.time() if now is None else now
         restored = stale = 0
@@ -1126,6 +1127,8 @@ class ListenerState:
                     continue
                 if now - transcript.timestamp > PENDING_MAX_AGE_SECONDS:
                     stale += 1
+                    if transcript.delivery_state in HOOK_PICKUP:
+                        expire(self._utterances.edit(transcript.utterance_id))
                     continue
                 self._transcripts.append(transcript)
                 restored += 1
@@ -1309,15 +1312,17 @@ class ListenerState:
                         "accepted": "accepted — awaiting confirmation", "confirmed": "delivery confirmed", "cancelled": "cancelled by you"}[receipt.state],
             )
 
-    def restore_delivery(self, speech: Speech, receipt: Receipt) -> None:
+    def restore_delivery(self, speech: Speech, receipt: Receipt) -> bool:
         """Recover journaled speech even when the periodic history save lagged.
 
         Speech older than PENDING_MAX_AGE_SECONDS stays out, as in
-        load_transcripts: the journal keeps unfinished entries forever, and
-        without this they came back as waiting messages on every restart."""
-        if time.time() - speech.created_at > PENDING_MAX_AGE_SECONDS:
-            return
+        load_transcripts. False tells the journal to close its entry: left
+        open, it woke the agent over and over for speech nobody could hand out."""
         with self._lock:
+            if time.time() - speech.created_at > PENDING_MAX_AGE_SECONDS and not self._transcripts.holds(speech):
+                if receipt.state in HOOK_PICKUP:
+                    expire(self._utterances.edit(speech.utterance_id))
+                return False
             self._transcripts.restore(speech, receipt.state)
             if speech.utterance_id and not any(u['id'] == speech.utterance_id for u in self._utterances):
                 self._utterances.append({
@@ -1329,6 +1334,7 @@ class ListenerState:
                 })
                 self._utterance_seq = max(self._utterance_seq, speech.utterance_id)
         self.record_delivery(speech, receipt)
+        return True
 
     def pending_send(self, agent: str) -> list[Speech]:
         with self._lock:
@@ -1364,6 +1370,9 @@ class ListenerState:
                     self._add_event_locked("cancelled", f"utterance {utterance_id} scratched — cancel button")
                     self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled")
                 return True
+            if card is not None and card.get("status_code") == "expired":
+                self._update_utterance_locked(utterance_id, status="cancelled by you", status_code="cancelled", delivery_detail="")
+                return True  # It waits nowhere any more; this clears it from the conversation.
             candidates = self._transcripts.cancellable(utterance_id)
         cancelled_items = []
         for transcript in candidates:

@@ -35,8 +35,11 @@ class TranscriptQueue:
     def snapshot(self) -> tuple[Transcript, ...]:
         return tuple(self._items)
 
+    def holds(self, speech: Speech) -> bool:
+        return any(t.matches(speech) for t in self._items)
+
     def restore(self, speech: Speech, state: str) -> None:
-        if not any(t.matches(speech) for t in self._items):
+        if not self.holds(speech):
             self.append(Transcript(speech.text, speech.created_at, speech.utterance_id, speech.conversation, state))
 
     def sendable_count(self) -> int:

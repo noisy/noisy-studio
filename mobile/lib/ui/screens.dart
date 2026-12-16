@@ -270,6 +270,7 @@ class MessageCard extends StatelessWidget {
                     'undelivered',
                     'unavailable',
                     'rejected',
+                    'expired',
                   }.contains(state) &&
                   onCancel != null)
                 IconButton(

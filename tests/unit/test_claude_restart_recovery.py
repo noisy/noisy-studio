@@ -5,8 +5,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from noisy_studio.harness.base import Event
 from noisy_studio.harness.claude.socket_transport import WriteResult
 from noisy_studio.harness.hook_gateway import _apply_harness_event, drain
+from noisy_studio.listener import state as state_module
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.state import ListenerState
 
@@ -114,3 +116,67 @@ def test_speech_waiting_for_missing_registration_survives_another_restart(connec
     queue(restored)
     again, _, _ = restart(restored)
     assert [row['text'] for row in again.snapshot_transcripts()] == ['Please confirm recovery.']
+
+
+def boot(state):
+    """A daemon restart as the daemon does it: saved history first, then the journal."""
+    restored = ListenerState()
+    restored.load_history(state.snapshot_history())
+    restored.load_transcripts(state.snapshot_transcripts())
+    restored.conversations = ConversationRegistry(path=state.conversations._path)
+    providers = restored.conversations.providers
+    waker = providers.get('claude')._implementation.waker
+    waker._send = Mock(return_value=WriteResult('sent', 'written'))
+    waker._clock = lambda: 10**12
+    waker._pending = restored.pending_send
+    providers.start(restored.record_delivery, restored.reserve_speech, lambda: False, restored.restore_delivery)
+    return restored, waker
+
+
+def test_a_message_that_waited_over_a_day_is_closed_everywhere_and_wakes_nobody(connected, monkeypatch):
+    queue(connected)
+    monkeypatch.setattr(state_module, 'PENDING_MAX_AGE_SECONDS', -1)
+
+    restored, waker = boot(connected)
+    again, next_waker = boot(restored)  # a later restart must not reword or reopen it
+    for listener, its_waker in ((restored, waker), (again, next_waker)):
+        its_waker.tick(listener.record_delivery)
+        card = listener.utterances()[-1]
+        assert (card['status_code'], card['text']) == ('expired', 'Please confirm recovery.')
+        assert 'still queued' not in card['delivery_detail']
+        its_waker._send.assert_not_called()
+    assert [receipt.state for _, receipt in next_waker.journal.entries()] == ['expired']
+
+
+def test_an_expired_message_can_be_cleared_from_the_conversation(connected, monkeypatch):
+    utterance = queue(connected)
+    monkeypatch.setattr(state_module, 'PENDING_MAX_AGE_SECONDS', -1)
+    restored, _ = boot(connected)
+
+    assert restored.cancel_transcript(utterance) is True
+    assert restored.utterances()[-1]['status_code'] == 'cancelled'
+    assert boot(restored)[0].utterances()[-1]['status_code'] == 'cancelled'
+
+
+def test_a_wake_lost_while_the_daemon_restarted_is_sent_again_after_the_turn(connected):
+    queue(connected)
+    restored, waker = boot(connected)
+    waker.tick(restored.record_delivery)  # the agent's hook could not reach the daemon yet
+
+    waker.observe([Event('turn_ended', SESSION)])
+    waker.tick(restored.record_delivery)
+
+    assert waker._send.call_count == 2
+
+
+def test_agents_are_woken_only_once_the_daemon_can_answer_their_hooks(connected):
+    restored = ListenerState()
+    restored.conversations = ConversationRegistry(path=connected.conversations._path)
+    providers = restored.conversations.providers
+    waker = providers.get('claude')._implementation.waker
+
+    providers.start(restored.record_delivery, restored.reserve_speech, lambda: False, restored.restore_delivery)
+    assert waker._worker is None
+    providers.start_waking(restored.record_delivery, lambda: False, restored.pending_send)
+    assert waker._worker.is_alive()
+    waker.stop()

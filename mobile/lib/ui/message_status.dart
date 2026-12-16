@@ -16,6 +16,7 @@ const userStatusPrefixes = <(String, String)>[
   ("delivery rejected", "rejected"),
   ("accepted", "accepted"),
   ("delivery confirmed", "confirmed"),
+  ("not delivered", "expired"),
 ];
 const userStatusChips = <String, (String, String)>{
   "recording": ("rec", "● RECORDING"),
@@ -34,6 +35,7 @@ const userStatusChips = <String, (String, String)>{
   "error": ("fail", "✕ ERROR"),
   "cancelled": ("off", "✕ CANCELLED"),
   "undelivered": ("fail", "✕ NO LISTENER"),
+  "expired": ("fail", "✕ NOT DELIVERED"),
 };
 const agentStatusPrefixes = <(String, String)>[
   ("queued \u2014 waiting", "holding"),

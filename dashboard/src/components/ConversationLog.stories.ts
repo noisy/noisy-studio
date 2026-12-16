@@ -113,6 +113,19 @@ export const ActionNeeded: StoryObj<typeof ConversationLog> = {
   })) },
 };
 
+/** It waited over a day, so the daemon gave up on it. The words stay in view;
+ * ✕ clears the card. */
+export const NotDeliveredAfterADay: StoryObj<typeof ConversationLog> = {
+  ...Feed,
+  args: { utterances: [
+    { ...feed[0]!, id: 70, text: "Please check the release changes before lunch.", duration_s: 12.4, detail: "12.4s audio · live",
+      status: "not delivered — waited over a day",
+      delivery_detail: "It waited over a day, so it was not sent. Say it again if you still need it.",
+      started_at: now - 90_000, committed_at: now - 90_000 },
+    { ...feed[0]!, id: 71, text: "Did you check the release changes?", status: "delivery confirmed" },
+  ] },
+};
+
 const microphoneHistory: Utterance[] = [
   { ...feed[0]!, id: 80, role: "system", detail: "", agent: "older", text: "MIC → Desk microphone", started_at: now - 120, committed_at: now - 120 },
   { ...feed[0]!, id: 81, role: "system", detail: "", agent: "older", text: "MIC → Headset", started_at: now - 60, committed_at: now - 60 },

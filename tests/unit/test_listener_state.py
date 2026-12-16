@@ -611,7 +611,7 @@ def test_pending_transcripts_survive_a_restart_and_are_delivered_by_the_new_proc
     assert new.load_transcripts([{"garbage": True}]) == 0  # a bad row is skipped, not fatal
 
 
-def test_a_waiting_message_older_than_a_day_stays_dropped_after_a_restart():
+def test_a_waiting_message_older_than_a_day_is_not_delivered_after_a_restart_and_says_so():
     old = ListenerState()
     old.register_agent("tab-a", "Alpha")
     card = old.create_utterance("user", "recording…", agent="tab-a")
@@ -625,7 +625,7 @@ def test_a_waiting_message_older_than_a_day_stays_dropped_after_a_restart():
 
     assert new.load_transcripts(saved_pending, now=a_day_later) == 0
     assert new.drain("tab-a") == []
-    assert new.utterances()[-1]["status"] == "dropped — daemon restart"
+    assert new.utterances()[-1]["status"] == "not delivered — waited over a day"
 
 
 

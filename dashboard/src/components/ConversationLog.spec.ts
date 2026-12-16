@@ -39,6 +39,15 @@ describe("ConversationLog", () => {
       "BUILD ASSISTANT", "RESEARCHER · REVIEW PARTNER", "YOUTUBE · ALICE", "AGENT",
     ]);
   });
+  it("keeps a message nobody received in view, where the user can clear it", () => {
+    const wrapper = mount(ConversationLog, {
+      props: { utterances: [{ ...utterance(1, "user"), status: "not delivered — waited over a day", delivery_detail: "It was not sent." }] },
+    });
+
+    expect(wrapper.text()).toContain("✕ NOT DELIVERED");
+    expect(wrapper.text()).toContain("It was not sent.");
+    expect(wrapper.find(".cancel").exists()).toBe(true);
+  });
   it("renders oldest first so the newest message is at the bottom", () => {
     const wrapper = mount(ConversationLog, {
       props: { utterances: [utterance(3, "user"), utterance(1, "claude"), utterance(2, "user")] },

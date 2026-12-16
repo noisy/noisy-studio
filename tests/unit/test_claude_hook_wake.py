@@ -4,6 +4,7 @@ import pytest
 
 from noisy_studio.harness.claude.journal import Journal
 from noisy_studio.harness.claude.socket_transport import WriteResult
+from noisy_studio.harness.provider import Speech
 from noisy_studio.harness.hook_gateway import _apply_harness_event, drain
 from noisy_studio.listener.conversations import ConversationRegistry
 from noisy_studio.listener.state import ListenerState
@@ -24,6 +25,7 @@ def world(tmp_path):
     waker = provider._implementation.waker
     waker._send = Mock(return_value=WriteResult('sent', 'wake written'))
     waker._clock = lambda: 10**12
+    waker._pending = state.pending_send
     return state, provider, waker
 
 
@@ -113,6 +115,16 @@ def test_cancelled_speech_and_hidden_sessions_are_not_woken(world):
     queue(state, 'hidden message')
     state.conversations.hide(SESSION)
     waker.tick(state.record_delivery)
+
+    waker._send.assert_not_called()
+
+
+def test_speech_the_listener_no_longer_holds_wakes_nobody(world):
+    """Its hook would collect nothing, and the next tick would wake it again."""
+    _, provider, waker = world
+    provider._implementation.journal.add(Speech(7, SESSION, 'only the journal has this', 100.0))
+
+    waker.tick(Mock())
 
     waker._send.assert_not_called()
 

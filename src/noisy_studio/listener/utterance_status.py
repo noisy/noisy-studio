@@ -12,7 +12,7 @@ _USER = {
     "undelivered": "undelivered", "transcription error": "error", "cancelled": "cancelled",
     "delivery unknown": "unknown", "sent": "sent", "delivery uncertain": "uncertain",
     "unavailable": "unavailable", "delivery rejected": "rejected",
-    "accepted": "accepted", "delivery confirmed": "confirmed",
+    "accepted": "accepted", "delivery confirmed": "confirmed", "not delivered": "expired",
 }
 _AGENT = {
     "queued — waiting": "holding", "queued": "queued", "waiting": "holding",
@@ -58,6 +58,16 @@ def set_status(card: dict, text: str, code: str | None) -> None:
     else:
         card.pop("status_code", None)
         card.pop("status_coded_text", None)
+
+
+def expire(card: dict | None) -> None:
+    """Close a message that waited too long for its agent. It stays in view,
+    unlike a dropped card: these are the user's words, and nobody got them."""
+    if card is None or stored_code(card) not in ("ready", "dropped", "undelivered", "unavailable", "rejected"):
+        return
+    set_status(card, "not delivered — waited over a day", "expired")
+    card.pop("delivery_state", None)
+    card["delivery_detail"] = "It waited over a day, so it was not sent. Say it again if you still need it."
 
 
 def apply_status(card: dict, fields: dict) -> None:

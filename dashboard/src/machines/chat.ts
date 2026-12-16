@@ -22,6 +22,7 @@ export const USER_EVENTS = [
   "STT_ERROR",
   "SEND", "UNKNOWN", "UNCERTAIN", "UNAVAILABLE", "REJECT", "ACCEPT", "CONFIRM",
   "NO_LISTENER", // addressee session offline - queued with nobody draining
+  "EXPIRE", // waited over a day; the daemon will not send it any more
 ] as const;
 
 export const CLAUDE_EVENTS = [
@@ -49,7 +50,7 @@ export type UserState =
   | "error"
   | "cancelled"
   | "undelivered"
-  | "sent" | "unknown" | "uncertain" | "unavailable" | "rejected" | "accepted" | "confirmed";
+  | "sent" | "unknown" | "uncertain" | "unavailable" | "rejected" | "accepted" | "confirmed" | "expired";
 
 export type ClaudeState =
   | "queued"
@@ -98,6 +99,7 @@ export const userUtteranceMachine = createMachine({
         DELIVER: "delivered",
         CANCEL: "cancelled", // the last chance: once picked up, the words are the agent's
         NO_LISTENER: "undelivered", // addressee session went offline
+        EXPIRE: "expired",
       },
     },
     // Still queued, but nobody is draining this tab: loud, cancellable,
@@ -107,13 +109,16 @@ export const userUtteranceMachine = createMachine({
         ...incomingDeliveryTransitions,
         DELIVER: "delivered",
         CANCEL: "cancelled",
+        EXPIRE: "expired",
       },
     },
     unknown: { on: { CONFIRM: "confirmed" } },
     sent: { on: { UNKNOWN: "unknown", UNCERTAIN: "uncertain", ACCEPT: "accepted", CONFIRM: "confirmed" } },
     uncertain: { on: { ...incomingDeliveryTransitions } },
-    unavailable: { on: { ...incomingDeliveryTransitions, READY: "ready", CANCEL: "cancelled" } },
-    rejected: { on: { READY: "ready", CANCEL: "cancelled" } },
+    unavailable: { on: { ...incomingDeliveryTransitions, READY: "ready", CANCEL: "cancelled", EXPIRE: "expired" } },
+    rejected: { on: { READY: "ready", CANCEL: "cancelled", EXPIRE: "expired" } },
+    // Never sent, and it will not be. It stays in view until the user clears it.
+    expired: { on: { CANCEL: "cancelled" } },
     accepted: { on: { CONFIRM: "confirmed", UNCERTAIN: "uncertain" } },
     confirmed: { type: "final" },
     // Hook pickup can be followed by a provider delivery receipt.
@@ -184,7 +189,7 @@ const USER_STATUS_PREFIXES: Array<[string, UserState]> = [
   ["cancelled", "cancelled"],
   ["delivery unknown", "unknown"], ["sent", "sent"], ["delivery uncertain", "uncertain"],
   ["unavailable", "unavailable"], ["delivery rejected", "rejected"],
-  ["accepted", "accepted"], ["delivery confirmed", "confirmed"],
+  ["accepted", "accepted"], ["delivery confirmed", "confirmed"], ["not delivered", "expired"],
 ];
 
 const CLAUDE_STATUS_PREFIXES: Array<[string, ClaudeState]> = [
@@ -223,6 +228,7 @@ const USER_CANONICAL_STATUS: Record<UserState, string> = {
   unknown: "delivery unknown", sent: "sent — unconfirmed", uncertain: "delivery uncertain — not retried",
   unavailable: "unavailable — action needed", rejected: "delivery rejected",
   accepted: "accepted — awaiting confirmation", confirmed: "delivery confirmed",
+  expired: "not delivered — waited over a day",
   empty: "empty — no speech",
   dropped: "dropped — too short",
   error: "transcription error",

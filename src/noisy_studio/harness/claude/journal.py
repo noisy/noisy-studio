@@ -146,6 +146,24 @@ class Journal:
                 result.append((speech, Receipt(speech.utterance_id, speech.conversation, state, detail)))
             return result
 
+    def replay(self, entries, record_receipt, restore=None) -> None:
+        """At boot, tell the listener what became of earlier speech. What it
+        no longer takes back is closed here too, or it would wait forever."""
+        for speech, receipt in entries:
+            if receipt.state == 'expired':
+                continue
+            if receipt.state in ('cancelled', 'confirmed') or restore is None:
+                record_receipt(speech, receipt)
+            elif restore(speech, receipt) is False:
+                self.expire(speech)
+
+    def expire(self, speech: Speech) -> None:
+        """Only speech that was never handed out; an unclear send stays unclear."""
+        placeholders = ",".join("?" for _ in HOOK_PICKUP)
+        with self._write() as db:
+            db.execute(f"UPDATE deliveries SET state='expired', detail='waited too long' WHERE id=? AND state IN ({placeholders})",
+                       (self.key(speech), *HOOK_PICKUP))
+
     def claim(self, speeches: list[Speech], *, hook_pickup: bool = False) -> list[Speech]:
         # A hook can collect known pre-write failures after socket rollback.
         # Socket retries still require explicit re-registration.
