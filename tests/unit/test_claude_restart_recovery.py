@@ -5,7 +5,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from noisy_studio.harness.base import Event
 from noisy_studio.harness.claude.socket_transport import WriteResult
 from noisy_studio.harness.hook_gateway import _apply_harness_event, drain
 from noisy_studio.listener import state as state_module
@@ -158,15 +157,32 @@ def test_an_expired_message_can_be_cleared_from_the_conversation(connected, monk
     assert boot(restored)[0].utterances()[-1]['status_code'] == 'cancelled'
 
 
-def test_a_wake_lost_while_the_daemon_restarted_is_sent_again_after_the_turn(connected):
+def test_a_wake_lost_in_a_restart_is_sent_again_once_to_an_idle_agent(connected):
     queue(connected)
     restored, waker = boot(connected)
-    waker.tick(restored.record_delivery)  # the agent's hook could not reach the daemon yet
+    now = 10**12
 
-    waker.observe([Event('turn_ended', SESSION)])
-    waker.tick(restored.record_delivery)
+    def sent_after(seconds):
+        waker._clock = lambda: now + seconds
+        waker.tick(restored.record_delivery)
+        return waker._send.call_count
 
-    assert waker._send.call_count == 2
+    assert [sent_after(0), sent_after(1), sent_after(17)] == [1, 1, 1]  # its hook never reached the daemon
+    assert sent_after(18) == 2
+    assert [sent_after(60), sent_after(120)] == [2, 2]  # hooks that never answer are left alone
+
+    assert waker.accept_wake(SESSION, waker._send.call_args.args[1]) is True
+
+
+def test_a_busy_agent_is_not_woken_twice(connected):
+    queue(connected)
+    restored, waker = boot(connected)
+    waker._in_turn = lambda _conversation: True
+    for seconds in (0, 1, 60, 120):
+        waker._clock = lambda: 10**12 + seconds
+        waker.tick(restored.record_delivery)
+
+    waker._send.assert_called_once()
 
 
 def test_agents_are_woken_only_once_the_daemon_can_answer_their_hooks(connected):

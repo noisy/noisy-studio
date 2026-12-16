@@ -154,7 +154,10 @@ class AgentProviders:
         def can_wake(key):
             conversation = registry.get(key)
             return conversation is not None and not conversation.hidden and not conversation.ended
-        waker = SocketWake(journal, can_wake=can_wake) if CLAUDE_DELIVERY == 'hook-wake' else None
+        def in_turn(key):
+            conversation = registry.get(key)
+            return conversation is not None and conversation.turn_open
+        waker = SocketWake(journal, can_wake=can_wake, in_turn=in_turn) if CLAUDE_DELIVERY == 'hook-wake' else None
         def addressee(key):
             conversation = registry.get(key)
             return conversation.addressee() if conversation is not None else ''
