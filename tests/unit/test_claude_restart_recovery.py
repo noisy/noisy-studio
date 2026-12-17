@@ -1,3 +1,4 @@
+import logging
 import socket
 import tempfile
 from pathlib import Path
@@ -5,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from noisy_studio.harness import delivery_log
 from noisy_studio.harness.claude.socket_transport import WriteResult
 from noisy_studio.harness.hook_gateway import _apply_harness_event, drain
 from noisy_studio.listener import state as state_module
@@ -155,6 +157,27 @@ def test_an_expired_message_can_be_cleared_from_the_conversation(connected, monk
     assert restored.cancel_transcript(utterance) is True
     assert restored.utterances()[-1]['status_code'] == 'cancelled'
     assert boot(restored)[0].utterances()[-1]['status_code'] == 'cancelled'
+
+
+def test_a_restart_does_not_write_past_deliveries_into_the_trail_again(connected, monkeypatch):
+    restored, provider, waker = restart(connected)
+    queue(restored)
+    waker.tick(restored.record_delivery)
+    provider.accept_wake(SESSION, waker._send.call_args.args[1])
+    drain(restored, SESSION, None)
+    written = []
+
+    class Trail(logging.Handler):
+        def emit(self, record):
+            written.append(record.getMessage())
+
+    trail = logging.getLogger('test.delivery-trail')
+    trail.handlers, trail.propagate, trail.level = [Trail()], False, logging.INFO
+    monkeypatch.setattr(delivery_log, '_logger', trail)
+
+    again, _ = boot(restored)
+
+    assert (again.utterances()[-1]['delivery_state'], written) == ('confirmed', [])
 
 
 def test_a_wake_lost_in_a_restart_is_sent_again_once_to_an_idle_agent(connected):

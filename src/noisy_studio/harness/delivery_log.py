@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from noisy_studio.trail_file import open_trail
 
@@ -20,6 +23,7 @@ BACKUPS = 3
 SHORT_ID = 8
 
 _logger: logging.Logger | None = None
+_retelling = threading.local()
 
 
 def _get_logger() -> logging.Logger:
@@ -34,7 +38,20 @@ def short(value: object) -> str:
     return str(value or "")[:SHORT_ID]
 
 
+@contextmanager
+def retold() -> Iterator[None]:
+    """Outcomes told again at boot were written when they happened; written
+    again they flooded the trail with thousands of old lines per restart."""
+    _retelling.on = True
+    try:
+        yield
+    finally:
+        _retelling.on = False
+
+
 def record(kind: str, **fields: object) -> None:
+    if getattr(_retelling, "on", False):
+        return
     try:
         _get_logger().info(json.dumps({"t": round(time.time(), 3), "kind": kind, **fields}, ensure_ascii=False, default=str))
     except Exception:  # noqa: BLE001 - diagnosis must never break delivery

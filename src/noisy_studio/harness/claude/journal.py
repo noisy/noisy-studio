@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 
+from noisy_studio.harness import delivery_log
 from noisy_studio.harness.provider import HOOK_PICKUP, Receipt, Registration, Speech
 
 
@@ -152,7 +153,10 @@ class Journal:
         for speech, receipt in entries:
             if receipt.state == 'expired':
                 continue
-            if receipt.state in ('cancelled', 'confirmed') or restore is None:
+            if receipt.state in ('cancelled', 'confirmed'):
+                with delivery_log.retold():
+                    record_receipt(speech, receipt)
+            elif restore is None:
                 record_receipt(speech, receipt)
             elif restore(speech, receipt) is False:
                 self.expire(speech)
