@@ -180,6 +180,9 @@ class ConversationRecorder:
         self._finished_turns: set[str] = set()
 
     def hearing(self, key: str, text: str, final: bool) -> None:
+        # A turn once heard stays heard: the provider's captions can still come
+        # after it (or after a reply closed it) and only fill in its words.
+        final = final or key in self._finished_turns
         code = "delivered" if final else "transcribing"
         status = self.HEARD_STATUS if final else self.HEARING_STATUS
         record = self._turn_records.get(key)

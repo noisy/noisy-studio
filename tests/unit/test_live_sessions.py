@@ -583,6 +583,20 @@ def test_captions_update_one_record_and_the_session_follows_the_settings_languag
         [("delivered — to real-time", "Opisz mi parkowanie.")], [("update", None, None, "en")])
 
 
+def test_a_caption_arriving_after_the_turn_was_heard_fills_in_its_words_but_keeps_it_delivered(daemon):
+    manager, state, provider, _speakers = daemon
+    manager.start("mri")
+    session = _connected(provider)
+    session.on_event(SpeechStarted())
+    session.on_event(UserTranscript("Jak idzie", "item-1", final=False))
+    session.on_event(SpeechStopped())
+    session.on_event(UserTranscript("Jak idzie", "item-1", final=True))
+    session.on_event(UserTranscript("Jak idzie praca?", "item-1", final=False))
+
+    assert [(u["status_code"], u["text"]) for u in state.utterances("mri") if u.get("live")] == [
+        ("delivered", "Jak idzie praca?")]
+
+
 
 def test_a_brief_reaches_the_open_session_quietly_and_starts_the_next_one(daemon):
     manager, state, provider, _speakers = daemon
