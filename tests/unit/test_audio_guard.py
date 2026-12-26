@@ -5,6 +5,7 @@ import pytest
 from noisy_studio.listener.audio_guard import (
     STALL_RETRY_MAX_SECONDS,
     AudioCallGuard,
+    SleepWatch,
     StampedFrames,
     stall_retry_seconds,
 )
@@ -116,3 +117,45 @@ def test_frames_queued_before_a_slow_reopen_do_not_read_as_a_gap():
     clock.now += 0.03
     frames.put("new stream")
     assert max(gaps_after(frames, 2)) < 5.0
+
+
+class Machine:
+    """A Mac's clocks and display, moved by hand."""
+
+    def __init__(self):
+        self.wall, self.monotonic, self.dark = 1000.0, 50.0, False
+
+    def run(self, seconds):
+        self.wall += seconds
+        self.monotonic += seconds
+
+    def sleep(self, seconds):
+        self.wall += seconds  # mach_absolute_time stands still while the Mac sleeps
+
+    def watch(self):
+        return SleepWatch(lambda: self.wall, lambda: self.monotonic, lambda: self.dark)
+
+
+def test_a_dark_wake_running_into_the_users_wake_counts_as_waking_up():
+    mac = Machine()
+    mac.dark = True
+    watch = mac.watch()
+    mac.sleep(900)
+    woke_dark = watch.woke()  # the Mac woke by itself, display off: opens fail there
+    mac.run(2000)
+    during = [watch.woke() for _ in range(3)]
+    mac.dark = False  # the lid opens: no sleep in between, so the clocks do not jump
+    mac.run(2)
+
+    assert (woke_dark, during, watch.woke(), watch.woke()) == (True, [False, False, False], True, False)
+
+
+def test_the_display_is_asked_at_most_once_a_second():
+    mac = Machine()
+    asked = []
+    watch = SleepWatch(lambda: mac.wall, lambda: mac.monotonic, lambda: asked.append(1) or False)
+    for _ in range(10):
+        mac.run(0.03)  # one frame
+        watch.woke()
+
+    assert len(asked) == 1  # the one at the start

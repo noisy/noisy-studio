@@ -72,6 +72,16 @@ def stall_retry_seconds(streak: int, base: float) -> float:
     return min(base * 2 ** min(streak, 16), STALL_RETRY_MAX_SECONDS)
 
 
+def _display_asleep() -> bool:
+    """Whether the main display is off; False when it cannot be told."""
+    try:
+        import Quartz  # noqa: PLC0415 - macOS only, already a dependency for the hotkeys
+
+        return bool(Quartz.CGDisplayIsAsleep(Quartz.CGMainDisplayID()))
+    except Exception:  # noqa: BLE001 - off macOS, or no window server: never a reason to stop listening
+        return False
+
+
 class SleepWatch:
     """Tells that the Mac slept: the wall clock went on, the monotonic clock
     stood still (mach_absolute_time stops during sleep).
@@ -79,20 +89,37 @@ class SleepWatch:
     No microphone opens while the Mac sleeps. It wakes by itself for a moment
     dozens of times a night, every open then fails (CoreAudio error 35), and
     the backoff grows to its maximum although nothing is broken.
+
+    Such a moment (a dark wake, display off) can run straight into the wake
+    the user asked for, with no sleep between: the clocks do not jump then,
+    but the display comes on. That counts as waking too, or the backoff the
+    dark wake built up kept the microphone off for up to a minute after the
+    lid was opened (37 s on 2026-12-24, when the open itself took 0.1 s).
     """
 
     JUMP_SECONDS = 5.0  # more than a clock correction, less than any real sleep
+    DISPLAY_CHECK_SECONDS = 1.0  # the capture loop asks per frame; the display is asked at most this often
 
-    def __init__(self, wall: Callable[[], float] = time.time, monotonic: Callable[[], float] = time.monotonic) -> None:
-        self._wall, self._monotonic = wall, monotonic
+    def __init__(self, wall: Callable[[], float] = time.time, monotonic: Callable[[], float] = time.monotonic,
+                 display_asleep: Callable[[], bool] = _display_asleep) -> None:
+        self._wall, self._monotonic, self._display_asleep = wall, monotonic, display_asleep
         self._offset = wall() - monotonic()
+        self._dark, self._display_checked = display_asleep(), monotonic()
 
     def woke(self) -> bool:
-        """True once after each sleep."""
+        """True once after each sleep, and once each time the display comes on."""
         offset = self._wall() - self._monotonic()
         jumped = offset - self._offset > self.JUMP_SECONDS
         self._offset = offset
-        return jumped
+        return self._display_came_on() or jumped
+
+    def _display_came_on(self) -> bool:
+        now = self._monotonic()
+        if now - self._display_checked < self.DISPLAY_CHECK_SECONDS:
+            return False
+        self._display_checked = now
+        was_dark, self._dark = self._dark, self._display_asleep()
+        return was_dark and not self._dark
 
 
 class AudioCallGuard:
